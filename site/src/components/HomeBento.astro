@@ -68,18 +68,17 @@ const [today] = schedule(y, m, d, 1);
   <a class="tile tile--photo" href="/o-sluzhbe/">
     <Image class="tile__img" src={crew} alt="" widths={[640, 960]} sizes="(min-width: 900px) 580px, 92vw" loading="lazy" />
     <div class="tile__over">
-      <h3 class="tile__h">9 бригад и 11 автовышек</h3>
-      <span class="tile__sub">О службе <Icon name="arrow-right" size={14} /></span>
+      <h3 class="tile__h">4 бригады и 5 автовышек</h3>
+      <span class="tile__sub">В сутки дежурит одна оперативно-выездная бригада <Icon name="arrow-right" size={14} /></span>
     </div>
   </a>
 </div>
 
 <script>
-  import { kirovToday, schedule, setLightOffsets, fmtTime, fmtDay } from '../lib/sun';
+  import { kirovToday, schedule, fmtTime, fmtDay } from '../lib/sun';
   import { loadContent } from '../scripts/live-content';
   // Страница собрана заранее — пересчитываем «Сегодня» по часам посетителя и графику из кабинета.
   const live = await loadContent();
-  if (live?.schedule) setLightOffsets(live.schedule.on_after_sunset, live.schedule.off_before_sunrise);
   const overrides = Object.fromEntries((live?.schedule.days ?? []).map((item) => [item.date, item]));
   const { y, m, d } = kirovToday();
   const [row] = schedule(y, m, d, 1, overrides);

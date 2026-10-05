@@ -218,8 +218,8 @@ def _store_image(upload) -> str | None:
 def _phones_form(session: dict, state: dict) -> str:
     labels = {
         "dispatcher": "Диспетчерская",
-        "reception": "Приёмная",
-        "tech": "Технический отдел",
+        "reception": "Дирекция благоустройства",
+        "tech": "Мастера",
         "edds": "ЕДДС",
     }
     rows = []
@@ -245,15 +245,11 @@ def _schedule_form(session: dict, state: dict) -> str:
         <form method="post" action="/admin/schedule-day/delete/">{_csrf(session)}
         <input type="hidden" name="day" value="{html.escape(item["date"])}"><button type="submit">Убрать</button></form></li>"""
         for item in schedule["days"]
-    ) or "<li>Особых дней нет — весь график считается по закату.</li>"
+    ) or "<li>Особых дней нет — действует общий график службы.</li>"
     return f"""<section id="schedule"><h2>Расписание включения</h2>
-      <form method="post" action="/admin/schedule/">{_csrf(session)}
-        <label>Минут после заката <input name="after" type="number" min="0" max="180" required value="{schedule["on_after_sunset"]}"></label>
-        <label>Минут до восхода <input name="before" type="number" min="0" max="180" required value="{schedule["off_before_sunrise"]}"></label>
-        <button type="submit">Сохранить смещение</button>
-      </form>
+      <p>На сайте часы берутся из утверждённого графика. Рядом написано, что диспетчер может сдвинуть их на 15–20 минут.</p>
       <h3>Особый день</h3>
-      <p>Если на дату заданы часы, они заменяют расчёт. Отключение — утро следующего дня.</p>
+      <p>Если на дату заданы часы, они заменяют график. Отключение — утро следующего дня.</p>
       <form method="post" action="/admin/schedule-day/">{_csrf(session)}
         <label>Дата <input name="day" type="date" required></label>
         <label>Включение <input name="on" type="time" required></label>

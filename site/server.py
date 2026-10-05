@@ -275,6 +275,15 @@ def _read_form(handler):
 
 
 def main():
+    try:
+        connection = dbmap.connect()
+        try:
+            content.ensure_public_contacts(connection)
+            connection.commit()
+        finally:
+            connection.close()
+    except Exception as exc:
+        print(f"contacts update skipped: {type(exc).__name__}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 

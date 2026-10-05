@@ -58,6 +58,8 @@ export async function applyLiveContent() {
     const text = el.querySelector('[data-ks-phone-text]');
     if (text) text.textContent = phone.phone;
     else if (link && link.childElementCount === 0) link.textContent = phone.phone;
+    const title = el.querySelector('.phone-card__title');
+    if (title && phone.title) title.textContent = phone.title;
     const note = el.querySelector('[data-ks-phone-note]');
     if (note) note.textContent = phone.note;
     const hours = el.querySelector('[data-ks-phone-hours]');

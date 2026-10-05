@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import Icon from '../../components/Icon.astro';
 import panorama from '../../assets/img/panorama.jpg';
-import { kirovToday, schedule, fmtTime, fmtDay, fmtWeekday, fmtDuration, sunTimes, ON_AFTER_SUNSET, OFF_BEFORE_SUNRISE } from '../../lib/sun';
+import { kirovToday, schedule, fmtTime, fmtDay, fmtWeekday, fmtDuration } from '../../lib/sun';
 
 const { y, m, d } = kirovToday();
 const rows = schedule(y, m, d, 14);
@@ -16,7 +16,6 @@ const hours = MONTHS.map((label, i) => {
   return { label, h: (r.off.getTime() - r.on.getTime()) / 3_600_000 };
 });
 const maxH = Math.max(...hours.map((h) => h.h));
-const sun = sunTimes(y, m, d);
 ---
 
 <Base title="Когда включают фонари в Кирове" description="График включения уличного освещения в Кирове: во сколько загорается и гаснет свет сегодня и на две недели вперёд.">
@@ -25,7 +24,7 @@ const sun = sunTimes(y, m, d);
     imagePosition="50% 60%"
     eyebrow="График включения"
     title="Когда загорается свет на улицах"
-    lead="Освещение включается после заката и выключается перед рассветом. Время меняется каждый день."
+    lead="Время включения и отключения берётся из графика службы и одинаково несколько дней подряд. Диспетчер может сдвинуть его на 15–20 минут."
   />
 
   <section class="section section--tight today-big-wrap">
@@ -37,9 +36,8 @@ const sun = sunTimes(y, m, d);
           <p class="today-big__row"><Icon name="sun" size={32} /> <span>Отключение утром</span> <strong class="num" data-g-off>{fmtTime(today.off)}</strong></p>
         </div>
         <div class="today-big__col today-big__col--muted">
-          <p>Закат <b class="num">{fmtTime(sun.sunset)}</b> · восход <b class="num">{fmtTime(sun.sunrise)}</b></p>
           <p>Горит <b data-g-dur>{fmtDuration(today.on, today.off)}</b></p>
-          <p class="small">Свет включается через <span data-ks-after>{ON_AFTER_SUNSET}</span> минут после заката и выключается за <span data-ks-before>{OFF_BEFORE_SUNRISE}</span> минут до восхода. В пасмурную погоду диспетчер может включить свет раньше графика.</p>
+          <p class="small">Это время по графику. На практике включение и отключение могут отличаться на 15–20 минут — так решает диспетчер.</p>
         </div>
       </div>
     </div>
@@ -79,7 +77,7 @@ const sun = sunTimes(y, m, d);
               </li>
             ))}
           </ol>
-          <figcaption class="small muted">Зимой свет горит больше 17 часов, в июне — около 5. Значения на 15-е число месяца.</figcaption>
+          <figcaption class="small muted">Зимой свет горит больше 17 часов, в июне — около 3. Цифры на середину месяца, по утверждённому графику.</figcaption>
         </figure>
 
         <div class="card why">
@@ -93,16 +91,11 @@ const sun = sunTimes(y, m, d);
 </Base>
 
 <script>
-  import { kirovToday, schedule, setLightOffsets, fmtTime, fmtDay, fmtWeekday, fmtDuration } from '../../lib/sun';
+  import { kirovToday, schedule, fmtTime, fmtDay, fmtWeekday, fmtDuration } from '../../lib/sun';
   import { loadContent } from '../../scripts/live-content';
   // Страница собрана заранее — пересчитываем график на сегодняшнюю дату и настройки кабинета.
   const live = await loadContent();
-  if (live?.schedule) setLightOffsets(live.schedule.on_after_sunset, live.schedule.off_before_sunrise);
   const overrides = Object.fromEntries((live?.schedule.days ?? []).map((item) => [item.date, item]));
-  const after = document.querySelector('[data-ks-after]');
-  const before = document.querySelector('[data-ks-before]');
-  if (after) after.textContent = String(live?.schedule.on_after_sunset ?? 15);
-  if (before) before.textContent = String(live?.schedule.off_before_sunrise ?? 15);
   const { y, m, d } = kirovToday();
   const rows = schedule(y, m, d, 14, overrides);
   const set = (s: string, v: string) => { const el = document.querySelector(s); if (el) el.textContent = v; };

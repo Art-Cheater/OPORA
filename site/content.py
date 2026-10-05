@@ -165,6 +165,25 @@ def admin_state(connection) -> dict:
     return state
 
 
+def ensure_public_contacts(connection) -> None:
+    """Ставит контакты дирекции и мастеров. Диспетчерскую и ЕДДС не меняет."""
+    official = {
+        "reception": ("Дирекция благоустройства", "ул. Азина, 59, почта muddh_kirov@mail.ru", "22-19-01", "В рабочие часы", 20),
+        "tech": ("Мастера", "Районные мастера", "32-45-35", "В рабочие часы", 30),
+    }
+    with connection.cursor() as cursor:
+        for key, (title, note, phone, hours, sort_order) in official.items():
+            cursor.execute(
+                """
+                INSERT INTO kirovsvet_contacts (key, title, note, phone, hours, sort_order)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (key) DO UPDATE
+                SET title = EXCLUDED.title, note = EXCLUDED.note, phone = EXCLUDED.phone, hours = EXCLUDED.hours
+                """,
+                (key, title, note, phone, hours, sort_order),
+            )
+
+
 def save_phones(connection, phones: dict[str, dict]) -> None:
     with connection.cursor() as cursor:
         for key in PHONE_KEYS:
