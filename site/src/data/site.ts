@@ -95,15 +95,11 @@ export const REPAIR_TERMS = [
   { what: 'Повреждена опора без угрозы падения', term: '10 рабочих дней', emergency: false },
 ];
 
-export const STATS = [
-  { value: '31 400', label: 'светильников на обслуживании' },
-  { value: '1 380', unit: 'км', label: 'сетей освещения' },
-  { value: '364', label: 'шкафа управления' },
-  { value: '9 / 11', label: 'бригад / автовышек' },
-  { value: '8 720', label: 'заявок за 2025 год' },
-  { value: '94', unit: '%', label: 'выполнено в срок' },
-  { value: '1,9', unit: 'дня', label: 'средний ремонт одного фонаря' },
-  { value: '12,6', unit: 'км', label: 'новых линий за 2025 год, 410 опор' },
+export const STATS: { value: string; label: string; unit?: string }[] = [
+  { value: '696', label: 'шкафов управления' },
+  { value: '19 711', label: 'наших опор' },
+  { value: 'около 1000', label: 'заявок за 2025 год' },
+  { value: '41 511', label: 'наших светильников' },
 ];
 
 export type IncidentKind = 'fault' | 'planned' | 'construction';

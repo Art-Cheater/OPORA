@@ -99,15 +99,17 @@ const orgLd = {
   </head>
   <body>
     <a class="skip-link" href="#main">Перейти к содержанию</a>
-    {SITE.demo && (
-      <aside class="demo-bar" aria-label="Демо-версия">
-        <div class="wrap">
-          <Icon name="info" size={18} />
-          <span>Телефоны на сайте пока учебные. Заявка с формы уходит диспетчеру. При опасности звоните <a href="tel:112">112</a>.</span>
-        </div>
-      </aside>
-    )}
-    <Header cta={headerCta} />
+    <div class="site-top">
+      {SITE.demo && (
+        <aside class="demo-bar" aria-label="Сайт в тестовом режиме">
+          <div class="wrap">
+            <Icon name="info" size={22} />
+            <span>Сайт работает в <b>тестовом режиме</b>. Телефоны верные. При опасности звоните <a href="tel:112">112</a>.</span>
+          </div>
+        </aside>
+      )}
+      <Header cta={headerCta} />
+    </div>
     <A11yPanel />
     <main id="main" tabindex="-1">
       <slot />
@@ -142,11 +144,16 @@ const orgLd = {
     </script>
 
     <style>
-      .demo-bar { background: var(--sodium-soft); color: #6b4700; font-size: 0.8125rem; line-height: 1.4; }
-      .demo-bar .wrap { display: flex; gap: 8px; align-items: center; padding-top: 6px; padding-bottom: 6px; }
-      .demo-bar svg { flex: none; width: 15px; height: 15px; }
-      .demo-bar a { color: inherit; font-weight: 700; }
-      @media (prefers-color-scheme: dark) { :root:not([data-scheme]) .demo-bar { background: #241d0c; color: #ffd98a; } }
+      .site-top { position: sticky; top: 0; z-index: 40; }
+      .site-top :global(.header) { position: relative; top: auto; }
+      .demo-bar { background: #ffb81c; color: #14213d; font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
+      .demo-bar .wrap { display: flex; gap: 10px; align-items: center; padding-top: 12px; padding-bottom: 12px; }
+      .demo-bar b { font-weight: 800; }
+      .demo-bar svg { flex: none; }
+      .demo-bar a { color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-scheme]) .demo-bar { background: #ffb81c; color: #14213d; }
+      }
       main:focus { outline: none; box-shadow: none; }
 
       .mobile-bar {

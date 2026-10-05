@@ -12,10 +12,6 @@ import crew from '../assets/img/about-crew.jpg';
 
 const { y, m, d } = kirovToday();
 const [today] = schedule(y, m, d, 1);
-const stat = (label: string) => STATS.find((s) => s.label.startsWith(label));
-const inTime = stat('выполнено');
-const avg = stat('средний');
-const lamps = stat('светильников');
 ---
 
 <div class="bento">
@@ -61,10 +57,10 @@ const lamps = stat('светильников');
   </a>
 
   <div class="tile tile--stats">
-    {[inTime, avg, lamps].filter(Boolean).map((s) => (
+    {STATS.map((s) => (
       <div>
-        <strong class="num">{s!.value}{s!.unit ? (s!.unit === '%' ? '%' : ` ${s!.unit}`) : ''}</strong>
-        <span>{s!.label}</span>
+        <strong class="num">{s.value}{s.unit ? ` ${s.unit}` : ''}</strong>
+        <span>{s.label}</span>
       </div>
     ))}
   </div>
@@ -146,7 +142,7 @@ const lamps = stat('светильников');
   @media (prefers-color-scheme: dark) { :global(:root:not([data-scheme])) .tile--art { background: linear-gradient(180deg, #1c1c1e 0%, #1a2238 100%); } }
   .tile__art { position: absolute; right: -8px; bottom: -6px; width: 62%; height: auto; z-index: -1; }
 
-  .tile--stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: end; }
+  .tile--stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; align-items: end; }
   @media (min-width: 900px) { .tile--stats { grid-column: span 2; } }
   .tile--stats div { display: grid; gap: 4px; }
   .tile--stats strong { font-family: var(--font-head); font-size: clamp(1.375rem, 1rem + 1.4vw, 2rem); letter-spacing: -0.035em; line-height: 1.1; }
