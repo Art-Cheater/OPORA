@@ -23,6 +23,35 @@ def test_lookup_accepts_electronic_and_dispatcher_numbers():
     assert intake.canonical_number("кс-26-004812") is None
 
 
+def test_browser_multipart_keeps_address_type_and_photo():
+    import io
+
+    server = SourceFileLoader("ks_server", str(ROOT / "site" / "server.py")).load_module()
+    boundary = "----opora"
+    photo = b"\xff\xd8\xff\xd9"
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\noff\r\n',
+        f'--{boundary}\r\nContent-Disposition: form-data; name="address"\r\n\r\nулица Ленина, 1\r\n',
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="photos"; filename="photo.jpg"\r\n'
+            "Content-Type: image/jpeg\r\n\r\n"
+        ),
+    ]
+    raw = parts[0].encode() + parts[1].encode("utf-8") + parts[2].encode() + photo + f"\r\n--{boundary}--\r\n".encode()
+
+    class Handler:
+        headers = {
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Content-Length": str(len(raw)),
+        }
+        rfile = io.BytesIO(raw)
+
+    fields, files = server._read_form(Handler())
+    assert fields["type"] == "off"
+    assert fields["address"] == "улица Ленина, 1"
+    assert files == [("photo.jpg", photo)]
+
+
 def test_electronic_journal_is_separate_from_dispatcher_numbers():
     from app.modules.requests.journals import JOURNAL_ELECTRONIC, REQUEST_JOURNALS
 

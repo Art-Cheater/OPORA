@@ -127,8 +127,10 @@ class Handler(BaseHTTPRequestHandler):
             code = "address" if str(exc) == "address" else "type"
             self._bytes(400, json.dumps({"ok": False, "error": code}).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
             return
-        except Exception:
+        except Exception as exc:
             connection.rollback()
+            detail = getattr(getattr(exc, "diag", None), "message_primary", None) or type(exc).__name__
+            print(f"ticket create failed: {detail}", flush=True)
             self._bytes(503, b'{"ok":false,"error":"db"}', "application/json; charset=utf-8", cache="no-store")
             return
         finally:
@@ -248,13 +250,17 @@ def _read_form(handler):
     from io import BytesIO
 
     from werkzeug.formparser import FormDataParser
+    from werkzeug.http import parse_options_header
 
     length = int(handler.headers.get("Content-Length") or 0)
     if length <= 0 or length > 14 * 1024 * 1024:
         raise ValueError("form")
     raw = handler.rfile.read(length)
+    # Браузер шлёт «multipart/form-data; boundary=…». Если отдать эту строку
+    # целиком, Werkzeug не находит границу и заявка приходит пустой.
+    mimetype, options = parse_options_header(handler.headers.get("Content-Type") or "")
     parser = FormDataParser(max_content_length=14 * 1024 * 1024, max_form_memory_size=14 * 1024 * 1024)
-    _stream, form, files = parser.parse(BytesIO(raw), handler.headers.get("Content-Type", ""), length, None)
+    _stream, form, files = parser.parse(BytesIO(raw), mimetype, length, options)
     fields = {
         key: form.get(key, "")
         for key in ("type", "count", "address", "pole", "lat", "lon", "comment", "name", "phone", "email")
