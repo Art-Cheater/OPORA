@@ -98,7 +98,7 @@ function randomKey(len = 12) {
 
 export function ticketUrl(t: Pick<Ticket, 'number' | 'key'>, withKey = true) {
   const params = new URLSearchParams({ n: t.number });
-  if (withKey) params.set('k', t.key);
+  if (withKey && t.key) params.set('k', t.key);
   return `/zayavka/?${params}`;
 }
 

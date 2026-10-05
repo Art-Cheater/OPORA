@@ -3,7 +3,7 @@ import type { Map as LMap, Marker } from 'leaflet';
 import { createMap, addMarker, KIROV_CENTER } from '../lib/map';
 import { FAULTS, type FaultId } from '../data/site';
 import {
-  createTicket, findNearbyOpen, addAlsoSeen, termFor, isEmergency, insideCity, draft, ticketUrl, faultTitle,
+  findNearbyOpen, addAlsoSeen, termFor, isEmergency, insideCity, draft, ticketUrl, faultTitle,
   statusTitle, sentToday, DAILY_LIMIT, escapeHtml, type TicketDraft,
 } from '../lib/tickets';
 import { iconSvg } from '../lib/icons';
@@ -320,8 +320,31 @@ function init(form: HTMLFormElement) {
   }
 
   // ---------- Отправка ----------
-  // Демо: заявка сохраняется в браузере. В рабочей версии здесь SmartCaptcha и POST /api/tickets.
-  const submitTicket = async (d: TicketDraft) => createTicket(d);
+  const submitTicket = async (d: TicketDraft) => {
+    const body = new FormData();
+    body.set('type', d.type);
+    if (d.count) body.set('count', d.count);
+    if (d.poleFalling) body.set('pole_falling', 'yes');
+    body.set('address', d.address);
+    if (d.pole) body.set('pole', d.pole);
+    if (d.lat != null && d.lon != null) {
+      body.set('lat', String(d.lat));
+      body.set('lon', String(d.lon));
+    }
+    if (d.comment) body.set('comment', d.comment);
+    if (d.contact?.name) body.set('name', d.contact.name);
+    if (d.contact?.phone) body.set('phone', d.contact.phone);
+    if (d.contact?.email) body.set('email', d.contact.email);
+    for (const src of d.photos ?? []) {
+      const file = await fetch(src).then((res) => res.blob());
+      body.append('photos', file, 'photo.jpg');
+    }
+    const response = await fetch('/api/tickets', { method: 'POST', body });
+    const data = await response.json().catch(() => null);
+    if (response.status === 429 || data?.error === 'limit') throw new Error('limit');
+    if (!response.ok || !data?.ok) throw new Error('fail');
+    return { number: data.number as string, key: '', emergency: Boolean(data.emergency), term: data.term as string };
+  };
   let submitting = false;
 
   form.addEventListener('submit', async (e) => {

@@ -40,10 +40,10 @@ const lamps = stat('светильников');
   <div class="tile tile--check">
     <label class="tile__cap" for="bento-check">Проверить заявку</label>
     <form class="check-pill" action="/zayavka/" method="get" role="search" aria-label="Проверить заявку">
-      <input id="bento-check" type="text" name="n" inputmode="numeric" autocomplete="off" placeholder="004812" aria-describedby="bento-check-hint" required />
+      <input id="bento-check" type="text" name="n" inputmode="text" autocomplete="off" placeholder="Э-26-1" aria-describedby="bento-check-hint" required />
       <button type="submit" aria-label="Проверить"><Icon name="arrow-right" size={18} /></button>
     </form>
-    <span class="tile__hint" id="bento-check-hint">Достаточно цифр из номера КС-26-…</span>
+    <span class="tile__hint" id="bento-check-hint">Номер с сайта Э-26-1 или диспетчерский 25-114</span>
   </div>
 
   <a class="tile tile--map" href="/karta/">

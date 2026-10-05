@@ -14,10 +14,10 @@ const { tone = 'light', id = 'check-number', hideLabel = false } = Astro.props;
 <form class:list={['check', `check--${tone}`]} action="/zayavka/" method="get" role="search" aria-label="Проверить заявку">
   <label for={id} class:list={['check__label', { 'visually-hidden': hideLabel }]}>Номер заявки</label>
   <div class="check__row">
-    <input class="input num" type="text" id={id} name="n" inputmode="numeric" autocomplete="off" placeholder="Например, 004812" aria-describedby={`${id}-hint`} required />
+    <input class="input num" type="text" id={id} name="n" inputmode="text" autocomplete="off" placeholder="Например, Э-26-1" aria-describedby={`${id}-hint`} required />
     <button class="btn check__btn" type="submit"><Icon name="search" /><span class="check__btn-text">Проверить</span></button>
   </div>
-  <span class="check__hint" id={`${id}-hint`}>Номер вида КС-26-004812 — достаточно цифр</span>
+  <span class="check__hint" id={`${id}-hint`}>Номер с сайта Э-26-1 или диспетчерский 25-114</span>
 </form>
 
 <style>

@@ -78,6 +78,7 @@ def test_tcp_listeners_stay_on_their_ports_and_modem_api_is_private():
     assert "default_server" not in bootstrap
     assert "DB_HOST: db" in base
     assert "container_name: opora_public_site" in base
+    assert "uploads_data:/opora-uploads" in base
     assert "--webroot" in deploy and '--cert-name "$PUBLIC_DOMAIN"' in deploy
     assert "certbot delete" not in deploy
     assert "nginx.legacy-serve.conf" in deploy

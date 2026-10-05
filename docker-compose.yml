@@ -99,6 +99,8 @@ services:
       - "127.0.0.1:8090:80"
     volumes:
       - kirovsvet_uploads:/site/uploads
+      # Фото заявок с сайта лежат там же, откуда их открывает CRM.
+      - uploads_data:/opora-uploads
     depends_on:
       db:
         condition: service_healthy

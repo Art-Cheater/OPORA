@@ -12,6 +12,7 @@ from urllib.parse import unquote
 import cabinet
 import content
 import dbmap
+import intake
 
 _NEWS_SLUG = re.compile(r"^/novosti/([a-z0-9-]{1,80})/?$")
 _UPLOAD = re.compile(r"^/uploads/news/([a-f0-9]{32}\.(?:jpg|png|webp))$")
@@ -50,6 +51,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/content.json":
             self._content()
             return
+        if path == "/api/ticket.json":
+            self._ticket()
+            return
         if path.startswith("/admin"):
             cabinet.handle_get(self, path)
             return
@@ -73,10 +77,63 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = unquote(self.path.split("?", 1)[0])
+        if path == "/api/tickets":
+            self._create_ticket()
+            return
         if path.startswith("/admin"):
             cabinet.handle_post(self, path)
             return
         self._bytes(405, b"method", "text/plain; charset=utf-8", cache="no-store")
+
+    def _ticket(self):
+        from urllib.parse import parse_qs
+
+        query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        number = (query.get("n") or [""])[0]
+        try:
+            connection = dbmap.connect()
+            try:
+                found = intake.lookup(connection, number)
+            finally:
+                connection.close()
+        except Exception:
+            self._bytes(503, b'{"ok":false}', "application/json; charset=utf-8", cache="no-store")
+            return
+        if found is None:
+            self._bytes(404, b'{"ok":false}', "application/json; charset=utf-8", cache="no-store")
+            return
+        self._bytes(200, json.dumps(found, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
+
+    def _create_ticket(self):
+        ip = (self.headers.get("X-Real-IP") or self.headers.get("X-Forwarded-For") or self.client_address[0] or "")
+        ip = ip.split(",")[0].strip()[:64]
+        if not _allow_ticket(ip):
+            self._bytes(429, b'{"ok":false,"error":"limit"}', "application/json; charset=utf-8", cache="no-store")
+            return
+        try:
+            fields, files = _read_form(self)
+        except ValueError:
+            self._bytes(400, b'{"ok":false,"error":"form"}', "application/json; charset=utf-8", cache="no-store")
+            return
+        try:
+            connection = dbmap.connect()
+        except Exception:
+            self._bytes(503, b'{"ok":false,"error":"db"}', "application/json; charset=utf-8", cache="no-store")
+            return
+        try:
+            created = intake.create_ticket(connection, fields, files)
+        except ValueError as exc:
+            connection.rollback()
+            code = "address" if str(exc) == "address" else "type"
+            self._bytes(400, json.dumps({"ok": False, "error": code}).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
+            return
+        except Exception:
+            connection.rollback()
+            self._bytes(503, b'{"ok":false,"error":"db"}', "application/json; charset=utf-8", cache="no-store")
+            return
+        finally:
+            connection.close()
+        self._bytes(200, json.dumps(created, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
 
     def _content(self):
         try:
@@ -169,6 +226,46 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         return
+
+
+_TICKET_HITS: dict[str, list[float]] = {}
+
+
+def _allow_ticket(ip: str) -> bool:
+    import time
+
+    now = time.monotonic()
+    hits = [stamp for stamp in _TICKET_HITS.get(ip, []) if now - stamp < 3600]
+    if len(hits) >= 8:
+        _TICKET_HITS[ip] = hits
+        return False
+    hits.append(now)
+    _TICKET_HITS[ip] = hits
+    return True
+
+
+def _read_form(handler):
+    from io import BytesIO
+
+    from werkzeug.formparser import FormDataParser
+
+    length = int(handler.headers.get("Content-Length") or 0)
+    if length <= 0 or length > 14 * 1024 * 1024:
+        raise ValueError("form")
+    raw = handler.rfile.read(length)
+    parser = FormDataParser(max_content_length=14 * 1024 * 1024, max_form_memory_size=14 * 1024 * 1024)
+    _stream, form, files = parser.parse(BytesIO(raw), handler.headers.get("Content-Type", ""), length, None)
+    fields = {
+        key: form.get(key, "")
+        for key in ("type", "count", "address", "pole", "lat", "lon", "comment", "name", "phone", "email")
+    }
+    fields["pole_falling"] = form.get("pole_falling") or ""
+    blobs = []
+    for storage in files.getlist("photos"):
+        blob = storage.read()
+        if blob:
+            blobs.append((storage.filename or "photo", blob))
+    return fields, blobs
 
 
 def main():
