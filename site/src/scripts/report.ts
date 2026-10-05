@@ -320,6 +320,22 @@ function init(form: HTMLFormElement) {
   }
 
   // ---------- Отправка ----------
+  // Снимок лежит в памяти страницы как data-URL. fetch() его не читает:
+  // политика страницы разрешает такие адреса только для картинок, не для запросов.
+  function photoBlob(src: string): Blob | null {
+    const comma = src.indexOf(',');
+    if (!src.startsWith('data:') || comma < 0) return null;
+    const mime = src.slice(5, comma).split(';')[0] || 'image/jpeg';
+    try {
+      const binary = atob(src.slice(comma + 1));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    } catch {
+      return null;
+    }
+  }
+
   const submitTicket = async (d: TicketDraft) => {
     const body = new FormData();
     body.set('type', d.type);
@@ -336,8 +352,8 @@ function init(form: HTMLFormElement) {
     if (d.contact?.phone) body.set('phone', d.contact.phone);
     if (d.contact?.email) body.set('email', d.contact.email);
     for (const src of d.photos ?? []) {
-      const file = await fetch(src).then((res) => res.blob());
-      body.append('photos', file, 'photo.jpg');
+      const file = photoBlob(src);
+      if (file) body.append('photos', file, 'photo.jpg');
     }
     const response = await fetch('/api/tickets', { method: 'POST', body });
     const data = await response.json().catch(() => null);
