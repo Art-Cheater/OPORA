@@ -6,11 +6,14 @@
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import content
 import dbmap
@@ -19,6 +22,10 @@ JOURNAL_CODE = "electronic"
 JOURNAL_NAME = "Электронные заявки"
 MAX_PHOTOS = 3
 MAX_PHOTO_BYTES = 4 * 1024 * 1024
+NEAR_M = 50
+_ADDRESS_WORDS = frozenset(
+    "город киров улица ул проспект просп пр т переулок пер дом д корпус корп".split()
+)
 
 _FAULTS = {
     "off": ("Не горит", False, "3 рабочих дня"),
@@ -103,34 +110,69 @@ def lookup(connection, raw: str) -> dict | None:
     }
 
 
+def address_key(text: str) -> str:
+    value = str(text or "").lower().replace("ё", "е")
+    value = re.sub(r"[^a-zа-я0-9]+", " ", value)
+    words = [word for word in value.split() if word not in _ADDRESS_WORDS]
+    return " ".join(words)
+
+
+def addresses_match(left: str, right: str) -> bool:
+    first = address_key(left).split()
+    second = address_key(right).split()
+    if not first or not second:
+        return False
+    if not (_house_token(first[-1]) and _house_token(second[-1])):
+        return False
+    if first == second:
+        return True
+    if first[:-1] != second[:-1]:
+        return False
+    return _same_house(first[-1], second[-1])
+
+
+def same_fault(existing: str, fault_title: str) -> bool:
+    have = " ".join((existing or "").lower().replace("ё", "е").split())
+    need = fault_title.lower().replace("ё", "е")
+    if not have or not need:
+        return False
+    head = have.split(",")[0].strip()
+    return head == need or head.startswith(need) or need.startswith(head) or need in have
+
+
+def similar(connection, fields: dict) -> dict | None:
+    try:
+        parsed = _prepare(fields)
+    except ValueError:
+        return None
+    with connection.cursor() as cursor:
+        found = _find_open(cursor, parsed)
+    if found is None:
+        return None
+    return {
+        "number": found["number"],
+        "appeal": int(found["repeat_count"] or 0) + 2,
+        "address": dbmap._public_address(found["street"], found["house"], found["address"]),
+        "status": dbmap._scrub(found["status"], 80),
+    }
+
+
 def create_ticket(connection, fields: dict, files: list[tuple[str, bytes]]) -> dict:
-    fault = _FAULTS.get(str(fields.get("type") or ""))
-    if fault is None:
-        raise ValueError("type")
-    address = " ".join(str(fields.get("address") or "").split())[:500]
-    if len(address) < 3:
-        raise ValueError("address")
-    title, emergency, term = fault
-    falling = str(fields.get("pole_falling") or "") == "yes"
-    if fields.get("type") == "pole" and falling:
-        emergency = True
-        term = "Выезд в течение 2 часов"
-    count = _COUNTS.get(str(fields.get("count") or ""))
-    what = title if not count else f"{title}, {count}"
-    comment = " ".join(str(fields.get("comment") or "").split())[:2000]
-    name = " ".join(str(fields.get("name") or "").split())[:255] or "—"
-    phone = _phone(fields.get("phone"))
-    email = _email(fields.get("email"))
-    pole = " ".join(str(fields.get("pole") or "").split())[:40]
-    lat, lon = _coords(fields.get("lat"), fields.get("lon"))
-    now = datetime.now(timezone.utc)
+    parsed = _prepare(fields)
+    photos = _photos(files)
+    now = parsed["now"]
     year = now.year
     request_id = uuid.uuid4()
-    description = _description(what, pole, comment, email, falling)
-    photos = _photos(files)
+    description = _description(parsed["what"], parsed["pole"], parsed["comment"], parsed["email"], parsed["falling"])
 
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext('kirovsvet-electronic'))")
+        found = _find_open(cursor, parsed)
+        if found is not None:
+            repeated = _attach(cursor, found, parsed, photos, now)
+            if repeated is not None:
+                connection.commit()
+                return repeated
         journal_id = _journal_id(cursor, now)
         status_id = _status_id(cursor)
         seq = _next_seq(cursor, journal_id, year)
@@ -152,10 +194,10 @@ def create_ticket(connection, fields: dict, files: list[tuple[str, bytes]]) -> d
             )
             """,
             (
-                str(request_id), now, now, number, what[:500], description, address,
-                address, lat, lon, "manual" if lat is not None else None,
-                now, "Сайт", phone, name,
-                "high" if emergency else "medium",
+                str(request_id), now, now, number, parsed["what"][:500], description, parsed["address"],
+                parsed["address"], parsed["lat"], parsed["lon"], "manual" if parsed["lat"] is not None else None,
+                now, "Сайт", parsed["phone"], parsed["name"],
+                "high" if parsed["emergency"] else "medium",
                 journal_id, status_id,
             ),
         )
@@ -184,7 +226,7 @@ def create_ticket(connection, fields: dict, files: list[tuple[str, bytes]]) -> d
             """,
             (str(uuid.uuid4()), now, now, str(request_id), f"Создана заявка {number} с сайта"),
         )
-        if lat is not None and lon is not None:
+        if parsed["lat"] is not None and parsed["lon"] is not None:
             cursor.execute(
                 """
                 INSERT INTO work_map_points (
@@ -192,11 +234,233 @@ def create_ticket(connection, fields: dict, files: list[tuple[str, bytes]]) -> d
                     latitude, longitude, source, confidence, sequence, is_primary
                 ) VALUES (%s, %s, %s, 'request', %s, %s, %s, %s, 'manual', 'exact_house', 0, TRUE)
                 """,
-                (str(uuid.uuid4()), now, now, str(request_id), address[:1000], lat, lon),
+                (str(uuid.uuid4()), now, now, str(request_id), parsed["address"][:1000], parsed["lat"], parsed["lon"]),
             )
         saved = _store_photos(cursor, request_id, photos, now)
     connection.commit()
-    return {"ok": True, "number": number, "term": term, "emergency": emergency, "photos": saved}
+    return {
+        "ok": True,
+        "number": number,
+        "term": parsed["term"],
+        "emergency": parsed["emergency"],
+        "photos": saved,
+    }
+
+
+def _prepare(fields: dict) -> dict:
+    fault = _FAULTS.get(str(fields.get("type") or ""))
+    if fault is None:
+        raise ValueError("type")
+    address = " ".join(str(fields.get("address") or "").split())[:500]
+    if len(address) < 3:
+        raise ValueError("address")
+    title, emergency, term = fault
+    falling = str(fields.get("pole_falling") or "") == "yes"
+    if fields.get("type") == "pole" and falling:
+        emergency = True
+        term = "Выезд в течение 2 часов"
+    count = _COUNTS.get(str(fields.get("count") or ""))
+    lat, lon = _coords(fields.get("lat"), fields.get("lon"))
+    return {
+        "fault_title": title,
+        "what": title if not count else f"{title}, {count}",
+        "emergency": emergency,
+        "term": term,
+        "address": address,
+        "comment": " ".join(str(fields.get("comment") or "").split())[:2000],
+        "name": " ".join(str(fields.get("name") or "").split())[:255] or "—",
+        "phone": _phone(fields.get("phone")),
+        "email": _email(fields.get("email")),
+        "pole": " ".join(str(fields.get("pole") or "").split())[:40],
+        "lat": lat,
+        "lon": lon,
+        "falling": falling,
+        "now": datetime.now(timezone.utc),
+    }
+
+
+def _find_open(cursor, parsed: dict) -> dict | None:
+    ors = []
+    params: list = []
+    key = address_key(parsed["address"])
+    if len(key) >= 6:
+        ors.append("lower(replace(coalesce(r.address, ''), 'ё', 'е')) LIKE %s")
+        params.append(_like_pattern(key))
+    if parsed["lat"] is not None and parsed["lon"] is not None:
+        ors.append("(r.latitude BETWEEN %s AND %s AND r.longitude BETWEEN %s AND %s)")
+        params.extend(
+            (
+                parsed["lat"] - 0.0007,
+                parsed["lat"] + 0.0007,
+                parsed["lon"] - 0.0012,
+                parsed["lon"] + 0.0012,
+            )
+        )
+    if not ors:
+        return None
+    cursor.execute(
+        f"""
+        SELECT r.id::text, r.number, r.title, r.address, r.street, r.house,
+               r.description, r.latitude, r.longitude, r.repeat_count, s.name
+        FROM requests r
+        JOIN request_statuses s ON s.id = r.status_id
+        WHERE r.deleted_at IS NULL
+          AND s.deleted_at IS NULL
+          AND s.is_final IS FALSE
+          AND ({' OR '.join(ors)})
+        ORDER BY r.received_at DESC NULLS LAST
+        LIMIT 40
+        """,
+        params,
+    )
+    nearest = None
+    nearest_m = None
+    by_address = None
+    for request_id, number, title, address, street, house, description, latitude, longitude, repeat_count, status in cursor.fetchall():
+        if not same_fault(title or "", parsed["fault_title"]):
+            continue
+        existing_pole = _pole_from(description)
+        if parsed["pole"] and existing_pole and parsed["pole"].lower() != existing_pole:
+            continue
+        item = {
+            "id": request_id,
+            "number": number,
+            "address": address,
+            "street": street,
+            "house": house,
+            "repeat_count": repeat_count or 0,
+            "status": status,
+        }
+        if parsed["lat"] is not None and latitude is not None and longitude is not None:
+            distance = _meters(parsed["lat"], parsed["lon"], float(latitude), float(longitude))
+            if distance <= NEAR_M and (nearest_m is None or distance < nearest_m):
+                nearest = item
+                nearest_m = distance
+        elif by_address is None and addresses_match(parsed["address"], address or ""):
+            by_address = item
+    return nearest or by_address
+
+
+def _attach(cursor, found: dict, parsed: dict, photos: list[tuple[str, bytes]], now: datetime) -> dict | None:
+    from psycopg2.extras import Json
+
+    cursor.execute(
+        """
+        SELECT r.repeat_count, r.repeat_dates, r.description, r.latitude, r.priority,
+               r.status_id::text, s.is_final
+        FROM requests r
+        JOIN request_statuses s ON s.id = r.status_id
+        WHERE r.id = %s AND r.deleted_at IS NULL
+        FOR UPDATE OF r
+        """,
+        (found["id"],),
+    )
+    row = cursor.fetchone()
+    if row is None or row[6]:
+        return None
+    repeat_count, repeat_dates, description, latitude, priority, status_id, _final = row
+    appeal = int(repeat_count or 0) + 2
+    dates = _as_list(repeat_dates)
+    dates.append(now.isoformat())
+    extra = _description(parsed["what"], parsed["pole"], parsed["comment"], parsed["email"], parsed["falling"])
+    text = ((description or "") + f"\n\n[Повтор {_kirov(now)}, {appeal}-е обращение с сайта]\n{extra}")[-4000:]
+    new_priority = "high" if parsed["emergency"] and priority not in ("high", "critical") else priority
+    sets = ["repeat_count = %s", "repeat_dates = %s", "description = %s", "updated_at = %s", "priority = %s"]
+    values: list = [appeal - 1, Json(dates), text, now, new_priority]
+    if parsed["phone"]:
+        sets.append("phone = %s")
+        values.append(parsed["phone"])
+    if parsed["name"] != "—":
+        sets.append("applicant_name = %s")
+        values.append(parsed["name"])
+    if latitude is None and parsed["lat"] is not None:
+        sets.extend(["latitude = %s", "longitude = %s", "coordinates_source = 'manual'"])
+        values.extend([parsed["lat"], parsed["lon"]])
+    values.append(found["id"])
+    cursor.execute(f"UPDATE requests SET {', '.join(sets)} WHERE id = %s", values)
+    cursor.execute(
+        """
+        INSERT INTO request_history (
+            id, created_at, updated_at, request_id, status_id, action, comment
+        ) VALUES (%s, %s, %s, %s, %s, 'repeat_call', %s)
+        """,
+        (
+            str(uuid.uuid4()), now, now, found["id"], status_id,
+            f"Повторное обращение с сайта, {appeal}-е",
+        ),
+    )
+    cursor.execute(
+        """
+        INSERT INTO audit_log (
+            id, created_at, updated_at, action, entity_type, entity_id, description
+        ) VALUES (%s, %s, %s, 'update', 'request', %s, %s)
+        """,
+        (
+            str(uuid.uuid4()), now, now, found["id"],
+            f"Повторное обращение по заявке {found['number']} с сайта ({appeal}-е)",
+        ),
+    )
+    saved = _store_photos(cursor, found["id"], photos, now)
+    return {
+        "ok": True,
+        "number": found["number"],
+        "term": parsed["term"],
+        "emergency": parsed["emergency"],
+        "photos": saved,
+        "repeat": True,
+        "appeal": appeal,
+    }
+
+
+def _house_token(token: str) -> bool:
+    return any(char.isdigit() for char in token)
+
+
+def _same_house(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    if left.isdigit() and right.startswith(left) and not right[len(left):len(left) + 1].isdigit():
+        return True
+    if right.isdigit() and left.startswith(right) and not left[len(right):len(right) + 1].isdigit():
+        return True
+    return False
+
+
+def _like_pattern(key: str) -> str:
+    cleaned = key.replace("%", "").replace("_", "")
+    return "%" + "%".join(cleaned.split()[:5]) + "%"
+
+
+def _pole_from(description: str | None) -> str:
+    for line in (description or "").splitlines():
+        if line.lower().startswith("опора:"):
+            return " ".join(line.split(":", 1)[1].split()).lower()
+    return ""
+
+
+def _as_list(value) -> list:
+    if isinstance(value, list):
+        return list(value)
+    if isinstance(value, str):
+        try:
+            loaded = json.loads(value)
+        except json.JSONDecodeError:
+            return []
+        return list(loaded) if isinstance(loaded, list) else []
+    return []
+
+
+def _meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    radius = 6371000
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lam = math.radians(lon2 - lon1)
+    hav = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lam / 2) ** 2
+    return 2 * radius * math.asin(math.sqrt(hav))
+
+
+def _kirov(moment: datetime) -> str:
+    return moment.astimezone(ZoneInfo("Europe/Kirov")).strftime("%d.%m.%Y %H:%M")
 
 
 def _journal_id(cursor, now: datetime) -> str:

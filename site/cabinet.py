@@ -15,6 +15,7 @@ from urllib.parse import parse_qs
 import admin_auth
 import content
 import dbmap
+import guard
 
 UPLOADS = Path(os.environ.get("KIROVSVET_UPLOADS", Path(__file__).resolve().parent / "uploads"))
 _FAILS: dict[str, list[float]] = {}
@@ -119,8 +120,14 @@ def _page(handler) -> None:
         return
     try:
         connection = dbmap.connect()
-        state = content.admin_state(connection)
-        connection.close()
+        try:
+            try:
+                stats_html = _stats_html(connection)
+            except Exception:
+                stats_html = "<section><h2>Посещения</h2><p class='err'>Журнал посещений сейчас недоступен.</p></section>"
+            state = content.admin_state(connection)
+        finally:
+            connection.close()
     except Exception:
         _html(handler, _layout(session, "<p class='err'>База ещё без таблиц кабинета. Запустите деплой Опоры и обновите страницу.</p>"))
         return
@@ -130,7 +137,70 @@ def _page(handler) -> None:
         note = "<p class='ok'>Сохранено. На сайте появится в течение нескольких секунд.</p>"
     if query.get("e"):
         note = "<p class='err'>Не сохранилось. Проверьте поля и попробуйте ещё раз.</p>"
-    _html(handler, _layout(session, note + _phones_form(session, state) + _schedule_form(session, state) + _news_form(session, state)))
+    _html(handler, _layout(session, note + stats_html + _phones_form(session, state) + _schedule_form(session, state) + _news_form(session, state)))
+
+
+def _stats_html(connection) -> str:
+    from zoneinfo import ZoneInfo
+
+    data = guard.summary(connection)
+    views = data["views"] or (0, 0, 0, 0, 0, 0)
+    tickets = data["tickets"] or (0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+    def cell(value) -> str:
+        return html.escape(str(value or 0))
+
+    def when(moment) -> str:
+        if moment is None:
+            return ""
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=ZoneInfo("UTC"))
+        return moment.astimezone(ZoneInfo("Europe/Kirov")).strftime("%d.%m %H:%M")
+
+    pages = "".join(
+        f"<li>{html.escape(path)} — {count}</li>" for path, count in data["pages"]
+    ) or "<li>Пока нет</li>"
+    ips = "".join(
+        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+            html.escape(ip),
+            count,
+            html.escape(when(last)),
+            html.escape(path or ""),
+        )
+        for ip, count, last, path in data["ips"]
+    ) or "<tr><td colspan='4'>Сегодня ещё никто не заходил</td></tr>"
+    recent = "".join(
+        "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+            html.escape(when(moment)),
+            html.escape(ip),
+            html.escape(guard.ACTIONS.get(action, action)),
+            html.escape(path or ""),
+        )
+        for moment, ip, action, path in data["recent"]
+    ) or "<tr><td colspan='4'>Пока пусто</td></tr>"
+    return f"""<section id="visits"><h2>Посещения</h2>
+      <p>IP и страницы хранятся 90 дней. Текст заявки, телефон и имя сюда не пишутся.</p>
+      <table>
+        <tr><th></th><th>Сегодня</th><th>7 дней</th><th>30 дней</th></tr>
+        <tr><td>Просмотры</td><td>{cell(views[0])}</td><td>{cell(views[2])}</td><td>{cell(views[4])}</td></tr>
+        <tr><td>Разных IP</td><td>{cell(views[1])}</td><td>{cell(views[3])}</td><td>{cell(views[5])}</td></tr>
+        <tr><td>Новые заявки</td><td>{cell(tickets[0])}</td><td>{cell(tickets[3])}</td><td>{cell(tickets[6])}</td></tr>
+        <tr><td>Повторные обращения</td><td>{cell(tickets[1])}</td><td>{cell(tickets[4])}</td><td>{cell(tickets[7])}</td></tr>
+        <tr><td>Отклонено</td><td>{cell(tickets[2])}</td><td>{cell(tickets[5])}</td><td>{cell(tickets[8])}</td></tr>
+      </table>
+      <h3>Страницы за 7 дней</h3>
+      <ul>{pages}</ul>
+      <h3>IP за сегодня</h3>
+      <div class="scroll"><table>
+        <tr><th>IP</th><th>Действий</th><th>Последнее</th><th>Страница</th></tr>
+        {ips}
+      </table></div>
+      <h3>Что делали</h3>
+      <div class="scroll"><table>
+        <tr><th>Время</th><th>IP</th><th>Действие</th><th>Страница</th></tr>
+        {recent}
+      </table></div>
+    </section>"""
 
 
 def _login(handler, fields: dict) -> None:
@@ -297,6 +367,9 @@ def _layout(session: dict, body: str) -> str:
   .err {{ background: #fdecee; padding: 10px 12px; border-radius: 10px; }}
   li form {{ display: inline; }}
   .top {{ display: flex; justify-content: space-between; gap: 12px; align-items: center; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
+  th, td {{ text-align: left; padding: 6px 4px; border-bottom: 1px solid #e5e5ea; vertical-align: top; }}
+  .scroll {{ overflow: auto; max-height: 420px; }}
 </style></head><body><main>
 <div class="top"><h1>Кабинет сайта</h1>
 <form method="post" action="/admin/logout/">{_csrf(session)}<button type="submit">Выйти</button></form></div>

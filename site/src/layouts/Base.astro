@@ -11,6 +11,7 @@ import fontBody from '@fontsource/golos-text/files/golos-text-cyrillic-400-norma
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import A11yPanel from '../components/A11yPanel.astro';
+import CookieBar from '../components/CookieBar.astro';
 import Icon from '../components/Icon.astro';
 import { CONTACTS, SITE } from '../data/site';
 
@@ -115,6 +116,7 @@ const orgLd = {
       <slot />
     </main>
     <Footer />
+    <CookieBar />
 
     {mobileBar !== 'none' && (
       <nav class="mobile-bar" aria-label="Быстрые действия" data-mode={mobileBar} data-visible={mobileBar === 'always' ? 'true' : 'false'}>

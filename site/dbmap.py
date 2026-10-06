@@ -47,7 +47,7 @@ def connect():
         password=password,
         dbname=dbname,
         connect_timeout=5,
-        options=f"-csearch_path={schema},public",
+        options=f"-csearch_path={schema},public -cstatement_timeout=8000 -clock_timeout=4000",
     )
 
 

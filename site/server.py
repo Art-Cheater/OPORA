@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -12,6 +13,7 @@ from urllib.parse import unquote
 import cabinet
 import content
 import dbmap
+import guard
 import intake
 
 _NEWS_SLUG = re.compile(r"^/novosti/([a-z0-9-]{1,80})/?$")
@@ -30,7 +32,14 @@ _SECURITY = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
 }
+
+_MAP_CACHE = {"at": 0.0, "body": b""}
+_LOOKUPS: dict[str, list[float]] = {}
+_SIMILAR: dict[str, list[float]] = {}
+_TOKENS: dict[str, list[float]] = {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -54,6 +63,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ticket.json":
             self._ticket()
             return
+        if path == "/api/similar.json":
+            self._similar()
+            return
+        if path == "/api/form-token":
+            self._form_token()
+            return
         if path.startswith("/admin"):
             cabinet.handle_get(self, path)
             return
@@ -73,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
         data = file_path.read_bytes()
         kind = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
         cache = "public, max-age=31536000, immutable" if "/_astro/" in path else "public, max-age=300"
+        if kind.startswith("text/html"):
+            guard.note(guard.client_ip(self), path if path.endswith("/") else path + "/", "page")
         self._bytes(200, data, kind, cache=cache)
 
     def do_POST(self):
@@ -88,8 +105,13 @@ class Handler(BaseHTTPRequestHandler):
     def _ticket(self):
         from urllib.parse import parse_qs
 
+        ip = guard.client_ip(self)
+        if not _slot(_LOOKUPS, ip, 60, 30):
+            self._bytes(429, b'{"ok":false,"error":"limit"}', "application/json; charset=utf-8", cache="no-store")
+            return
         query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
         number = (query.get("n") or [""])[0]
+        guard.note(ip, "/zayavka/", "lookup")
         try:
             connection = dbmap.connect()
             try:
@@ -104,12 +126,44 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._bytes(200, json.dumps(found, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
 
-    def _create_ticket(self):
-        ip = (self.headers.get("X-Real-IP") or self.headers.get("X-Forwarded-For") or self.client_address[0] or "")
-        ip = ip.split(",")[0].strip()[:64]
-        if not _allow_ticket(ip):
+    def _similar(self):
+        from urllib.parse import parse_qs
+
+        ip = guard.client_ip(self)
+        if not _slot(_SIMILAR, ip, 60, 20):
             self._bytes(429, b'{"ok":false,"error":"limit"}', "application/json; charset=utf-8", cache="no-store")
             return
+        query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        fields = {key: (query.get(key) or [""])[0] for key in ("type", "address", "lat", "lon", "pole")}
+        try:
+            connection = dbmap.connect()
+        except Exception:
+            self._bytes(503, b'{"ok":false}', "application/json; charset=utf-8", cache="no-store")
+            return
+        try:
+            found = intake.similar(connection, fields)
+        except Exception:
+            self._bytes(503, b'{"ok":false}', "application/json; charset=utf-8", cache="no-store")
+            return
+        finally:
+            connection.close()
+        guard.note(ip, "/soobshit/", "similar")
+        if found is None:
+            self._bytes(200, b'{"ok":true,"found":false}', "application/json; charset=utf-8", cache="no-store")
+            return
+        body = {"ok": True, "found": True, **found}
+        self._bytes(200, json.dumps(body, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
+
+    def _form_token(self):
+        ip = guard.client_ip(self)
+        if not _slot(_TOKENS, ip, 3600, 30):
+            self._bytes(429, b'{"ok":false,"error":"limit"}', "application/json; charset=utf-8", cache="no-store")
+            return
+        body = json.dumps({"ok": True, "token": guard.issue_token(ip)}, ensure_ascii=False).encode("utf-8")
+        self._bytes(200, body, "application/json; charset=utf-8", cache="no-store")
+
+    def _create_ticket(self):
+        ip = guard.client_ip(self)
         try:
             fields, files = _read_form(self)
         except ValueError:
@@ -121,6 +175,24 @@ class Handler(BaseHTTPRequestHandler):
             self._bytes(503, b'{"ok":false,"error":"db"}', "application/json; charset=utf-8", cache="no-store")
             return
         try:
+            guard.ensure(connection)
+            verdict = guard.verdict(connection, ip)
+            if verdict:
+                guard.mark(connection, ip, "blocked")
+                guard.note(ip, "/api/tickets", "blocked")
+                code = "busy" if verdict == "busy" else "limit"
+                self._bytes(429, json.dumps({"ok": False, "error": code}).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
+                return
+            if " ".join(str(fields.get("ks_hp") or "").split()):
+                guard.mark(connection, ip, "blocked")
+                guard.note(ip, "/api/tickets", "blocked")
+                self._bytes(400, b'{"ok":false,"error":"form"}', "application/json; charset=utf-8", cache="no-store")
+                return
+            if not guard.token_ok(str(fields.get("form_token") or ""), ip):
+                guard.mark(connection, ip, "blocked")
+                guard.note(ip, "/api/tickets", "blocked")
+                self._bytes(400, b'{"ok":false,"error":"token"}', "application/json; charset=utf-8", cache="no-store")
+                return
             created = intake.create_ticket(connection, fields, files)
         except ValueError as exc:
             connection.rollback()
@@ -135,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         finally:
             connection.close()
+        kind = "repeat" if created.get("repeat") else "new"
+        _mark_later(ip, kind)
+        guard.note(ip, "/api/tickets", kind)
         self._bytes(200, json.dumps(created, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
 
     def _content(self):
@@ -176,6 +251,11 @@ class Handler(BaseHTTPRequestHandler):
         self._bytes(200, file_path.read_bytes(), kind, cache="public, max-age=86400")
 
     def _map(self):
+        now = time.time()
+        if _MAP_CACHE["body"] and now - _MAP_CACHE["at"] < 15:
+            self._bytes(200, _MAP_CACHE["body"], "application/json; charset=utf-8", cache="public, max-age=15")
+            guard.note(guard.client_ip(self), "/karta/", "map")
+            return
         try:
             connection = dbmap.connect()
         except Exception:
@@ -189,7 +269,10 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             connection.close()
         body = json.dumps({"ok": True, "items": items}, ensure_ascii=False).encode("utf-8")
-        self._bytes(200, body, "application/json; charset=utf-8", cache="public, max-age=30")
+        _MAP_CACHE["at"] = now
+        _MAP_CACHE["body"] = body
+        guard.note(guard.client_ip(self), "/karta/", "map")
+        self._bytes(200, body, "application/json; charset=utf-8", cache="public, max-age=15")
 
     def _static(self, path: str) -> Path | None:
         if path != "/" and ".." in path:
@@ -230,20 +313,33 @@ class Handler(BaseHTTPRequestHandler):
         return
 
 
-_TICKET_HITS: dict[str, list[float]] = {}
-
-
-def _allow_ticket(ip: str) -> bool:
-    import time
-
+def _slot(bucket: dict[str, list[float]], ip: str, window: float, limit: int) -> bool:
     now = time.monotonic()
-    hits = [stamp for stamp in _TICKET_HITS.get(ip, []) if now - stamp < 3600]
-    if len(hits) >= 8:
-        _TICKET_HITS[ip] = hits
+    hits = [stamp for stamp in bucket.get(ip, []) if now - stamp < window]
+    if len(hits) >= limit:
+        bucket[ip] = hits
         return False
     hits.append(now)
-    _TICKET_HITS[ip] = hits
+    bucket[ip] = hits
+    if len(bucket) > 5000:
+        for key in list(bucket)[:1000]:
+            bucket.pop(key, None)
     return True
+
+
+def _mark_later(ip: str, kind: str) -> None:
+    try:
+        connection = dbmap.connect()
+    except Exception:
+        guard.remember(ip, kind)
+        return
+    try:
+        guard.mark(connection, ip, kind)
+    except Exception:
+        connection.rollback()
+        guard.remember(ip, kind)
+    finally:
+        connection.close()
 
 
 def _read_form(handler):
@@ -263,7 +359,7 @@ def _read_form(handler):
     _stream, form, files = parser.parse(BytesIO(raw), mimetype, length, options)
     fields = {
         key: form.get(key, "")
-        for key in ("type", "count", "address", "pole", "lat", "lon", "comment", "name", "phone", "email")
+        for key in ("type", "count", "address", "pole", "lat", "lon", "comment", "name", "phone", "email", "ks_hp", "form_token")
     }
     fields["pole_falling"] = form.get("pole_falling") or ""
     blobs = []
@@ -280,10 +376,12 @@ def main():
         try:
             content.ensure_public_contacts(connection)
             connection.commit()
+            guard.ensure(connection)
         finally:
             connection.close()
     except Exception as exc:
         print(f"contacts update skipped: {type(exc).__name__}", flush=True)
+    guard.start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 

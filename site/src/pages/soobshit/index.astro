@@ -127,15 +127,12 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
               </div>
             </div>
 
-            <div class="notice dup" data-dup hidden>
+            <div class="notice dup" data-dup hidden aria-live="polite">
               <Icon name="info" />
               <div>
-                <p><b>Об этом фонаре уже сообщили.</b> <span data-dup-text></span></p>
-                <div class="dup__actions">
-                  <button class="btn btn--night" type="button" data-dup-join><Icon name="bell" /> Я тоже вижу эту проблему</button>
-                  <a class="btn" href="#" data-dup-link>Открыть заявку</a>
-                </div>
-                <p class="small dup__hint">Если это другой фонарь — просто продолжайте.</p>
+                <p><b>Такая заявка уже есть.</b> <span data-dup-text></span></p>
+                <p><a class="btn" href="#" data-dup-link>Открыть заявку</a></p>
+                <p class="small dup__hint">Если отправите форму, сообщение добавится к этому номеру. Если фонарь другой — просто продолжайте.</p>
               </div>
             </div>
 
@@ -204,7 +201,11 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
             </div>
 
             <div class="summary" data-summary></div>
-            <p class="small muted captcha-note">Защищено от спама без регистрации: невидимая проверка, лимит заявок с одного устройства, проверка, что точка в границах города.</p>
+            <div class="hp" aria-hidden="true">
+              <label for="ks_hp">Не заполняйте это поле</label>
+              <input id="ks_hp" name="ks_hp" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <p class="small muted captcha-note">Повтор по тому же месту записывается в уже открытую заявку. Слишком частые отправки с одного адреса отклоняются.</p>
             <p class="error-text" data-error role="alert" hidden></p>
             <div class="step__nav">
               <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> Назад</button>
@@ -215,13 +216,14 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
 
         <section class="done" data-done hidden aria-labelledby="done-title">
           <div class="done__lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <p class="eyebrow">Заявка принята</p>
-          <h2 id="done-title" tabindex="-1">Номер вашей заявки</h2>
+          <p class="eyebrow" data-done-kicker>Заявка принята</p>
+          <h2 id="done-title" data-done-title tabindex="-1">Номер вашей заявки</h2>
           <div class="done__number">
             <strong class="num" data-done-number>Э-26-1</strong>
             <button class="btn" type="button" data-copy><Icon name="copy" /> <span>Скопировать</span></button>
           </div>
           <p class="done__term" data-done-term></p>
+          <p data-done-repeat hidden></p>
           <div class="notice notice--alarm" data-done-alarm hidden>
             <Icon name="alert" />
             <p>Заявка аварийная. Если опасность рядом с людьми — позвоните диспетчеру <a class="num" data-ks-phone="dispatcher" href={`tel:${d.tel}`}>{d.phone}</a>.</p>
@@ -361,6 +363,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
   :global(.summary dt) { color: var(--muted); font-size: 0.9375rem; }
   :global(.summary dd) { margin: 0; font-weight: 500; }
   .captcha-note { margin-top: 12px; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
   .done { padding: 32px 24px; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-2); }
   @media (min-width: 760px) { .done { padding: 48px; } }

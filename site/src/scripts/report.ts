@@ -3,8 +3,7 @@ import type { Map as LMap, Marker } from 'leaflet';
 import { createMap, addMarker, KIROV_CENTER } from '../lib/map';
 import { FAULTS, type FaultId } from '../data/site';
 import {
-  findNearbyOpen, addAlsoSeen, termFor, isEmergency, insideCity, draft, ticketUrl, faultTitle,
-  statusTitle, sentToday, DAILY_LIMIT, escapeHtml, type TicketDraft,
+  termFor, isEmergency, insideCity, draft, ticketUrl, faultTitle, escapeHtml, type TicketDraft,
 } from '../lib/tickets';
 import { iconSvg } from '../lib/icons';
 
@@ -18,7 +17,16 @@ function init(form: HTMLFormElement) {
   const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<T>(sel)];
   const steps = $$<HTMLFieldSetElement>('[data-step]', form);
   const total = steps.length;
-  const state: { lat?: number; lon?: number; photos: string[]; joined?: string } = { photos: [] };
+  const state: { lat?: number; lon?: number; photos: string[] } = { photos: [] };
+  let formToken = '';
+  let dupTimer = 0;
+  const loadToken = () => {
+    fetch('/api/form-token')
+      .then((response) => response.json())
+      .then((data) => { formToken = data?.token || ''; })
+      .catch(() => { formToken = ''; });
+  };
+  loadToken();
   let current = 1;
   let map: LMap | null = null;
   let marker: Marker | null = null;
@@ -92,11 +100,7 @@ function init(form: HTMLFormElement) {
   }
 
   function validate(n: number): FieldError[] {
-    const errs = (STEP_FIELDS[n] ?? []).map((field) => ({ field, msg: checkField(field) })).filter((e) => e.msg);
-    if (n === 4 && sentToday() >= DAILY_LIMIT) {
-      errs.push({ field: 'general', msg: `С этого устройства уже отправлено ${DAILY_LIMIT} заявок за сутки. Если нужно ещё — позвоните диспетчеру.` });
-    }
-    return errs;
+    return (STEP_FIELDS[n] ?? []).map((field) => ({ field, msg: checkField(field) })).filter((e) => e.msg);
   }
 
   function showErrors(n: number, errs: FieldError[]) {
@@ -140,7 +144,7 @@ function init(form: HTMLFormElement) {
   }
   form.addEventListener('change', (e) => {
     const name = (e.target as HTMLInputElement).name;
-    if (name === 'type' || name === 'poleFalling') { onTypeChange(); setFieldError(name, ''); }
+    if (name === 'type' || name === 'poleFalling') { onTypeChange(); setFieldError(name, ''); scheduleDup(); }
     if (name === 'consent') setFieldError('consent', '');
     if (['name', 'phone', 'email'].includes(name)) toggleConsent();
   });
@@ -173,7 +177,7 @@ function init(form: HTMLFormElement) {
     const inside = insideCity(state.lat, state.lon);
     coordsEl.textContent = inside ? `Метка: ${state.lat.toFixed(5)}, ${state.lon.toFixed(5)}` : 'Метка за пределами Кирова';
     setFieldError('where', inside ? '' : checkField('where'));
-    checkDuplicate();
+    scheduleDup();
     saveDraft();
   }
 
@@ -187,30 +191,29 @@ function init(form: HTMLFormElement) {
     );
   });
 
-  // Дубли: открытая заявка в радиусе 50 м
-  function checkDuplicate() {
+  // Уже открытая заявка на этот адрес или в 50 м от метки.
+  function scheduleDup() {
+    clearTimeout(dupTimer);
+    dupTimer = window.setTimeout(() => { void checkDuplicate(); }, 400);
+  }
+  async function checkDuplicate() {
     const box = $('[data-dup]')!;
-    if (state.lat == null) { box.hidden = true; return; }
-    const t = findNearbyOpen(state.lat, state.lon!, 50);
-    if (!t) { box.hidden = true; return; }
-    const others = t.alsoSeen ? ` Ещё ${t.alsoSeen} чел. тоже сообщили.` : '';
-    $('[data-dup-text]')!.textContent = `Заявка ${t.number}, ${faultTitle(t.type).toLowerCase()}, ${t.address}. Статус — ${statusTitle(t.status).toLowerCase()}.${others}`;
-    ($('[data-dup-link]') as HTMLAnchorElement).href = ticketUrl(t, false);
-    const join = $<HTMLButtonElement>('[data-dup-join]')!;
-    join.dataset.number = t.number;
-    join.disabled = state.joined === t.number;
-    if (state.joined === t.number) join.innerHTML = `${iconSvg('check', 20)} Вы отметились`;
+    const address = val('address');
+    const type = val('type');
+    if (!type || (address.length < 6 && state.lat == null)) { box.hidden = true; return; }
+    const params = new URLSearchParams({ type, address });
+    if (state.lat != null && state.lon != null) {
+      params.set('lat', String(state.lat));
+      params.set('lon', String(state.lon));
+    }
+    if (val('pole')) params.set('pole', val('pole'));
+    const data = await fetch(`/api/similar.json?${params}`).then((response) => response.json()).catch(() => null);
+    if (!data?.found || !data.number) { box.hidden = true; return; }
+    const appeal = Number(data.appeal) || 2;
+    $('[data-dup-text]')!.textContent = `Номер ${data.number}${data.address ? `, ${data.address}` : ''}. Если отправите, это будет ${appeal}-е обращение.`;
+    ($('[data-dup-link]') as HTMLAnchorElement).href = `/zayavka/?n=${encodeURIComponent(data.number)}`;
     box.hidden = false;
   }
-  $('[data-dup-join]')?.addEventListener('click', (e) => {
-    const btn = e.currentTarget as HTMLButtonElement;
-    const n = btn.dataset.number;
-    if (!n) return;
-    addAlsoSeen(n);
-    state.joined = n;
-    btn.disabled = true;
-    btn.innerHTML = `${iconSvg('check', 20)} Спасибо, отметили`;
-  });
 
   // Подсказки адреса по улицам города
   const streets: Street[] = JSON.parse(document.getElementById('streets-data')?.textContent || '[]');
@@ -257,7 +260,11 @@ function init(form: HTMLFormElement) {
     const li = (e.target as HTMLElement).closest('li');
     if (li) { e.preventDefault(); pick($$('li', list).indexOf(li)); }
   });
-  addr.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 120));
+  addr.addEventListener('blur', () => {
+    setTimeout(() => (list.hidden = true), 120);
+    scheduleDup();
+  });
+  (form.elements.namedItem('pole') as HTMLInputElement | null)?.addEventListener('blur', scheduleDup);
 
   // ---------- Шаг 3: фото ----------
   const photosEl = $('[data-photos]')!;
@@ -351,15 +358,28 @@ function init(form: HTMLFormElement) {
     if (d.contact?.name) body.set('name', d.contact.name);
     if (d.contact?.phone) body.set('phone', d.contact.phone);
     if (d.contact?.email) body.set('email', d.contact.email);
+    body.set('form_token', formToken);
+    const trap = form.elements.namedItem('ks_hp');
+    body.set('ks_hp', trap instanceof HTMLInputElement ? trap.value : '');
     for (const src of d.photos ?? []) {
       const file = photoBlob(src);
       if (file) body.append('photos', file, 'photo.jpg');
     }
     const response = await fetch('/api/tickets', { method: 'POST', body });
     const data = await response.json().catch(() => null);
-    if (response.status === 429 || data?.error === 'limit') throw new Error('limit');
+    if (data?.error === 'limit') throw new Error('limit');
+    if (data?.error === 'busy') throw new Error('busy');
+    if (data?.error === 'token') throw new Error('token');
+    if (response.status === 429) throw new Error('limit');
     if (!response.ok || !data?.ok) throw new Error('fail');
-    return { number: data.number as string, key: '', emergency: Boolean(data.emergency), term: data.term as string };
+    return {
+      number: data.number as string,
+      key: '',
+      emergency: Boolean(data.emergency),
+      term: data.term as string,
+      repeat: Boolean(data.repeat),
+      appeal: Number(data.appeal) || 0,
+    };
   };
   let submitting = false;
 
@@ -394,9 +414,16 @@ function init(form: HTMLFormElement) {
     try {
       t = await submitTicket(d);
     } catch (err) {
-      setFieldError('general', (err as Error).message === 'limit'
-        ? `С этого устройства уже отправлено ${DAILY_LIMIT} заявок за сутки. Если нужно ещё — позвоните диспетчеру.`
-        : 'Не получилось отправить. Проверьте интернет и нажмите ещё раз — всё введённое сохранено.');
+      const code = (err as Error).message;
+      const text = code === 'limit'
+        ? 'С этого адреса уже много сообщений за сутки. Если нужно ещё — позвоните диспетчеру.'
+        : code === 'busy'
+          ? 'Сейчас слишком много сообщений на сайт. Позвоните диспетчеру или попробуйте через час.'
+          : code === 'token'
+            ? 'Подождите пару секунд и нажмите ещё раз — введённое сохранено.'
+            : 'Не получилось отправить. Подождите пару секунд и нажмите ещё раз — всё введённое сохранено.';
+      setFieldError('general', text);
+      loadToken();
       return;
     } finally {
       clearTimeout(slow);
@@ -412,6 +439,15 @@ function init(form: HTMLFormElement) {
     $$('[data-draft-note], [data-qr-note]').forEach((n) => (n.hidden = true));
     const done = $('[data-done]')!;
     $('[data-done-number]')!.textContent = t.number;
+    const kicker = $('[data-done-kicker]');
+    const heading = $('[data-done-title]');
+    const repeat = $('[data-done-repeat]');
+    if (t.repeat && kicker && heading && repeat) {
+      kicker.textContent = 'Такая заявка уже есть';
+      heading.textContent = 'Номер этой заявки';
+      repeat.hidden = false;
+      repeat.textContent = `Ваше сообщение записано как ${t.appeal}-е обращение. Новый номер не создавался.`;
+    }
     $('[data-done-term]')!.textContent = t.emergency ? `${t.term}. Заявка аварийная.` : `Нормативный срок ремонта: ${t.term}.`;
     $('[data-done-alarm]')!.hidden = !t.emergency;
     $('[data-done-sms]')!.hidden = !d.contact?.phone;
