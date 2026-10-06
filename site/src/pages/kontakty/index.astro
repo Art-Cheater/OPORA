@@ -65,7 +65,8 @@ const phones = [
     .phone-card--main { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; column-gap: 32px; }
     .phone-card--main .phone-card__num { grid-column: 2; grid-row: 1 / span 3; }
   }
-  .phone-card { background: var(--surface); box-shadow: var(--shadow-2); border-radius: var(--r-lg); padding: 26px 28px; display: grid; gap: 4px; align-content: start; }
+  .phone-card { background: var(--surface); box-shadow: var(--shadow-2); border-radius: var(--r-lg); padding: 18px 16px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  @media (min-width: 640px) { .phone-card { padding: 26px 28px; } }
   .phone-card--main { background: var(--night); color: #fff; border-color: var(--night); --muted: var(--on-night-muted); }
   .phone-card__title { font-weight: 600; margin: 0; }
   .phone-card__num { font-family: var(--font-head); font-weight: 700; font-size: 1.25rem; color: inherit; text-decoration: none; }

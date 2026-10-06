@@ -31,13 +31,13 @@ const faqLd = {
       <aside class="terms" id="sroki" aria-labelledby="sroki-title">
         <h2 id="sroki-title">Сроки ремонта</h2>
         <div class="table-wrap">
-          <table class="table">
+          <table class="table table--stack">
             <thead><tr><th scope="col">Неисправность</th><th scope="col">Срок</th></tr></thead>
             <tbody>
               {REPAIR_TERMS.map((t) => (
                 <tr>
-                  <td>{t.what}{t.emergency && <span class="chip chip--alarm tag">авария</span>}</td>
-                  <td><b>{t.term}</b></td>
+                  <td data-label="Неисправность">{t.what}{t.emergency && <span class="chip chip--alarm tag">авария</span>}</td>
+                  <td data-label="Срок"><b>{t.term}</b></td>
                 </tr>
               ))}
             </tbody>

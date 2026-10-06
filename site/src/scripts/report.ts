@@ -3,7 +3,7 @@ import type { Map as LMap, Marker } from 'leaflet';
 import { createMap, addMarker, KIROV_CENTER } from '../lib/map';
 import { FAULTS, type FaultId } from '../data/site';
 import {
-  termFor, isEmergency, insideCity, draft, ticketUrl, faultTitle, escapeHtml, type TicketDraft,
+  isEmergency, insideCity, draft, ticketUrl, faultTitle, escapeHtml, type TicketDraft,
 } from '../lib/tickets';
 import { iconSvg } from '../lib/icons';
 
@@ -84,7 +84,7 @@ function init(form: HTMLFormElement) {
   function checkField(f: Field): string {
     switch (f) {
       case 'type': return val('type') ? '' : 'Выберите, что случилось: нажмите на одну из плиток.';
-      case 'poleFalling': return val('type') === 'pole' && !val('poleFalling') ? 'Ответьте, может ли опора упасть, — от этого зависит срок выезда.' : '';
+      case 'poleFalling': return val('type') === 'pole' && !val('poleFalling') ? 'Ответьте, может ли опора упасть.' : '';
       case 'where':
         if (state.lat == null && val('address').length < 3) return 'Поставьте метку на карте или напишите адрес — хотя бы улицу.';
         if (state.lat != null && !insideCity(state.lat, state.lon!)) return 'Метка за пределами Кирова. Перетащите её на улицу города.';
@@ -319,7 +319,6 @@ function init(form: HTMLFormElement) {
       ['Что', `${faultTitle(type)}${val('count') ? `, ${COUNT[val('count')]}` : ''}${type === 'pole' ? (falling ? ', может упасть' : ', стоит ровно') : ''}`],
       ['Где', where || '—'],
       ['Фото', state.photos.length ? `${state.photos.length} шт.` : 'нет'],
-      ['Срок', termFor(type, falling)],
     ];
     if (val('comment')) rows.splice(3, 0, ['Комментарий', val('comment')]);
     $('[data-summary]')!.innerHTML = `<h3>Проверьте заявку${isEmergency(type, falling) ? ' — аварийная' : ''}</h3><dl>${rows
@@ -448,7 +447,8 @@ function init(form: HTMLFormElement) {
       repeat.hidden = false;
       repeat.textContent = `Ваше сообщение записано как ${t.appeal}-е обращение. Новый номер не создавался.`;
     }
-    $('[data-done-term]')!.textContent = t.emergency ? `${t.term}. Заявка аварийная.` : `Нормативный срок ремонта: ${t.term}.`;
+    const termLine = $('[data-done-term]');
+    if (termLine) termLine.hidden = true;
     $('[data-done-alarm]')!.hidden = !t.emergency;
     $('[data-done-sms]')!.hidden = !d.contact?.phone;
     $('[data-done-nosms]')!.hidden = Boolean(d.contact?.phone);

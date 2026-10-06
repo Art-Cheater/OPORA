@@ -88,12 +88,13 @@ const [today] = schedule(y, m, d, 1);
 </script>
 
 <style>
-  .bento { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+  .bento { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 640px) { .bento { grid-template-columns: 1fr 1fr; } }
   @media (min-width: 900px) { .bento { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 210px; gap: 14px; } }
 
   .tile {
     position: relative; overflow: hidden; isolation: isolate; border-radius: var(--r-xl); background: var(--surface);
-    padding: 20px; display: flex; flex-direction: column; gap: 6px; min-height: 170px; color: var(--text); text-decoration: none;
+    padding: 16px; display: flex; flex-direction: column; gap: 6px; min-height: 0; color: var(--text); text-decoration: none;
     transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
   a.tile:hover { transform: scale(1.012); }
@@ -110,7 +111,8 @@ const [today] = schedule(y, m, d, 1);
   .tile__sub { display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; color: rgba(255, 255, 255, 0.85); }
   .tile__hint { font-size: 0.75rem; color: var(--muted); }
 
-  .tile--hero { grid-column: 1 / -1; min-height: 340px; }
+  .tile--hero { grid-column: 1 / -1; min-height: 240px; }
+  @media (min-width: 640px) { .tile--hero { min-height: 300px; } }
   @media (min-width: 900px) { .tile--hero { grid-column: span 2; grid-row: span 2; } }
   .tile--hero::after, .tile--photo::after, .tile--map::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.62)); }
 
@@ -134,7 +136,8 @@ const [today] = schedule(y, m, d, 1);
   .check-pill button:hover { background: #3a3a3c; }
   @media (prefers-color-scheme: dark) { :global(:root:not([data-scheme])) .check-pill button { background: #f5f5f7; color: #1d1d1f; } }
 
-  .tile--map { background: #14213d; }
+  .tile--night, .tile--check, .tile--art { min-height: 168px; }
+  .tile--map { background: #14213d; min-height: 180px; }
   .tile--map .tile__over span { font-size: 0.875rem; color: #d7deea; }
 
   .tile--art { background: linear-gradient(180deg, var(--surface) 0%, #eef2f8 100%); }

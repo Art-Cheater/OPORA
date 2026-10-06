@@ -86,6 +86,7 @@ html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) 
 
 body {
   margin: 0;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
@@ -246,6 +247,19 @@ td, dd, .footer a, .card p { overflow-wrap: break-word; }
 .notice--alarm svg { color: var(--alarm); }
 .notice--ok { background: var(--ok-bg); }
 .notice--ok svg { color: var(--ok); }
+
+.dev-banner,
+.empty-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  background: var(--sodium-soft);
+  color: #14213d;
+  font-weight: 700;
+  border: 2px solid var(--sodium);
+}
+.dev-banner { font-size: 1.25rem; }
 
 .table-wrap { overflow-x: auto; border-radius: var(--r-xl); background: var(--surface); }
 .table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }

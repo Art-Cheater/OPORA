@@ -107,8 +107,10 @@ const moreCurrent = MORE.some((i) => isCurrent(i.href));
     position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 80%, transparent);
     backdrop-filter: saturate(1.8) blur(20px); -webkit-backdrop-filter: saturate(1.8) blur(20px); border-bottom: 1px solid var(--line);
   }
-  .header__bar { display: flex; align-items: center; gap: 20px; height: var(--header-h); }
-  .header :global(.logo) { --logo-h: 28px; }
+  .header__bar { display: flex; align-items: center; gap: 8px; height: var(--header-h); min-width: 0; }
+  .header :global(.logo) { --logo-h: 24px; min-width: 0; }
+  .header :global(.logo img) { max-width: min(46vw, 168px); }
+  @media (min-width: 420px) { .header__bar { gap: 12px; } .header :global(.logo) { --logo-h: 28px; } }
 
   .header__nav { display: none; margin: 0 auto; }
   .header__list { display: flex; gap: 2px; list-style: none; margin: 0; padding: 0; align-items: center; }
@@ -159,6 +161,7 @@ const moreCurrent = MORE.some((i) => isCurrent(i.href));
   }
   @media (min-width: 1240px) { .header__phone { display: flex; } }
 
+  :global(html.menu-open) { overflow: hidden; }
   .mobile-menu { border-top: 1px solid var(--line); max-height: calc(100dvh - var(--header-h)); overflow-y: auto; background: var(--bg); }
   .mobile-menu nav { padding-top: 12px; padding-bottom: 20px; }
   .mobile-menu__cta { margin-bottom: 4px; }

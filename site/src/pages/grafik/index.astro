@@ -48,15 +48,15 @@ const maxH = Math.max(...hours.map((h) => h.h));
       <div>
         <h2>На две недели</h2>
         <div class="table-wrap">
-          <table class="table num">
+          <table class="table table--stack num">
             <thead><tr><th scope="col">Дата</th><th scope="col">Включение</th><th scope="col">Отключение</th><th scope="col">Горит</th></tr></thead>
             <tbody data-g-rows>
               {rows.map((r, i) => (
                 <tr class:list={{ 'is-today': i === 0 }}>
-                  <td>{fmtDay(r.date)}, {fmtWeekday(r.date)}</td>
-                  <td>{fmtTime(r.on)}</td>
-                  <td>{fmtTime(r.off)}</td>
-                  <td>{fmtDuration(r.on, r.off)}</td>
+                  <td data-label="Дата">{fmtDay(r.date)}, {fmtWeekday(r.date)}</td>
+                  <td data-label="Включение">{fmtTime(r.on)}</td>
+                  <td data-label="Отключение">{fmtTime(r.off)}</td>
+                  <td data-label="Горит">{fmtDuration(r.on, r.off)}</td>
                 </tr>
               ))}
             </tbody>
@@ -106,7 +106,7 @@ const maxH = Math.max(...hours.map((h) => h.h));
   const tbody = document.querySelector('[data-g-rows]');
   if (tbody) {
     tbody.innerHTML = rows
-      .map((r, i) => `<tr${i === 0 ? ' class="is-today"' : ''}><td>${fmtDay(r.date)}, ${fmtWeekday(r.date)}</td><td>${fmtTime(r.on)}</td><td>${fmtTime(r.off)}</td><td>${fmtDuration(r.on, r.off)}</td></tr>`)
+      .map((r, i) => `<tr${i === 0 ? ' class="is-today"' : ''}><td data-label="Дата">${fmtDay(r.date)}, ${fmtWeekday(r.date)}</td><td data-label="Включение">${fmtTime(r.on)}</td><td data-label="Отключение">${fmtTime(r.off)}</td><td data-label="Горит">${fmtDuration(r.on, r.off)}</td></tr>`)
       .join('');
   }
   const bars = document.querySelectorAll<HTMLElement>('.bars li');
@@ -128,9 +128,15 @@ const maxH = Math.max(...hours.map((h) => h.h));
   .today-big-wrap { padding-top: 24px; }
   .today-big { display: grid; gap: 1px; background: var(--line); box-shadow: var(--shadow-2); border-radius: var(--r-xl); overflow: hidden; }
   @media (min-width: 860px) { .today-big { grid-template-columns: 1.2fr 1fr; } }
-  .today-big__col { background: var(--surface); padding: 28px 32px; }
+  .today-big__col { background: var(--surface); padding: 20px 16px; }
+  @media (min-width: 640px) { .today-big__col { padding: 28px 32px; } }
   .today-big__label { font-weight: 600; font-size: 1.0625rem; color: var(--muted); }
-  .today-big__row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; margin: 14px 0 0; font-size: 1.0625rem; }
+  .today-big__row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 14px; margin: 14px 0 0; font-size: 1.0625rem; }
+  .today-big__row strong { grid-column: 2; }
+  @media (min-width: 640px) {
+    .today-big__row { grid-template-columns: auto 1fr auto; }
+    .today-big__row strong { grid-column: auto; }
+  }
   .today-big__row strong { font-family: var(--font-head); font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem); line-height: 1; }
   .today-big__col--muted { color: var(--muted); }
   .today-big__col--muted p { margin: 0 0 8px; }

@@ -28,7 +28,8 @@ const images = { 'owner-street': street, 'owner-yard': yard, 'owner-traffic': tr
 
 <style>
   .owners { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-  @media (min-width: 760px) { .owners { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 700px) { .owners { grid-template-columns: 1fr 1fr; } .owners li:last-child { grid-column: 1 / -1; } }
+  @media (min-width: 1100px) { .owners { grid-template-columns: repeat(3, 1fr); } .owners li:last-child { grid-column: auto; } }
   .owner { background: var(--surface); border-radius: var(--r-xl); overflow: hidden; display: flex; flex-direction: column; }
   .owner__art { position: relative; background: radial-gradient(120% 90% at 50% 100%, #22345c 0%, #14213d 70%); aspect-ratio: 16 / 10; overflow: hidden; }
   .owner__art img { position: absolute; left: 12px; right: 12px; top: 12px; bottom: 0; width: calc(100% - 24px); height: calc(100% - 12px); object-fit: contain; object-position: bottom; }

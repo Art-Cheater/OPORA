@@ -289,7 +289,8 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
   @media (max-width: 480px) { .step__nav .btn { flex: 1; } }
   .opt { font-weight: 400; color: var(--muted); font-size: 0.875rem; }
 
-  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .tiles { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); gap: 12px; } }
   @media (min-width: 760px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
   .tile {
     position: relative; display: grid; gap: 2px; align-content: start; padding: 16px; min-height: 124px; cursor: pointer;
@@ -324,7 +325,8 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
 
   .where { display: grid; gap: 16px; }
   @media (min-width: 900px) { .where { grid-template-columns: 1fr 300px; } }
-  .where__map { min-height: 340px; height: 52vh; max-height: 460px; }
+  .where__map { min-height: 240px; height: 280px; }
+  @media (min-width: 640px) { .where__map { min-height: 340px; height: 52vh; max-height: 460px; } }
   .where__side { display: grid; gap: 14px; align-content: start; }
   .where__coords { color: var(--muted); margin: -4px 0 0; }
   .suggest { position: relative; }

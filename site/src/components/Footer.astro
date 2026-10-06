@@ -92,7 +92,7 @@ const c = CONTACTS;
   .footer__slogan { font-weight: 600; color: var(--text); }
   .footer__h { font-family: var(--font-body); font-size: 0.8125rem; font-weight: 600; color: var(--text); margin-bottom: 10px; letter-spacing: 0; }
   .footer__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .footer__list--cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+  @media (min-width: 480px) { .footer__list--cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; } }
   .footer__list a { color: var(--muted); text-decoration: none; }
   .footer__list a:hover { color: var(--text); text-decoration: underline; }
   .footer__list span { color: var(--muted); }

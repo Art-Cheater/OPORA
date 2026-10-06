@@ -35,7 +35,7 @@ const d = CONTACTS.dispatcher;
       <div class="section-head">
         <div>
           <h2 id="incidents-title">Где сейчас нет света</h2>
-          <p>Открытые заявки службы. Если ваш адрес уже в списке, повторно сообщать не нужно.</p>
+          <p>Открытые заявки службы. Если адрес уже есть, новое сообщение добавится к той же заявке.</p>
         </div>
         <a class="link-arrow" href="/karta/">На карте <Icon name="arrow-right" /></a>
       </div>
@@ -63,7 +63,9 @@ const d = CONTACTS.dispatcher;
         <a class="link-arrow" href="/novosti/">Все новости <Icon name="arrow-right" /></a>
       </div>
       <div class="grid grid--3" data-ks-news="home">
-        {NEWS.slice(0, 3).map((n) => <NewsCard item={n} />)}
+        {NEWS.length
+          ? NEWS.slice(0, 3).map((n) => <NewsCard item={n} />)
+          : <p class="empty-note">Пока новостей нет.</p>}
       </div>
     </div>
   </section>
