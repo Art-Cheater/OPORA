@@ -3,8 +3,11 @@ Flask==3.1.0
 python-dotenv==1.0.1
 
 # Database
+# SQLAlchemy 2.1 берёт драйвер psycopg (v3) для postgresql://.
+# В образе установлен psycopg2-binary, поэтому остаёмся на 2.0.
 Flask-SQLAlchemy==3.1.1
 Flask-Migrate==4.0.7
+SQLAlchemy==2.0.52
 psycopg2-binary==2.9.10
 
 # Authentication

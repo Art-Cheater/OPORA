@@ -54,6 +54,15 @@ def _sqlite_url() -> str:
     return f"sqlite:///{db_path.as_posix()}"
 
 
+def _use_psycopg2(url: str) -> str:
+    """postgresql:// без драйвера в SQLAlchemy 2.1 означает пакет psycopg, его нет в образе."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + url[len("postgresql://") :]
+    return url
+
+
 def _build_postgres_url() -> str | None:
     """Собирает URL из POSTGRES_* (пароль с спецсимволами кодируется)."""
     user = os.getenv("POSTGRES_USER")
@@ -63,7 +72,7 @@ def _build_postgres_url() -> str | None:
     host = os.getenv("DB_HOST") or os.getenv("POSTGRES_HOST", "localhost")
     port = os.getenv("DB_PORT") or os.getenv("POSTGRES_PORT", "5432")
     db_name = os.getenv("POSTGRES_DB", "opora")
-    return (
+    return _use_psycopg2(
         f"postgresql://{quote_plus(user)}:{quote_plus(password)}"
         f"@{host}:{port}/{db_name}"
     )
@@ -84,10 +93,7 @@ def _default_database_url() -> str:
     if raw:
         if raw.startswith("sqlite:"):
             return raw
-        # heroku-style postgres:// → postgresql://
-        if raw.startswith("postgres://"):
-            raw = "postgresql://" + raw[len("postgres://") :]
-        return raw
+        return _use_psycopg2(raw)
 
     built = _build_postgres_url()
     if built:
