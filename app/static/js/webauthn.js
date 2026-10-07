@@ -119,8 +119,8 @@
         return input ? input.value : "";
     }
 
-    function ceremony(optionsUrl, verifyUrl, prepare, create) {
-        setStatus("Подтвердите вход через Windows");
+    function ceremony(optionsUrl, verifyUrl, prepare, create, waitingText) {
+        setStatus(waitingText || "Подтвердите вход через Windows");
         return postJSON(optionsUrl, { name: passkeyName() }).then(function (data) {
             var method = create ? navigator.credentials.create : navigator.credentials.get;
             return method.call(navigator.credentials, { publicKey: prepare(data.publicKey) });
@@ -183,7 +183,13 @@
     }
 
     function runStepUp() {
-        ceremony("/auth/webauthn/step-up/options", "/auth/webauthn/step-up/verify", prepareRequest, false)
+        ceremony(
+            "/auth/webauthn/step-up/options",
+            "/auth/webauthn/step-up/verify",
+            prepareRequest,
+            false,
+            "Подтвердите своим Passkey"
+        )
             .then(function (data) {
                 if (data) {
                     setStatus("Подтверждено. Повторите действие.");

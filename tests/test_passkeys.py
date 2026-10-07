@@ -491,7 +491,9 @@ def test_step_up_protects_admin_with_passkey_and_skips_admin_without_one(client,
     key = SoftPasskey()
     assert _register(client, key, "Администратор").status_code == 200
     options = client.post("/auth/webauthn/step-up/options", json={})
-    assert options.get_json()["publicKey"]["allowCredentials"]
+    allowed = options.get_json()["publicKey"]["allowCredentials"]
+    assert allowed
+    assert all("transports" not in item for item in allowed)
     blocked = client.post(
         f"/employees/{target_id}/edit",
         data={
@@ -503,7 +505,7 @@ def test_step_up_protects_admin_with_passkey_and_skips_admin_without_one(client,
         },
         follow_redirects=True,
     )
-    assert "Подтвердите действие через Passkey" in blocked.get_data(as_text=True)
+    assert "Подтвердите действие своим Passkey" in blocked.get_data(as_text=True)
     with app.app_context():
         assert not _user(EXECUTOR[0]).is_admin
     _step_up(client, key)

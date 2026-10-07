@@ -75,7 +75,8 @@ MAX_BODY = 100_000
 
 LOGIN_GENERIC = "Не удалось подтвердить вход. Попробуйте ещё раз или войдите с паролем."
 REGISTER_GENERIC = "Не удалось добавить Passkey. Повторите."
-STEP_GENERIC = "Не удалось подтвердить действие. Повторите."
+STEP_GENERIC = "Не удалось подтвердить вашим Passkey. Повторите на этом компьютере."
+STEP_WRONG_KEY = "Это не ваш Passkey. Нужен ключ, которым входите в свою учётную запись."
 RECOVERY_GENERIC = "Не удалось добавить Passkey. Попросите администратора выдать новый код."
 PASSWORD_DISABLED = "Для этой учётной записи вход по паролю отключён. Используйте Passkey."
 BLOCKED = "Учётная запись заблокирована. Обратитесь к администратору."
@@ -143,6 +144,8 @@ def _public_message(purpose: str, code: str) -> str:
     if purpose == PURPOSE_LOGIN:
         return LOGIN_GENERIC
     if purpose == PURPOSE_STEP_UP:
+        if code in {"unknown_credential", "wrong_user"}:
+            return STEP_WRONG_KEY
         return STEP_GENERIC
     if purpose == PURPOSE_RECOVERY:
         return RECOVERY_GENERIC
@@ -306,9 +309,9 @@ class PasskeyService:
 
     @staticmethod
     def begin_step_up(user: User) -> dict:
-        descriptors = _exclude_credentials(user.id)
+        descriptors = _allow_credentials(user.id)
         if not descriptors:
-            raise PasskeyError("Сначала добавьте Passkey.")
+            raise PasskeyError("Сначала добавьте Passkey в свою учётную запись.")
         challenge = secrets.token_bytes(32)
         options = generate_authentication_options(
             rp_id=WebAuthnSettings.current().rp_id,
@@ -801,18 +804,19 @@ def _load_user(user_id: uuid.UUID | None) -> User | None:
     return db.session.scalar(select(User).where(User.id == user_id, User.deleted_at.is_(None)))
 
 
-def _exclude_credentials(user_id: uuid.UUID) -> list[PublicKeyCredentialDescriptor]:
+def _credential_descriptors(user_id: uuid.UUID, *, include_transports: bool) -> list[PublicKeyCredentialDescriptor]:
     rows = PasskeyService.list_credentials(user_id)
     descriptors: list[PublicKeyCredentialDescriptor] = []
     for row in rows:
         if row.revoked_at is not None:
             continue
         transports: list[AuthenticatorTransport] = []
-        for item in row.transports or []:
-            try:
-                transports.append(AuthenticatorTransport(item))
-            except ValueError:
-                continue
+        if include_transports:
+            for item in row.transports or []:
+                try:
+                    transports.append(AuthenticatorTransport(item))
+                except ValueError:
+                    continue
         descriptors.append(
             PublicKeyCredentialDescriptor(
                 id=base64url_to_bytes(row.credential_id),
@@ -820,6 +824,15 @@ def _exclude_credentials(user_id: uuid.UUID) -> list[PublicKeyCredentialDescript
             )
         )
     return descriptors
+
+
+def _exclude_credentials(user_id: uuid.UUID) -> list[PublicKeyCredentialDescriptor]:
+    return _credential_descriptors(user_id, include_transports=True)
+
+
+def _allow_credentials(user_id: uuid.UUID) -> list[PublicKeyCredentialDescriptor]:
+    """Без transports: иначе Windows ищет телефон или USB и не берёт местный Passkey."""
+    return _credential_descriptors(user_id, include_transports=False)
 
 
 def _attachment(credential: dict) -> str | None:

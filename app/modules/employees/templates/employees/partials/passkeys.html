@@ -8,8 +8,8 @@
         {% if current_user.is_admin %}
         {% if step_up_required and not step_up_ready %}
         <div class="alert alert-info py-2">
-            Подтвердите действие через Passkey.
-            <button type="button" class="btn btn-sm btn-primary ms-2" data-passkey-step-up>Подтвердить через Windows</button>
+            Подтвердите своим Passkey. Это ключ вашей учётной записи, не ключ сотрудника.
+            <button type="button" class="btn btn-sm btn-primary ms-2" data-passkey-step-up>Подтвердить своим Passkey</button>
             <span class="small ms-2" data-passkey-status></span>
         </div>
         {% endif %}

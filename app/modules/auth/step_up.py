@@ -17,7 +17,7 @@ from app.models.auth.user import User
 UNTIL_KEY = "webauthn_step_up_until"
 USER_KEY = "webauthn_step_up_user"
 STEP_UP_MESSAGE = (
-    "Подтвердите действие через Passkey. Нажмите «Подтвердить через Windows» и повторите."
+    "Подтвердите действие своим Passkey. Нажмите «Подтвердить своим Passkey» и повторите."
 )
 
 
