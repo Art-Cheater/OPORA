@@ -5,20 +5,23 @@ from __future__ import annotations
 import uuid
 
 from flask import current_app
-from flask_login import login_user, logout_user
 
 from app.core.audit_service import AuditService
 from app.core.exceptions import AuthenticationError, AuthorizationError
 from app.core.security import hash_password
 from app.extensions import db
 from app.models.auth.associations import UserRole
+from app.models.auth.auth_mode import AuthMode, password_login_allowed
 from app.models.auth.constants import ROLE_ADMIN, ROLE_EXECUTOR
 from app.models.auth.role import Role
 from app.models.auth.user import User
 from app.models.base import utcnow
 from app.models.enums import AuditAction, EntityType
 from app.modules.auth.login_log_service import LoginLogService
+from app.modules.auth.passkey_service import PASSWORD_DISABLED
 from app.modules.auth.repositories import UserRepository
+from app.modules.auth.security_events import log_security_event
+from app.modules.auth.session_security import begin_authenticated_session, end_authenticated_session
 
 
 class AuthService:
@@ -32,12 +35,25 @@ class AuthService:
 
         if user is None:
             LoginLogService.log_attempt(email, success=False, failure_reason="user_not_found")
+            log_security_event(
+                event=AuditAction.LOGIN_PASSWORD_FAILED.value,
+                success=False,
+                description="Неудачный вход по паролю",
+                reason="user_not_found",
+            )
             db.session.commit()
             raise AuthenticationError("Неверный email или пароль.")
 
         if user.is_blocked:
             LoginLogService.log_attempt(
                 email, success=False, user=user, failure_reason="user_blocked"
+            )
+            log_security_event(
+                event=AuditAction.LOGIN_PASSWORD_FAILED.value,
+                success=False,
+                target_user_id=user.id,
+                description="Неудачный вход по паролю",
+                reason="user_blocked",
             )
             db.session.commit()
             raise AuthenticationError("Учётная запись заблокирована. Обратитесь к администратору.")
@@ -46,12 +62,40 @@ class AuthService:
             LoginLogService.log_attempt(
                 email, success=False, user=user, failure_reason="user_inactive"
             )
+            log_security_event(
+                event=AuditAction.LOGIN_PASSWORD_FAILED.value,
+                success=False,
+                target_user_id=user.id,
+                description="Неудачный вход по паролю",
+                reason="user_inactive",
+            )
             db.session.commit()
             raise AuthenticationError("Учётная запись деактивирована.")
+
+        if not password_login_allowed(user.auth_mode):
+            LoginLogService.log_attempt(
+                email, success=False, user=user, failure_reason="password_disabled"
+            )
+            log_security_event(
+                event=AuditAction.LOGIN_PASSWORD_FAILED.value,
+                success=False,
+                target_user_id=user.id,
+                description="Неудачный вход по паролю",
+                reason="password_disabled",
+            )
+            db.session.commit()
+            raise AuthenticationError(PASSWORD_DISABLED)
 
         if not user.check_password(password):
             LoginLogService.log_attempt(
                 email, success=False, user=user, failure_reason="invalid_password"
+            )
+            log_security_event(
+                event=AuditAction.LOGIN_PASSWORD_FAILED.value,
+                success=False,
+                target_user_id=user.id,
+                description="Неудачный вход по паролю",
+                reason="invalid_password",
             )
             db.session.commit()
             raise AuthenticationError("Неверный email или пароль.")
@@ -66,9 +110,16 @@ class AuthService:
             entity_id=user.id,
             description=f"Вход в систему: {user.email}",
         )
+        log_security_event(
+            event=AuditAction.LOGIN_PASSWORD_SUCCESS.value,
+            success=True,
+            actor_id=user.id,
+            target_user_id=user.id,
+            description="Вход по паролю",
+        )
         db.session.commit()
 
-        login_user(user, remember=remember)
+        begin_authenticated_session(user, remember=remember)
         return user
 
     @staticmethod
@@ -85,11 +136,13 @@ class AuthService:
                 description=f"Выход из системы: {current_user.email}",
                 commit=True,
             )
-        logout_user()
+        end_authenticated_session()
 
     @staticmethod
     def change_password(user: User, current_password: str, new_password: str) -> None:
         """Смена пароля текущего пользователя."""
+        if user.auth_mode == AuthMode.PASSKEY_ONLY.value:
+            raise AuthenticationError("Вход по паролю отключён. Смена пароля недоступна.")
         if not user.check_password(current_password):
             raise AuthenticationError("Текущий пароль указан неверно.")
 

@@ -19,6 +19,15 @@ def _use_sqlite() -> bool:
     return os.getenv("USE_SQLITE", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_text(name: str, default: str) -> str:
+    """Пустая переменная не затирает безопасное значение по умолчанию."""
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    value = raw.strip()
+    return value or default
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -139,6 +148,14 @@ class Config:
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_NAME = "opora_session"
     REMEMBER_COOKIE_NAME = "opora_remember"
+    # Локальные значения. ProductionConfig подменяет их и запрещает другой origin.
+    WEBAUTHN_RP_ID = "localhost"
+    WEBAUTHN_RP_NAME = "ОПОРА"
+    WEBAUTHN_ORIGIN = "http://localhost:5000"
+    WEBAUTHN_ENFORCE_PRODUCTION_RP = False
+    WEBAUTHN_CHALLENGE_TTL_SECONDS = 180
+    WEBAUTHN_STEP_UP_TTL_SECONDS = 300
+    WEBAUTHN_RECOVERY_TTL_SECONDS = 600
     REMEMBER_COOKIE_DURATION = timedelta(days=int(os.getenv("REMEMBER_COOKIE_DAYS", "30")))
     REMEMBER_COOKIE_HTTPONLY = True
     REMEMBER_COOKIE_SAMESITE = "Lax"
@@ -301,6 +318,10 @@ class DevelopmentConfig(Config):
 
     DEBUG = True
     TESTING = False
+    WEBAUTHN_RP_ID = _env_text("WEBAUTHN_RP_ID", "localhost")
+    WEBAUTHN_RP_NAME = _env_text("WEBAUTHN_RP_NAME", "ОПОРА")
+    WEBAUTHN_ORIGIN = _env_text("WEBAUTHN_ORIGIN", "http://localhost:5000").rstrip("/")
+    WEBAUTHN_ENFORCE_PRODUCTION_RP = False
 
 
 class ProductionConfig(Config):
@@ -312,6 +333,11 @@ class ProductionConfig(Config):
     # За HTTPS выставьте SESSION_COOKIE_SECURE=True в .env
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "False").lower() == "true"
     REMEMBER_COOKIE_SECURE = os.getenv("REMEMBER_COOKIE_SECURE", "False").lower() == "true"
+    # Passkey выпускается только для нового домена. Пустые переменные не подменяют его.
+    WEBAUTHN_RP_ID = _env_text("WEBAUTHN_RP_ID", "opora.truthqwark.ru")
+    WEBAUTHN_RP_NAME = _env_text("WEBAUTHN_RP_NAME", "ОПОРА")
+    WEBAUTHN_ORIGIN = _env_text("WEBAUTHN_ORIGIN", "https://opora.truthqwark.ru").rstrip("/")
+    WEBAUTHN_ENFORCE_PRODUCTION_RP = True
 
 
 class TestingConfig(Config):
@@ -320,6 +346,11 @@ class TestingConfig(Config):
     TESTING = True
     DEBUG = True
     WTF_CSRF_ENABLED = False
+    # Тесты не читают production origin из окружения разработчика.
+    WEBAUTHN_RP_ID = "localhost"
+    WEBAUTHN_RP_NAME = "ОПОРА"
+    WEBAUTHN_ORIGIN = "http://localhost"
+    WEBAUTHN_ENFORCE_PRODUCTION_RP = False
 
     @classmethod
     def _test_uri(cls) -> str:

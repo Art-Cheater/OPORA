@@ -1,8 +1,8 @@
 # Архитектура проекта «Опора»
 
-Документ описывает репозиторий на commit `71697fd` и Alembic revision
-`044_object_kind_cable_waybill_status`. Окончательный источник истины — текущий
-код.
+Документ описывает текущий код. Окончательный источник истины — код, а не этот
+снимок. Цепочка Alembic продолжается до `072_webauthn_passkeys`. Ревизии
+`001–044` не изменяются.
 
 ## Обзор системы
 
@@ -15,7 +15,7 @@ SQLAlchemy session и базой данных.
 
 - Python 3.12, Flask 3.1.0, Flask-SQLAlchemy 3.1.1.
 - Flask-Migrate 4.0.7/Alembic; PostgreSQL 17, локально также SQLite.
-- Flask-Login, Flask-WTF, WTForms, bcrypt.
+- Flask-Login, Flask-WTF, WTForms, bcrypt, webauthn 3.0.1.
 - Jinja, Bootstrap 5, vanilla JavaScript, Leaflet.
 - Gunicorn 23 (`gthread`), Nginx и Docker Compose.
 - openpyxl, pypdf, PyMuPDF, Tesseract, Pillow; pytest и Locust.
@@ -67,7 +67,7 @@ security headers и `Server-Timing`; AJAX errors возвращаются как
 | Blueprint | Prefix | Назначение |
 |---|---|---|
 | `main` | — | dashboard, health, about |
-| `auth` | `/auth` | login, profile, внешний вид |
+| `auth` | `/auth` | пароль, Passkey, профиль |
 | `requests` | `/requests` | журналы и workflow заявок |
 | `defects` | `/defects` | дефекты |
 | `work_orders` | `/work-orders` | очередь мастера и WorkPlan |
@@ -417,10 +417,44 @@ workflow (`013–017`, `022–023`), procurement (`018–026`), Agreements/Inqui
 (`027–031`), Documents/EIS integrity (`032–035`), UI (`036–037`), RequestJournal
 `038`, Defect `039`, Waybill `041`, WorkPlan `043`, текущие additions `044`.
 `040` добавила Request-Defect junction, `042` его удалила. `001–044` не менять.
+`072_webauthn_passkeys` добавляет `users.auth_mode` и таблицы Passkey. У существующих
+сотрудников режим остаётся `password`. Колонки пароля не удаляются.
+
+## Аутентификация
+
+Вход создаёт обычную сессию Flask-Login. Cookie `opora_session`: HttpOnly,
+SameSite=Lax, Secure из `SESSION_COOKIE_SECURE`. При успешном входе анонимная
+сессия очищается. Выход очищает сессию. CSRF Flask-WTF остаётся на POST, включая
+JSON-церемонии Passkey (`X-CSRFToken`).
+
+Пароль хранится как bcrypt (12 раундов) или старый хеш Werkzeug, который
+пересчитывается при успешном входе. Неудачные попытки ограничиваются по IP и
+логину (`LoginThrottle`), без постоянной блокировки учётной записи.
+
+У сотрудника три режима: `password`, `password_or_passkey`, `passkey_only`.
+Первая успешная регистрация Passkey переводит `password` в
+`password_or_passkey`. `passkey_only` и возврат к паролю задаёт только
+администратор, и только если есть хотя бы один действующий Passkey. Последний
+Passkey в режиме `passkey_only` отозвать нельзя.
+
+WebAuthn проверяет библиотека `webauthn` (py_webauthn). Сервер хранит открытый
+ключ, счётчик подписи и метаданные. Закрытый ключ, PIN и биометрия Windows на
+сервер не приходят. Production RP ID и origin зафиксированы:
+`opora.truthqwark.ru` и `https://opora.truthqwark.ru`. Старый домен
+`opora.zheleznogame.ru` для Passkey не используется. Локальные тесты используют
+`localhost`.
+
+Challenge одноразовый, живёт 180 секунд и привязан к сессии браузера. Код
+восстановления хранится как SHA-256, живёт 10 минут и показывается один раз.
+Повторное подтверждение Passkey (несколько минут) нужно администратору, у
+которого уже есть Passkey, для смены режима входа, отзыва чужого Passkey,
+выдачи кода восстановления и смены роли администратора.
+
+Практическая инструкция: `docs/PASSKEY_ADMIN_GUIDE.md`.
 
 ## Тесты
 
-Около 229 pytest tests; CI запускает SQLite, PostgreSQL 17 и Ruff. Хорошо
+Около 229 pytest tests плюс `tests/test_passkeys.py`; CI запускает SQLite, PostgreSQL 17 и Ruff. Хорошо
 покрыты addresses, EIS, RequestJournal, object/project automation, documents,
 Work Orders, security, dashboard/search. Слабее — Nearby, reports, Contract
 workflow, notifications и Messenger UX. CSRF в общей fixture отключён. Browser
@@ -439,7 +473,7 @@ tests SPA/Leaflet отсутствуют.
 
 - Backend RBAC/ownership checks обязательны; `roles.manage` высокопривилегирован.
 - File permissions не везде одинаково детальны.
-- Login не имеет application-level rate limit/lockout.
+- Вход по паролю и Passkey ограничен коротким окном попыток по IP. Постоянной блокировки учётной записи нет.
 - Secure cookies нужно включать при HTTPS; CSP минимальна из-за inline scripts.
 - Upload validation не является malware scanning.
 - Generic Attachment integrity обеспечивают services, не domain FK.
@@ -479,6 +513,7 @@ tests SPA/Leaflet отсутствуют.
 | Tenders/Contracts | `app/modules/tenders/`, `app/modules/contracts/` |
 | EIS | `app/integrations/zakupki/`, `app/modules/eis/` |
 | RBAC | `app/core/permission_service.py`, `app/models/auth/`, `app/seed/` |
+| Passkey | `app/modules/auth/passkey_service.py`, `docs/PASSKEY_ADMIN_GUIDE.md` |
 | Audit/uploads | `app/core/audit_service.py`, `app/core/upload_utils.py` |
 | Addresses/maps | `app/core/address/`, `app/core/nearby.py`, `app/static/js/ops-map.js` |
 | Search/Messenger | `app/modules/search/`, `app/modules/messenger/` |

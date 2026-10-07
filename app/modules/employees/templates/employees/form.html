@@ -12,6 +12,13 @@
 {% endblock %}
 
 {% block content %}
+{% if step_up_required and not step_up_ready %}
+<div class="alert alert-info">
+    Подтвердите действие через Passkey.
+    <button type="button" class="btn btn-sm btn-primary ms-2" data-passkey-step-up>Подтвердить через Windows</button>
+    <span class="small ms-2" data-passkey-status></span>
+</div>
+{% endif %}
 <form method="POST" class="card">
     <div class="card-body">
         {{ form.hidden_tag() }}

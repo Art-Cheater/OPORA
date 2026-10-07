@@ -1,0 +1,89 @@
+<div class="col-12" id="passkeys">
+    <div class="opora-detail-field">
+        <div class="opora-detail-field__label">Аутентификация</div>
+        <div class="fw-medium mb-2">{{ auth_mode_labels.get(employee.auth_mode, "Только пароль") }}</div>
+        {% if current_user.is_admin and employee.is_admin and passkey_active_count < 2 %}
+        <div class="alert alert-warning py-2">Для администратора лучше иметь два Passkey: этот компьютер и ключ безопасности.</div>
+        {% endif %}
+        {% if current_user.is_admin %}
+        {% if step_up_required and not step_up_ready %}
+        <div class="alert alert-info py-2">
+            Подтвердите действие через Passkey.
+            <button type="button" class="btn btn-sm btn-primary ms-2" data-passkey-step-up>Подтвердить через Windows</button>
+            <span class="small ms-2" data-passkey-status></span>
+        </div>
+        {% endif %}
+        <form method="post" action="{{ url_for('employees.auth_mode', employee_id=employee.id) }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="mode" id="modePassword" value="password" {% if employee.auth_mode == 'password' %}checked{% endif %}>
+                <label class="form-check-label" for="modePassword">Только пароль</label>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="mode" id="modeHybrid" value="password_or_passkey" {% if employee.auth_mode == 'password_or_passkey' %}checked{% endif %}>
+                <label class="form-check-label" for="modeHybrid">Пароль или Passkey</label>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="mode" id="modePasskey" value="passkey_only" {% if employee.auth_mode == 'passkey_only' %}checked{% endif %} {% if passkey_active_count < 1 %}disabled{% endif %}>
+                <label class="form-check-label" for="modePasskey">Только Passkey</label>
+            </div>
+            {% if passkey_active_count < 1 %}
+            <div class="form-text mb-2">{{ need_passkey_hint }}</div>
+            {% endif %}
+            <div class="form-text mb-2">Возврат к паролю снова включает прежний пароль ОПОРЫ.</div>
+            <button type="submit" class="btn btn-sm btn-primary">Сохранить способ входа</button>
+        </form>
+        <form method="post" action="{{ url_for('employees.passkey_recovery', employee_id=employee.id) }}" class="mb-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">Разрешить регистрацию нового Passkey</button>
+        </form>
+        {% if recovery_token %}
+        <div class="alert alert-warning">
+            <div class="fw-medium">Код показывается один раз. Передайте его сотруднику лично.</div>
+            <code>{{ recovery_token }}</code>
+            <div class="small mt-2">Сотрудник открывает {{ url_for('auth.passkey_enroll') }}, вводит код и подтверждает вход через Windows. Срок — 10 минут.</div>
+        </div>
+        {% endif %}
+        {% endif %}
+        {% if passkey_credentials %}
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>Название</th>
+                        <th>Тип</th>
+                        <th>Добавлен</th>
+                        <th>Последний вход</th>
+                        <th>Статус</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in passkey_credentials %}
+                    <tr>
+                        <td>{{ item.name }}</td>
+                        <td>{{ item.kind_label }}</td>
+                        <td>{{ item.created_at|local_dt }}</td>
+                        <td>{{ item.last_used_at|local_dt if item.last_used_at else "—" }}</td>
+                        <td>{{ item.status_label }}</td>
+                        <td class="text-end">
+                            {% if current_user.is_admin and not item.is_revoked %}
+                            <form method="post" action="{{ url_for('employees.revoke_passkey', employee_id=employee.id, credential_id=item.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Отозвать</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if employee.auth_mode == 'passkey_only' and passkey_active_count <= 1 %}
+        <div class="form-text">{{ last_credential_hint }}</div>
+        {% endif %}
+        {% else %}
+        <p class="text-muted mb-0">Passkey ещё не добавлен.</p>
+        {% endif %}
+    </div>
+</div>

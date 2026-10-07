@@ -12,6 +12,7 @@
                 {{ sortable_th("Должность", "position", sort_by, sort_dir) }}
                 {{ sortable_th("Подразделение", "department", sort_by, sort_dir) }}
                 <th>Роли</th>
+                <th>Вход</th>
                 <th>Статус</th>
                 <th class="text-end">Действия</th>
             </tr>
@@ -31,6 +32,7 @@
                         <span class="small text-muted">+{{ employee.roles|length - 2 }}</span>
                     {% endif %}
                 </td>
+                <td>{{ auth_mode_labels.get(employee.auth_mode, "Только пароль") }}</td>
                 <td>{{ user_status_badge(employee) }}</td>
                 <td class="text-end">
                     {{ table_actions(
@@ -44,7 +46,7 @@
             </tr>
             {% else %}
             <tr>
-                <td colspan="7" class="table-empty">
+                <td colspan="8" class="table-empty">
                     <i class="bi bi-inbox"></i> Сотрудники не найдены
                 </td>
             </tr>

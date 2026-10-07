@@ -116,6 +116,16 @@ def validate_env(path: Path) -> list[str]:
             for name in ("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"):
                 if not values.get(name, "").strip():
                     errors.append(f"При CAPTCHA_ENABLED=1 нужна переменная {name}.")
+        origin = values.get("WEBAUTHN_ORIGIN", "").strip().rstrip("/")
+        rp_id = values.get("WEBAUTHN_RP_ID", "").strip().lower()
+        if origin or rp_id:
+            if origin != "https://opora.truthqwark.ru" or rp_id != "opora.truthqwark.ru":
+                errors.append(
+                    "Для production Passkey допустимы только WEBAUTHN_RP_ID=opora.truthqwark.ru "
+                    "и WEBAUTHN_ORIGIN=https://opora.truthqwark.ru."
+                )
+            if "zheleznogame" in origin.lower() or "zheleznogame" in rp_id:
+                errors.append("Старый домен нельзя использовать для Passkey.")
 
     return errors
 

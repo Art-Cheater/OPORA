@@ -13,6 +13,14 @@
 {% endblock %}
 
 {% block content %}
+<div class="card mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-3 align-items-center">
+        <strong>Passkey</strong>
+        <a href="{{ url_for('employees.index', auth_mode='password') }}">Только пароль: {{ passkey_counts.get('password', 0) }}</a>
+        <a href="{{ url_for('employees.index', auth_mode='password_or_passkey') }}">Пароль или Passkey: {{ passkey_counts.get('password_or_passkey', 0) }}</a>
+        <a href="{{ url_for('employees.index', auth_mode='passkey_only') }}">Только Passkey: {{ passkey_counts.get('passkey_only', 0) }}</a>
+    </div>
+</div>
 <div class="card mb-4 list-filters" data-tour="filters">
     <div class="card-header"><i class="bi bi-search"></i>Поиск и фильтры</div>
     <div class="card-body">
@@ -32,6 +40,10 @@
             <div class="col-lg-2">
                 <label class="form-label">{{ filter_form.department.label.text }}</label>
                 {{ filter_form.department(class="form-control", placeholder="Подразделение") }}
+            </div>
+            <div class="col-lg-3">
+                <label class="form-label">{{ filter_form.auth_mode.label.text }}</label>
+                {{ filter_form.auth_mode(class="form-select") }}
             </div>
             <div class="col-lg-2 d-flex align-items-end gap-2">
                 <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-search"></i> Поиск</button>

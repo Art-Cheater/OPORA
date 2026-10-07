@@ -25,6 +25,7 @@ def create_app(config_name: str | None = None) -> Flask:
     )
 
     app.config.from_object(get_config(config_name))
+    _validate_webauthn_config(app)
     if app.config.get("PROXY_FIX_ENABLED"):
         hops = max(1, int(app.config.get("TRUSTED_PROXY_HOPS", 1)))
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)
@@ -55,6 +56,16 @@ _INSECURE_ADMIN_PASSWORDS = {
     "admin123",
     "change-me-strong-password",
 }
+
+
+def _validate_webauthn_config(app: Flask) -> None:
+    from app.modules.auth.webauthn_config import validate_webauthn_settings
+
+    validate_webauthn_settings(
+        str(app.config.get("WEBAUTHN_RP_ID") or ""),
+        str(app.config.get("WEBAUTHN_ORIGIN") or ""),
+        enforce_production=bool(app.config.get("WEBAUTHN_ENFORCE_PRODUCTION_RP")),
+    )
 
 
 def _reject_insecure_production_secrets(app: Flask) -> None:
@@ -187,6 +198,9 @@ def _init_extensions(app: Flask) -> None:
         User,
         UserPresence,
         UserRole,
+        UserWebAuthnCredential,
+        WebAuthnChallenge,
+        WebAuthnRecoveryToken,
         Wallpaper,
         Device,
         DeviceCommand,
@@ -428,6 +442,7 @@ def _register_context_processors(app: Flask) -> None:
 
     @app.context_processor
     def inject_globals():
+        from flask import has_request_context, request
         from flask_login import current_user
 
         from app.core.builtin_field_service import BuiltinFieldService
@@ -443,6 +458,21 @@ def _register_context_processors(app: Flask) -> None:
             ui_theme = current_user.ui_theme
             ui_background = current_user.ui_background or "none"
             bg_options = build_background_options(current_user)
+        passkey_host_ok = False
+        webauthn_origin = str(app.config.get("WEBAUTHN_ORIGIN") or "")
+        step_up_required = False
+        step_up_ready = True
+        if has_request_context():
+            host = (request.host or "").split(":")[0].lower()
+            passkey_host_ok = host == str(app.config.get("WEBAUTHN_RP_ID") or "").lower()
+            endpoint = request.endpoint or ""
+            if (
+                getattr(current_user, "is_authenticated", False)
+                and endpoint in {"employees.detail", "employees.edit", "employees.create"}
+            ):
+                from app.modules.auth.step_up import StepUpService
+
+                step_up_required, step_up_ready = StepUpService.flags(current_user)
         return {
             "app_name": app.config["APP_NAME"],
             "app_version": app.config["APP_VERSION"],
@@ -456,6 +486,10 @@ def _register_context_processors(app: Flask) -> None:
             "ui_theme_pref": ui_theme,
             "ui_background_id": ui_background,
             "ui_background_options": bg_options,
+            "passkey_host_ok": passkey_host_ok,
+            "webauthn_origin": webauthn_origin,
+            "step_up_required": step_up_required,
+            "step_up_ready": step_up_ready,
         }
 
 

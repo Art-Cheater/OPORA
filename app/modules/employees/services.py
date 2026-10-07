@@ -114,6 +114,7 @@ class EmployeeService:
         cls._assert_privileged_changes(
             actor, target=None, role_ids=payload.role_ids, password=payload.password
         )
+        _require_step_up_for_admin_role(actor, None, payload.role_ids)
 
         user = User(
             email=email,
@@ -152,6 +153,7 @@ class EmployeeService:
         cls._assert_privileged_changes(
             actor, target=user, role_ids=payload.role_ids, password=payload.password
         )
+        _require_step_up_for_admin_role(actor, user, payload.role_ids)
         if email != user.email:
             existing = db.session.scalar(
                 db.select(User).where(User.email == email, User.active_filter(), User.id != user.id)
@@ -199,3 +201,24 @@ class EmployeeService:
             description=f"Удалён сотрудник {name}",
         )
         db.session.commit()
+
+
+def _require_step_up_for_admin_role(actor: User, target: User | None, role_ids: list[uuid.UUID]) -> None:
+    """Смена роли администратора подтверждается Passkey, если он уже есть у исполнителя."""
+    admin = db.session.scalar(
+        db.select(Role).where(Role.code == ROLE_ADMIN, Role.deleted_at.is_(None))
+    )
+    if admin is None:
+        return
+    current: set[uuid.UUID] = set()
+    if target is not None:
+        current = {
+            ur.role_id
+            for ur in target.user_roles
+            if ur.deleted_at is None and ur.role_id is not None
+        }
+    if (admin.id in current) == (admin.id in set(role_ids)):
+        return
+    from app.modules.auth.step_up import StepUpService
+
+    StepUpService.require(actor)

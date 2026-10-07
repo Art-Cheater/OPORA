@@ -12,6 +12,7 @@ from app.extensions import db
 from app.models.auth.associations import UserRole
 from app.models.auth.position import Position
 from app.models.auth.role import Role
+from app.models.auth.auth_mode import AuthMode
 from app.models.auth.user import User
 
 
@@ -21,6 +22,7 @@ class EmployeeFilter:
     role_id: str = ""
     status: str = ""
     department: str = ""
+    auth_mode: str = ""
     sort_by: str = "full_name"
     sort_dir: str = "asc"
 
@@ -124,6 +126,9 @@ class EmployeeRepository:
             stmt = stmt.where(User.is_blocked.is_(True))
         elif filters.status == "inactive":
             stmt = stmt.where(User.is_active.is_(False))
+
+        if filters.auth_mode in {mode.value for mode in AuthMode}:
+            stmt = stmt.where(User.auth_mode == filters.auth_mode)
 
         if filters.role_id:
             try:

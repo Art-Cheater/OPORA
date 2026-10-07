@@ -38,6 +38,16 @@ class EmployeeFilterForm(FlaskForm):
         choices=[("asc", "По возрастанию"), ("desc", "По убыванию")],
         default="asc",
     )
+    auth_mode = SelectField(
+        "Вход",
+        choices=[
+            ("", "Все способы входа"),
+            ("password", "Только пароль"),
+            ("password_or_passkey", "Пароль или Passkey"),
+            ("passkey_only", "Только Passkey"),
+        ],
+        validators=[Optional()],
+    )
 
 
 class EmployeeForm(FlaskForm):

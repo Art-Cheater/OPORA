@@ -1,0 +1,38 @@
+{% extends "layouts/auth.html" %}
+
+{% block title %}Новый Passkey — {{ app_name }}{% endblock %}
+
+{% block auth_content %}
+<div class="auth-card">
+    <div class="auth-card__header">
+        <h2>Новый Passkey</h2>
+        <p>Код выдаёт администратор. Он действует 10 минут и только один раз.</p>
+    </div>
+    <div class="card">
+        <div class="card-body p-4">
+            {% if error %}
+            <div class="alert alert-danger">{{ error }}</div>
+            {% endif %}
+            {% if not recovery_open %}
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label" for="token">Код</label>
+                <input id="token" name="token" class="form-control mb-3" autocomplete="off" required>
+                <button type="submit" class="btn btn-primary">Продолжить</button>
+            </form>
+            {% elif passkey_host_ok %}
+            <label class="form-label" for="passkeyName">Название</label>
+            <input id="passkeyName" class="form-control mb-3" data-passkey-name value="Рабочий компьютер" maxlength="80">
+            <button type="button" class="btn btn-primary" data-passkey-recover>Добавить Passkey</button>
+            <p class="small text-muted mt-3" data-passkey-status>Подтвердите вход через Windows</p>
+            {% else %}
+            <div class="alert alert-warning">Откройте {{ webauthn_origin }} и введите код ещё раз.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ static_url('js/webauthn.js') }}"></script>
+{% endblock %}

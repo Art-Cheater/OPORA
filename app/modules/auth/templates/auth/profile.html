@@ -70,6 +70,66 @@
             </div>
         </div>
 
+        <div class="card mb-4" id="passkeys">
+            <div class="card-header"><i class="bi bi-shield-lock"></i>Безопасность</div>
+            <div class="card-body">
+                <h2 class="h6">Passkeys</h2>
+                <p class="text-muted small">Подтверждение происходит на этом компьютере. Пароль Windows в ОПОРУ не передаётся.</p>
+                {% if passkey_host_ok %}
+                <div class="row g-2 align-items-end mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="passkeyName">Название</label>
+                        <input id="passkeyName" class="form-control" data-passkey-name value="Рабочий компьютер" maxlength="80">
+                    </div>
+                    <div class="col-md-6">
+                        <button type="button" class="btn btn-primary" data-passkey-register>Добавить Passkey</button>
+                    </div>
+                </div>
+                <p class="small text-muted" data-passkey-status></p>
+                {% else %}
+                <div class="alert alert-warning">Добавить Passkey можно на {{ webauthn_origin }}</div>
+                {% endif %}
+                {% if passkey_credentials %}
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th>Название</th>
+                                <th>Тип</th>
+                                <th>Добавлен</th>
+                                <th>Последний вход</th>
+                                <th>Статус</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in passkey_credentials %}
+                            <tr>
+                                <td>{{ item.name }}</td>
+                                <td>{{ item.kind_label }}</td>
+                                <td>{{ item.created_at|local_dt }}</td>
+                                <td>{{ item.last_used_at|local_dt if item.last_used_at else "—" }}</td>
+                                <td>{{ item.status_label }}</td>
+                                <td class="text-end">
+                                    {% if not item.is_revoked %}
+                                    <form method="post" action="{{ url_for('auth.passkey_revoke', credential_id=item.id) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Отключить</button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">Passkey ещё не добавлен.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if current_user.auth_mode != 'passkey_only' %}
         <div class="card mb-4">
             <div class="card-header"><i class="bi bi-key"></i>Смена пароля</div>
             <div class="card-body">
@@ -92,6 +152,9 @@
                 </form>
             </div>
         </div>
+        {% else %}
+        <div class="alert alert-secondary">Вход по паролю отключён. Используется Passkey.</div>
+        {% endif %}
 
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">

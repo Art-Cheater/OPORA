@@ -14,7 +14,7 @@ from app.core.custom_fields_integration import (
 )
 from app.core.decorators import permission_required
 from app.core.field_permissions import FieldPermissionService
-from app.core.exceptions import ValidationError
+from app.core.exceptions import AuthorizationError, ValidationError
 from app.core.forms_utils import form_errors_message
 from app.core.http import ajax_error, ajax_ok, is_ajax
 from app.models.auth.constants import (
@@ -29,6 +29,9 @@ from app.modules.employees.blueprint import employees_bp
 from app.modules.employees.forms import EmployeeFilterForm, EmployeeForm
 from app.modules.employees.repositories import EmployeeFilter, EmployeeRepository
 from app.modules.employees.services import EmployeePayload, EmployeeService
+from app.models.auth.auth_mode import AUTH_MODE_LABELS
+from app.models.auth.webauthn import UserWebAuthnCredential
+from app.modules.auth.passkey_service import LAST_CREDENTIAL, NEED_PASSKEY, PasskeyService
 
 
 def _uuid_list(values: list[str]) -> list[uuid.UUID]:
@@ -72,6 +75,17 @@ def _apply_employee_create_defaults(form: EmployeeForm) -> None:
     default = next((r for r in roles if r.code == ROLE_EXECUTOR), roles[0] if roles else None)
     if default is not None:
         form.role_ids.data = [str(default.id)]
+
+
+def _passkey_view(employee):
+    return {
+        "passkey_credentials": PasskeyService.list_credentials(employee.id),
+        "passkey_active_count": PasskeyService.active_count(employee.id),
+        "auth_mode_labels": AUTH_MODE_LABELS,
+        "recovery_token": PasskeyService.take_displayed_recovery_token(employee.id),
+        "need_passkey_hint": NEED_PASSKEY,
+        "last_credential_hint": LAST_CREDENTIAL,
+    }
 
 
 def _uuid_or_none(value: str) -> uuid.UUID | None:
@@ -132,6 +146,7 @@ def index():
     return render_template(
         "employees/index.html",
         filter_form=filter_form,
+        passkey_counts=PasskeyService.migration_counts(),
     )
 
 
@@ -144,13 +159,18 @@ def table():
         role_id=request.args.get("role_id", ""),
         status=request.args.get("status", ""),
         department=request.args.get("department", ""),
+        auth_mode=request.args.get("auth_mode", ""),
         sort_by=request.args.get("sort_by", "full_name"),
         sort_dir=request.args.get("sort_dir", "asc"),
     )
     page = request.args.get("page", 1, type=int)
     per_page = request.args.get("per_page", 20, type=int)
     pagination = EmployeeRepository.paginated_list(filters, page=page, per_page=per_page)
-    html = render_template("employees/partials/table.html", employees_pagination=pagination)
+    html = render_template(
+        "employees/partials/table.html",
+        employees_pagination=pagination,
+        auth_mode_labels=AUTH_MODE_LABELS,
+    )
     pager = render_template("employees/partials/pagination.html", employees_pagination=pagination)
     return jsonify({"table_html": html, "pagination_html": pager})
 
@@ -235,9 +255,14 @@ def detail(employee_id: uuid.UUID):
             "employees/partials/detail_modal.html",
             employee=employee,
             **custom_field_detail_context(_CF, employee.id, current_user),
+            **_passkey_view(employee),
         )
 
-    return render_template("employees/detail.html", employee=employee)
+    return render_template(
+        "employees/detail.html",
+        employee=employee,
+        **_passkey_view(employee),
+    )
 
 
 @employees_bp.route("/<uuid:employee_id>/edit", methods=["GET", "POST"])
@@ -319,3 +344,73 @@ def delete(employee_id: uuid.UUID):
         return ajax_ok("Сотрудник удалён.")
     except ValidationError as exc:
         return ajax_error(str(exc))
+
+
+def _admin_employee(employee_id: uuid.UUID):
+    if not current_user.is_admin:
+        from flask import abort
+
+        abort(403)
+    employee = EmployeeRepository.get_by_id(employee_id)
+    if employee is None:
+        flash("Сотрудник не найден.", "danger")
+        return None
+    return employee
+
+
+@employees_bp.route("/<uuid:employee_id>/auth-mode", methods=["POST"])
+@login_required
+@permission_required(PERM_USERS_EDIT)
+def auth_mode(employee_id: uuid.UUID):
+    employee = _admin_employee(employee_id)
+    if employee is None:
+        return redirect(url_for("employees.index"))
+    try:
+        PasskeyService.set_auth_mode(current_user, employee, (request.form.get("mode") or "").strip())
+        flash("Способ входа обновлён.", "success")
+    except (ValidationError, AuthorizationError) as exc:
+        flash(str(exc), "danger")
+    return redirect(url_for("employees.detail", employee_id=employee.id))
+
+
+@employees_bp.route("/<uuid:employee_id>/passkeys/<uuid:credential_id>/revoke", methods=["POST"])
+@login_required
+@permission_required(PERM_USERS_EDIT)
+def revoke_passkey(employee_id: uuid.UUID, credential_id: uuid.UUID):
+    employee = _admin_employee(employee_id)
+    if employee is None:
+        return redirect(url_for("employees.index"))
+    credential = _credential_for_employee(credential_id, employee.id)
+    if credential is None:
+        flash("Passkey не найден.", "danger")
+        return redirect(url_for("employees.detail", employee_id=employee.id))
+    try:
+        PasskeyService.revoke(current_user, credential, as_admin=True)
+        flash("Passkey отозван.", "success")
+    except (ValidationError, AuthorizationError) as exc:
+        flash(str(exc), "danger")
+    return redirect(url_for("employees.detail", employee_id=employee.id))
+
+
+@employees_bp.route("/<uuid:employee_id>/passkey-recovery", methods=["POST"])
+@login_required
+@permission_required(PERM_USERS_EDIT)
+def passkey_recovery(employee_id: uuid.UUID):
+    employee = _admin_employee(employee_id)
+    if employee is None:
+        return redirect(url_for("employees.index"))
+    try:
+        PasskeyService.create_recovery(current_user, employee)
+        flash("Код регистрации показан один раз. Передайте его сотруднику лично.", "warning")
+    except (ValidationError, AuthorizationError) as exc:
+        flash(str(exc), "danger")
+    return redirect(url_for("employees.detail", employee_id=employee.id))
+
+
+def _credential_for_employee(credential_id: uuid.UUID, user_id: uuid.UUID):
+    from app.extensions import db
+
+    credential = db.session.get(UserWebAuthnCredential, credential_id)
+    if credential is None or credential.deleted_at is not None or credential.user_id != user_id:
+        return None
+    return credential

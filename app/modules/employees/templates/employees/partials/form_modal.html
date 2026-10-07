@@ -2,6 +2,13 @@
 {% from "macros/custom_fields.html" import custom_fields_form with context %}
 <form method="POST" action="{{ form_action }}" class="opora-modal-form">
     {{ form.hidden_tag() }}
+    {% if step_up_required and not step_up_ready %}
+    <div class="alert alert-info">
+        Подтвердите действие через Passkey.
+        <button type="button" class="btn btn-sm btn-primary ms-2" data-passkey-step-up>Подтвердить через Windows</button>
+        <span class="small ms-2" data-passkey-status></span>
+    </div>
+    {% endif %}
     {% include "employees/partials/form_fields.html" %}
     <div class="modal-form-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>

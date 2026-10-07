@@ -10,6 +10,11 @@ from app.models.auth.role import Role
 from app.models.auth.role_field_permission import RoleFieldPermission
 from app.models.auth.system_module import SystemModule
 from app.models.auth.user import User
+from app.models.auth.webauthn import (
+    UserWebAuthnCredential,
+    WebAuthnChallenge,
+    WebAuthnRecoveryToken,
+)
 from app.models.base import ActiveRecordMixin, BaseModel, utcnow
 from app.models.communication.comment import Comment
 from app.models.communication.message import Message
@@ -85,6 +90,9 @@ __all__ = [
     "ActiveRecordMixin",
     "utcnow",
     "User",
+    "UserWebAuthnCredential",
+    "WebAuthnChallenge",
+    "WebAuthnRecoveryToken",
     "Role",
     "RoleFieldPermission",
     "FieldDefinition",

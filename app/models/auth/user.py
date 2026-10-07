@@ -7,11 +7,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from flask_login import UserMixin
-from sqlalchemy import Boolean, ForeignKey, Index, String, Text, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, String, Text, text
 from app.models.types import GUID, SearchVectorType
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.core.security import hash_password, verify_password
+from app.models.auth.auth_mode import AuthMode
 from app.models.base import BaseModel, utcnow
 
 if TYPE_CHECKING:
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from app.models.auth.login_log import LoginLog
     from app.models.auth.position import Position
     from app.models.auth.role import Role
+    from app.models.auth.webauthn import UserWebAuthnCredential
 
 
 class User(UserMixin, BaseModel):
@@ -35,10 +37,21 @@ class User(UserMixin, BaseModel):
         ),
         Index("ix_users_full_name", "full_name"),
         Index("ix_users_is_blocked", "is_blocked"),
+        Index("ix_users_auth_mode", "auth_mode"),
+        CheckConstraint(
+            "auth_mode IN ('password', 'password_or_passkey', 'passkey_only')",
+            name="ck_users_auth_mode",
+        ),
     )
 
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    auth_mode: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=AuthMode.PASSWORD.value,
+        server_default=AuthMode.PASSWORD.value,
+    )
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     position: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -93,6 +106,12 @@ class User(UserMixin, BaseModel):
         "Position",
         back_populates="users",
         foreign_keys=[position_id],
+    )
+    webauthn_credentials: Mapped[list["UserWebAuthnCredential"]] = relationship(
+        "UserWebAuthnCredential",
+        back_populates="user",
+        foreign_keys="UserWebAuthnCredential.user_id",
+        lazy="select",
     )
 
     @property

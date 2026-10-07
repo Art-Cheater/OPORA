@@ -11,6 +11,15 @@
 
     <div class="card">
         <div class="card-body p-4">
+            {% if passkey_host_ok %}
+            <div class="d-grid mb-3">
+                <button type="button" class="btn btn-primary btn-lg" data-passkey-login>Войти с Passkey</button>
+            </div>
+            <p class="small text-muted text-center mb-3" data-passkey-status>Подтвердите вход через Windows</p>
+            <p class="text-center text-muted mb-3">или</p>
+            {% else %}
+            <div class="alert alert-warning">Вход с Passkey доступен только на {{ webauthn_origin }}</div>
+            {% endif %}
             <form method="POST" novalidate>
                 {{ form.hidden_tag() }}
 
@@ -62,6 +71,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{{ static_url('js/webauthn.js') }}"></script>
 {% if captcha_enabled and turnstile_site_key %}
 <script src="{{ static_url('js/login-captcha.js') }}"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer onerror="oporaTurnstileError()"></script>

@@ -27,6 +27,19 @@
 {% endif %}
         <main class="app-content" id="appContent">
             {% include "components/flash_messages.html" %}
+            {% if current_user.is_authenticated and current_user.auth_mode == 'password' and not session.get('passkey_hint_hidden') %}
+            <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>Защитите учётную запись с помощью Passkey</span>
+                <span class="d-flex gap-2">
+                    <a class="btn btn-sm btn-primary" href="{{ url_for('auth.profile') }}#passkeys">Настроить</a>
+                    <form method="post" action="{{ url_for('auth.passkey_hint_dismiss') }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Скрыть</button>
+                    </form>
+                </span>
+            </div>
+            {% endif %}
             {% block page_header %}{% endblock %}
             {% block content %}{% endblock %}
         </main>
@@ -63,5 +76,6 @@
 <script src="{{ url_for('static', filename='js/projects-documents.js') }}"></script>
 <script src="{{ url_for('static', filename='js/search.js') }}"></script>
 <script src="{{ url_for('static', filename='js/tour.js') }}"></script>
+<script src="{{ url_for('static', filename='js/webauthn.js') }}"></script>
 {% endif %}
 {% endblock %}

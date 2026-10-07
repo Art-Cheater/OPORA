@@ -41,11 +41,10 @@ def login():
             )
             LoginThrottle.clear_success(client_ip, email)
             flash("Вход выполнен.", "success")
-            next_page = request.args.get("next")
-            # Только относительные URL (защита от open redirect)
-            if next_page and next_page.startswith("/") and not next_page.startswith("//"):
-                return redirect(next_page)
-            return redirect(url_for("main.index"))
+            from app.modules.auth.session_security import safe_relative_path
+
+            next_page = safe_relative_path(request.args.get("next"))
+            return redirect(next_page or url_for("main.index"))
         except AuthenticationError as exc:
             LoginThrottle.record_failure(client_ip, email)
             flash(exc.message, "danger")
@@ -81,6 +80,9 @@ def profile():
     profile_form = ProfileForm(obj=current_user)
     password_form = ChangePasswordForm()
     login_logs = LoginLogService.get_user_logs(current_user.id, limit=15)
+    from app.modules.auth.passkey_service import PasskeyService
+
+    passkey_credentials = PasskeyService.list_credentials(current_user.id)
 
     if request.method == "POST" and profile_form.validate_on_submit():
         if not current_user.has_permission(PERM_PROFILE_EDIT):
@@ -100,6 +102,7 @@ def profile():
         profile_form=profile_form,
         password_form=password_form,
         login_logs=login_logs,
+        passkey_credentials=passkey_credentials,
     )
 
 
