@@ -203,7 +203,12 @@ class Config:
     IRZ_POLL_TIMEOUT_SECONDS = int(os.getenv("IRZ_POLL_TIMEOUT_SECONDS", "90"))
     IRZ_POLL_WORKERS = int(os.getenv("IRZ_POLL_WORKERS", "8"))
     IRZ_METER_TIMEZONE = os.getenv("IRZ_METER_TIMEZONE", "Europe/Moscow").strip() or "Europe/Moscow"
-    IRZ_TELEMETRY_RETENTION_DAYS = int(os.getenv("IRZ_TELEMETRY_RETENTION_DAYS", "0"))
+    # Сырой hex каждого пакета. 0 — не удалять. Экран смотрит только последние 200 строк.
+    IRZ_EXCHANGE_LOG_RETENTION_DAYS = int(os.getenv("IRZ_EXCHANGE_LOG_RETENTION_DAYS", "2"))
+    # История опросов счётчиков. 0 — не удалять. Текущие показания живут на самом счётчике.
+    IRZ_SNAPSHOT_RETENTION_DAYS = int(
+        os.getenv("IRZ_SNAPSHOT_RETENTION_DAYS", os.getenv("IRZ_TELEMETRY_RETENTION_DAYS", "90"))
+    )
 
     WTF_CSRF_ENABLED = True
     WTF_CSRF_TIME_LIMIT = 3600

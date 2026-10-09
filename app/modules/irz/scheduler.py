@@ -68,6 +68,21 @@ def poll_one(device_id) -> str:
         return "failed"
 
 
+def purge_retained(now: datetime | None = None) -> dict[str, int]:
+    """Срок хранения сырых пакетов и снимков. Ноль в настройке отключает соответствующую чистку."""
+    now = now or datetime.now(timezone.utc)
+    return {
+        "exchange_logs": service.purge_exchange_logs(
+            int(current_app.config.get("IRZ_EXCHANGE_LOG_RETENTION_DAYS", 2)),
+            now=now,
+        ),
+        "snapshots": service.purge_meter_snapshots(
+            int(current_app.config.get("IRZ_SNAPSHOT_RETENTION_DAYS", 90)),
+            now=now,
+        ),
+    }
+
+
 def run_once(now: datetime | None = None) -> dict[str, int]:
     """Synchronous single pass (CLI and tests)."""
     result = {"polled": 0, "failed": 0, "busy": 0, "skipped": 0}
@@ -100,7 +115,19 @@ def run_loop() -> None:
                 in_flight.discard(device_id)
 
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="irz-poll") as executor:
+        next_purge = 0.0
         while True:
+            if time.monotonic() >= next_purge:
+                try:
+                    with app.app_context():
+                        purged = purge_retained()
+                        if any(purged.values()):
+                            logger.info("IRZ retention removed %s", purged)
+                except Exception:
+                    logger.exception("IRZ retention failed")
+                finally:
+                    db.session.remove()
+                next_purge = time.monotonic() + 3600
             try:
                 online = {item.get("imei") for item in service.get_devices()}
                 due = [item.id for item in due_devices(online=online)]

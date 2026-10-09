@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app
+from sqlalchemy import delete
 
 from app.extensions import db
 from app.models.irz import IRZDevice, IRZExchangeLog, IRZExperiment, IRZMeter, IRZMeterSnapshot, IRZOperationLog
@@ -22,6 +23,16 @@ PHASE_PREFIXES = {
     "reactive_power": "q", "apparent_power": "s", "power_factor": "cos_phi",
 }
 ENERGY_KEYS = ("a_plus", "a_minus", "r_plus", "r_minus")
+# Пульс, идентификация и пустые connect/disconnect не нужны в журнале:
+# экран и так видит, что модем на связи, а эти строки забивали диск.
+SKIP_EXCHANGE_PERSIST = frozenset({
+    "ATM21_HEARTBEAT",
+    "ATM21_IDENTIFICATION",
+    "CONNECT",
+    "DISCONNECT",
+})
+_PURGE_BATCH = 2000
+
 QUALITY_BY_ERROR = {
     "CRC_ERROR": "CRC_ERROR",
     "UNSUPPORTED": "UNSUPPORTED", "COMMAND_NOT_SUPPORTED": "UNSUPPORTED",
@@ -172,11 +183,15 @@ def recent_logs(*, limit: int = 200, imei: str | None = None) -> list[IRZExchang
     return list(db.session.scalars(query.order_by(IRZExchangeLog.created_at.desc()).limit(limit)))[::-1]
 
 
-def all_logs(*, imei: str | None = None) -> list[IRZExchangeLog]:
+def all_logs(*, imei: str | None = None, limit: int = 5000) -> list[IRZExchangeLog]:
     query = db.select(IRZExchangeLog).where(IRZExchangeLog.active_filter())
     if imei:
         query = query.where(IRZExchangeLog.imei == imei)
-    return list(db.session.scalars(query.order_by(IRZExchangeLog.created_at.asc())))
+    return list(
+        db.session.scalars(
+            query.order_by(IRZExchangeLog.created_at.desc()).limit(min(max(limit, 1), 5000))
+        )
+    )[::-1]
 
 
 def recent_experiments(*, limit: int = 50, imei: str | None = None) -> list[IRZExperiment]:
@@ -187,6 +202,8 @@ def recent_experiments(*, limit: int = 50, imei: str | None = None) -> list[IRZE
 
 
 def record_exchange(imei: str | None, direction: str, data: bytes, packet_type: str | None = None) -> None:
+    if packet_type in SKIP_EXCHANGE_PERSIST:
+        return
     text = "".join(chr(byte) if 32 <= byte < 127 else "." for byte in data)
     db.session.add(
         IRZExchangeLog(
@@ -199,6 +216,35 @@ def record_exchange(imei: str | None, direction: str, data: bytes, packet_type: 
         )
     )
     db.session.commit()
+
+
+def _purge_ids(model, older_than: datetime, *, column, batch_size: int = _PURGE_BATCH) -> int:
+    deleted = 0
+    while True:
+        ids = list(db.session.scalars(db.select(model.id).where(column < older_than).limit(batch_size)))
+        if not ids:
+            return deleted
+        db.session.execute(delete(model).where(model.id.in_(ids)))
+        db.session.commit()
+        deleted += len(ids)
+        if len(ids) < batch_size:
+            return deleted
+
+
+def purge_exchange_logs(retention_days: int, *, now: datetime | None = None) -> int:
+    """Удаляет сырые пакеты старше retention_days. 0 и меньше — ничего не трогает."""
+    if retention_days <= 0:
+        return 0
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=retention_days)
+    return _purge_ids(IRZExchangeLog, cutoff, column=IRZExchangeLog.created_at)
+
+
+def purge_meter_snapshots(retention_days: int, *, now: datetime | None = None) -> int:
+    """Удаляет старые снимки опросов. Текущие показания на счётчике остаются."""
+    if retention_days <= 0:
+        return 0
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=retention_days)
+    return _purge_ids(IRZMeterSnapshot, cutoff, column=IRZMeterSnapshot.captured_at)
 
 
 def _device_id(value: object) -> uuid.UUID:

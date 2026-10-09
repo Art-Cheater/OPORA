@@ -3,15 +3,17 @@ import threading
 import time
 import csv
 import io
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.extensions import db
 from app.models.auth.associations import RolePermission
 from app.models.auth.permission import Permission
 from app.models.auth.role import Role
-from app.models.irz import IRZDevice, IRZExchangeLog, IRZExperiment
+from app.models.irz import IRZDevice, IRZExchangeLog, IRZExperiment, IRZMeter, IRZMeterSnapshot
 from app.modules.auth.services import AuthService
 from app.modules.irz import service
+from app.modules.irz.scheduler import purge_retained
 from app.modem_gateway.sniffer import create_servers
 
 
@@ -209,3 +211,47 @@ def test_irz_session_csv_export(app, admin_client):
     assert rows[0]["direction"] == "RX"
     assert rows[0]["hex"] == "01 02"
     assert rows[0]["ascii"] == ".."
+
+
+def test_heartbeat_is_not_stored(app):
+    with app.app_context():
+        service.record_exchange("123456789012345", "RX", bytes.fromhex("B5BCBDBEBF"), "ATM21_HEARTBEAT")
+        service.record_exchange("123456789012345", "RX", bytes.fromhex("0102"), "MERCURY_RESPONSE")
+        stored = list(db.session.scalars(db.select(IRZExchangeLog)))
+    assert [item.packet_type for item in stored] == ["MERCURY_RESPONSE"]
+
+
+def test_exchange_log_retention_drops_old_packets(app):
+    now = datetime.now(timezone.utc)
+    with app.app_context():
+        fresh = IRZExchangeLog(imei="123456789012345", direction="RX", raw_hex="01", raw_ascii=".", raw_length=1, packet_type="MERCURY_RESPONSE")
+        stale = IRZExchangeLog(imei="123456789012345", direction="RX", raw_hex="02", raw_ascii=".", raw_length=1, packet_type="MERCURY_RESPONSE")
+        db.session.add_all([fresh, stale])
+        db.session.flush()
+        stale.created_at = now - timedelta(days=5)
+        db.session.commit()
+        removed = service.purge_exchange_logs(2, now=now)
+        left = list(db.session.scalars(db.select(IRZExchangeLog.raw_hex)))
+    assert removed == 1
+    assert left == ["01"]
+
+
+def test_snapshot_retention_keeps_recent_polls(app):
+    now = datetime.now(timezone.utc)
+    with app.app_context():
+        device = IRZDevice(imei="123456789012345", name="ШУНО")
+        db.session.add(device)
+        db.session.flush()
+        meter = IRZMeter(irz_device_id=device.id, serial_number="retention-meter")
+        db.session.add(meter)
+        db.session.flush()
+        recent = IRZMeterSnapshot(meter_id=meter.id, captured_at=now - timedelta(days=1), values={"a_plus": 1}, quality="GOOD")
+        old = IRZMeterSnapshot(meter_id=meter.id, captured_at=now - timedelta(days=120), values={"a_plus": 0}, quality="GOOD")
+        db.session.add_all([recent, old])
+        db.session.commit()
+        app.config["IRZ_EXCHANGE_LOG_RETENTION_DAYS"] = 2
+        app.config["IRZ_SNAPSHOT_RETENTION_DAYS"] = 90
+        removed = purge_retained(now)
+        left = list(db.session.scalars(db.select(IRZMeterSnapshot.quality)))
+    assert removed["snapshots"] == 1
+    assert left == ["GOOD"]

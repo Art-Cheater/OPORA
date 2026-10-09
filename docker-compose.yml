@@ -1,8 +1,15 @@
+x-json-log: &json-log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:17-alpine
     container_name: opora_db
     restart: unless-stopped
+    logging: *json-log
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-opora_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -25,6 +32,7 @@ services:
         WITH_LIBREOFFICE: "1"
     container_name: opora_web
     restart: unless-stopped
+    logging: *json-log
     env_file:
       - .env
     environment:
@@ -70,6 +78,7 @@ services:
       dockerfile: docker/nginx.Dockerfile
     container_name: opora_nginx
     restart: unless-stopped
+    logging: *json-log
     ports:
       - "5000:80"
     depends_on:
@@ -89,6 +98,7 @@ services:
       dockerfile: Dockerfile
     container_name: opora_public_site
     restart: unless-stopped
+    logging: *json-log
     env_file:
       - .env
     environment:
@@ -121,6 +131,7 @@ services:
     build: .
     container_name: opora_eis_sync
     restart: unless-stopped
+    logging: *json-log
     env_file:
       - .env
     environment:
@@ -142,6 +153,7 @@ services:
     build: .
     container_name: opora_inquiry_sync
     restart: unless-stopped
+    logging: *json-log
     mem_limit: 768m
     env_file:
       - .env
@@ -166,6 +178,7 @@ services:
     build: .
     container_name: opora_documents_notify
     restart: unless-stopped
+    logging: *json-log
     env_file:
       - .env
     environment:
@@ -187,6 +200,7 @@ services:
     build: .
     container_name: opora_modem_sniffer
     restart: unless-stopped
+    logging: *json-log
     env_file:
       - .env
     environment:
@@ -210,6 +224,7 @@ services:
     build: .
     container_name: opora_irz_poller
     restart: unless-stopped
+    logging: *json-log
     env_file:
       - .env
     environment:

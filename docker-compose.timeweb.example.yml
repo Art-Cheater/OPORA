@@ -20,6 +20,11 @@ services:
     image: opora-web:latest
     container_name: opora_tcp_gateway
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     env_file: .env
     environment:
       DB_HOST: db

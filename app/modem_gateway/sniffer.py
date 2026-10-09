@@ -233,13 +233,12 @@ class ModemRequestHandler(socketserver.BaseRequestHandler):
         LOG.info("CLIENT HANDLER START IP=%s PORT=%s", remote_ip, remote_port)
         try:
             while True:
-                LOG.info("RECV WAIT IP=%s PORT=%s TIMEOUT=%s", remote_ip, remote_port, self.request.gettimeout())
+                LOG.debug("RECV WAIT IP=%s PORT=%s TIMEOUT=%s", remote_ip, remote_port, self.request.gettimeout())
                 data = self.request.recv(4096)
                 if not data:
                     close_reason = "EOF"
                     LOG.info("EOF IP=%s PORT=%s", remote_ip, remote_port)
                     break
-                LOG.info("RECV bytes=%s hex=%s", len(data), data.hex(" ").upper())
                 if connection is None:
                     identification_buffer.extend(data)
                     identification_buffer[:] = identification_buffer[-8192:]
@@ -267,7 +266,11 @@ class ModemRequestHandler(socketserver.BaseRequestHandler):
                     else:
                         packet_type = self._classify(connection, data)
                 emit_exchange(self.server.log_exchange, connection.imei if connection else None, "RX", data, packet_type)
-                LOG.info("IRZ TYPE=%s\n%s", packet_type, format_chunk(data, imei=connection.imei if connection else None))
+                if packet_type == "ATM21_HEARTBEAT":
+                    LOG.debug("RECV heartbeat bytes=%s", len(data))
+                else:
+                    LOG.info("RECV bytes=%s hex=%s", len(data), data.hex(" ").upper())
+                    LOG.info("IRZ TYPE=%s\n%s", packet_type, format_chunk(data, imei=connection.imei if connection else None))
         except socket.timeout:
             close_reason = "SOCKET TIMEOUT"
             LOG.exception("SOCKET TIMEOUT IP=%s PORT=%s", remote_ip, remote_port)
@@ -381,9 +384,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     from app import create_app
     from app.extensions import db
-    from app.modules.irz.service import record_exchange, upsert_atm21
+    from app.modules.irz.service import SKIP_EXCHANGE_PERSIST, record_exchange, upsert_atm21
     app = create_app()
     def persist(imei, direction, data, packet_type=None):
+        if packet_type in SKIP_EXCHANGE_PERSIST:
+            return
         try:
             with app.app_context(): record_exchange(imei, direction, data, packet_type)
         except Exception:
