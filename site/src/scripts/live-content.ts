@@ -15,6 +15,7 @@ export interface LiveNews {
   lead: string;
   text?: string;
   image: string | null;
+  images?: string[];
 }
 
 export interface PlanItem {
@@ -27,6 +28,7 @@ export interface PlanItem {
 export interface WorkItem {
   text: string;
   image: string | null;
+  images?: string[];
 }
 
 export interface LiveContent {
@@ -56,10 +58,20 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 }
 
+function photoList(item: { image: string | null; images?: string[] }) {
+  if (item.images && item.images.length) return item.images;
+  return item.image ? [item.image] : [];
+}
+
+function gallery(urls: string[]) {
+  if (!urls.length) return '';
+  const imgs = urls.map((src) => `<img src="${escapeHtml(src)}" alt="">`).join('');
+  return urls.length === 1 ? imgs : `<div class="ks-photos">${imgs}</div>`;
+}
+
 function newsCard(item: LiveNews, heading: 'h2' | 'h3') {
   const text = item.text || item.lead || item.title;
-  const image = item.image ? `<img src="${escapeHtml(item.image)}" alt="">` : '';
-  return `<article class="ks-card"><a href="/novosti/${escapeHtml(item.slug)}/">${image}<${heading} class="visually-hidden">${escapeHtml(item.title)}</${heading}><p class="ks-card__text">${escapeHtml(text)}</p></a></article>`;
+  return `<article class="ks-card"><a href="/novosti/${escapeHtml(item.slug)}/">${gallery(photoList(item))}<${heading} class="visually-hidden">${escapeHtml(item.title)}</${heading}><p class="ks-card__text">${escapeHtml(text)}</p></a></article>`;
 }
 
 function formatCount(value: number) {
@@ -86,8 +98,7 @@ function plansHtml(plans: Record<string, PlanItem[]>) {
 }
 
 function workCard(item: WorkItem) {
-  const image = item.image ? `<img src="${escapeHtml(item.image)}" alt="">` : '';
-  return `<article class="ks-card">${image}<p class="ks-card__text">${escapeHtml(item.text)}</p></article>`;
+  return `<article class="ks-card">${gallery(photoList(item))}<p class="ks-card__text">${escapeHtml(item.text)}</p></article>`;
 }
 
 export async function applyLiveContent() {

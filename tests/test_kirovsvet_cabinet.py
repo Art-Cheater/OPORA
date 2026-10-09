@@ -34,6 +34,17 @@ def test_news_title_comes_from_description():
     assert len(content.news_title(long)) <= 90
 
 
+def test_photo_set_keeps_order_and_reads_old_single_file():
+    import json
+
+    first = "a" * 32 + ".jpg"
+    second = "b" * 32 + ".png"
+    assert content.photo_names(json.dumps([first, second, "not-a-photo"])) == [first, second]
+    legacy = "c" * 32 + ".webp"
+    assert content.photo_names(None, legacy) == [legacy]
+    assert len(content.photo_names(json.dumps([f"{i:032x}.jpg" for i in range(12)]))) == 8
+
+
 def test_plan_row_accepts_comma_and_known_years():
     row = content.clean_plan({
         "year": "2026",

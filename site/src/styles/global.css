@@ -391,6 +391,8 @@ html[data-noimg] img:not(.keep), html[data-noimg] picture:not(.keep), html[data-
 .ks-card time, .ks-card h2, .ks-card h3, .ks-card p { margin-left: 20px; margin-right: 20px; }
 .ks-card p { margin-bottom: 20px; }
 .ks-card__text { color: var(--text); margin: 16px 20px 20px; white-space: pre-wrap; }
+.ks-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+.ks-photos img { flex: 0 0 100%; scroll-snap-align: start; }
 .plan-year { margin: 0 0 28px; }
 .plan-year h2 { margin-bottom: 12px; }
 .plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }

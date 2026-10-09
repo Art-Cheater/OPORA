@@ -50,10 +50,11 @@ def handle_post(handler, path: str) -> None:
         _set_cookie(handler, "", clear=True)
         _redirect(handler, "/admin/login/")
         return
+    tab = _tab_for_path(path)
     try:
         connection = dbmap.connect()
     except Exception:
-        _redirect(handler, "/admin/?e=db")
+        _redirect(handler, f"/admin/?tab={tab}&e=db")
         return
     try:
         if path in ("/admin/phones", "/admin/phones/"):
@@ -70,7 +71,7 @@ def handle_post(handler, path: str) -> None:
             fields["title"] = content.news_title(text)
             fields["lead"] = text[:500]
             fields["date"] = date.today().isoformat()
-            content.save_news(connection, fields, _store_image(files.get("image"), "news"))
+            content.save_news(connection, fields, _store_images(files.get("image") or [], "news"))
         elif path in ("/admin/news/delete", "/admin/news/delete/"):
             content.delete_news(connection, fields.get("id") or "")
         elif path in ("/admin/plans", "/admin/plans/"):
@@ -81,7 +82,7 @@ def handle_post(handler, path: str) -> None:
             content.save_work(
                 connection,
                 fields.get("body") or "",
-                _store_image(files.get("image"), "works"),
+                _store_images(files.get("image") or [], "works"),
                 fields.get("published") == "1",
             )
         elif path in ("/admin/works/delete", "/admin/works/delete/"):
@@ -90,14 +91,14 @@ def handle_post(handler, path: str) -> None:
             handler._bytes(404, b"not found", "text/plain; charset=utf-8", cache="no-store")
             return
     except ValueError as exc:
-        _redirect(handler, "/admin/?e=" + _code(str(exc)))
+        _redirect(handler, f"/admin/?tab={tab}&e=" + _code(str(exc)))
         return
     except Exception:
-        _redirect(handler, "/admin/?e=save")
+        _redirect(handler, f"/admin/?tab={tab}&e=save")
         return
     finally:
         connection.close()
-    _redirect(handler, "/admin/?ok=1")
+    _redirect(handler, f"/admin/?tab={tab}&ok=1")
 
 
 def news_page(article: dict, styles: str) -> bytes:
@@ -105,7 +106,8 @@ def news_page(article: dict, styles: str) -> bytes:
     title = article["title"]
     rest = text[len(title):].strip() if text.startswith(title) else text
     paragraphs = "".join(f"<p>{html.escape(part)}</p>" for part in rest.split("\n") if part.strip())
-    image = f'<img src="{html.escape(article["image"])}" alt="">' if article.get("image") else ""
+    photos = article.get("images") or ([article["image"]] if article.get("image") else [])
+    image = "".join(f'<img src="{html.escape(src)}" alt="">' for src in photos)
     description = " ".join(text.split())[:180]
     page = f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -145,27 +147,24 @@ def _page(handler) -> None:
         finally:
             connection.close()
     except Exception:
-        _html(handler, _layout(session, "<p class='err'>База ещё без таблиц кабинета. Запустите деплой Опоры и обновите страницу.</p>"))
+        _html(handler, _layout(session, "news", "<p class='err'>База ещё без таблиц кабинета. Запустите деплой Опоры и обновите страницу.</p>"))
         return
     query = parse_qs(handler.path.split("?", 1)[1] if "?" in handler.path else "")
+    tab = _tab(query.get("tab", ["news"])[0] if query.get("tab") else "news")
     note = ""
     if query.get("ok"):
         note = "<p class='ok'>Сохранено. На сайте появится в течение нескольких секунд.</p>"
     if query.get("e"):
         note = "<p class='err'>Не сохранилось. Проверьте поля и попробуйте ещё раз.</p>"
-    _html(
-        handler,
-        _layout(
-            session,
-            note
-            + stats_html
-            + _phones_form(session, state)
-            + _schedule_form(session, state)
-            + _news_form(session, state)
-            + _plans_form(session, state)
-            + _works_form(session, state),
-        ),
-    )
+    sections = {
+        "visits": stats_html,
+        "phones": _phones_form(session, state),
+        "schedule": _schedule_form(session, state),
+        "news": _news_form(session, state),
+        "plans": _plans_form(session, state),
+        "works": _works_form(session, state),
+    }
+    _html(handler, _layout(session, tab, note + sections[tab]))
 
 
 def _stats_html(connection) -> str:
@@ -295,6 +294,18 @@ def _date(raw: str | None) -> date:
     return date(year, month, day)
 
 
+def _store_images(uploads, folder_name: str) -> list[str]:
+    ready = [item for item in uploads if item and item[1]]
+    if len(ready) > content.MAX_PHOTOS:
+        raise ValueError("image")
+    names = []
+    for upload in ready:
+        name = _store_image(upload, folder_name)
+        if name:
+            names.append(name)
+    return names
+
+
 def _store_image(upload, folder_name: str) -> str | None:
     if folder_name not in ("news", "works"):
         raise ValueError("image")
@@ -364,14 +375,15 @@ def _news_form(session: dict, state: dict) -> str:
     for item in state["news_all"]:
         mark = "на сайте" if item["published"] else "скрыта"
         text = item["body"] or item["title"]
-        items.append(f"""<li><b>{html.escape(_clip(text))}</b> · {mark}
+        photos = _photo_mark(item.get("images") or [])
+        items.append(f"""<li><b>{html.escape(_clip(text))}</b> · {photos}{mark}
           <form method="post" action="/admin/news/delete/">{_csrf(session)}
           <input type="hidden" name="id" value="{html.escape(item["id"])}"><button type="submit">Удалить</button></form></li>""")
     return f"""<section id="news"><h2>Новости</h2>
-      <p>На сайте будет фото и этот текст.</p>
+      <p>На сайте будут эти фото и текст. В окне выбора можно отметить сразу несколько снимков.</p>
       <form method="post" action="/admin/news/" enctype="multipart/form-data">{_csrf(session)}
         <label>Описание <textarea name="body" rows="6" required maxlength="4000"></textarea></label>
-        <label>Фото, до 4 МБ <input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Фото, можно сразу несколько, до 8 <input name="image" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
         <label class="check"><input name="published" type="checkbox" value="1" checked> Показать на сайте</label>
         <button type="submit">Опубликовать новость</button>
       </form>
@@ -409,18 +421,65 @@ def _works_form(session: dict, state: dict) -> str:
     items = []
     for item in state["works_all"]:
         mark = "на сайте" if item["published"] else "скрыта"
-        items.append(f"""<li><b>{html.escape(_clip(item["text"]))}</b> · {mark}
+        photos = _photo_mark(item.get("images") or [])
+        items.append(f"""<li><b>{html.escape(_clip(item["text"]))}</b> · {photos}{mark}
           <form method="post" action="/admin/works/delete/">{_csrf(session)}
           <input type="hidden" name="id" value="{html.escape(item["id"])}"><button type="submit">Удалить</button></form></li>""")
     return f"""<section id="works"><h2>Наши работы</h2>
-      <p>Фото и описание появятся в разделе «Наши работы».</p>
+      <p>Фото и описание появятся в разделе «Наши работы». Снимки можно выбрать сразу пачкой.</p>
       <form method="post" action="/admin/works/" enctype="multipart/form-data">{_csrf(session)}
         <label>Описание <textarea name="body" rows="5" required maxlength="4000"></textarea></label>
-        <label>Фото, до 4 МБ <input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Фото, можно сразу несколько, до 8 <input name="image" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
         <label class="check"><input name="published" type="checkbox" value="1" checked> Показать на сайте</label>
         <button type="submit">Добавить работу</button>
       </form>
       <ul>{''.join(items) or '<li>Работ пока нет.</li>'}</ul></section>"""
+
+
+def _photo_mark(images: list) -> str:
+    count = len(images)
+    if count == 0:
+        return ""
+    if count == 1:
+        return "1 фото · "
+    return f"{count} фото · "
+
+
+TABS = (
+    ("visits", "Посещения"),
+    ("phones", "Телефоны"),
+    ("schedule", "График"),
+    ("news", "Новости"),
+    ("plans", "Строительство"),
+    ("works", "Наши работы"),
+)
+
+
+def _tab(raw: str) -> str:
+    keys = {key for key, _label in TABS}
+    return raw if raw in keys else "news"
+
+
+def _tab_for_path(path: str) -> str:
+    if "/phones" in path:
+        return "phones"
+    if "/schedule" in path:
+        return "schedule"
+    if "/news" in path:
+        return "news"
+    if "/plans" in path:
+        return "plans"
+    if "/works" in path:
+        return "works"
+    return "news"
+
+
+def _menu(tab: str) -> str:
+    links = []
+    for key, label in TABS:
+        current = ' class="is-current" aria-current="page"' if key == tab else ""
+        links.append(f'<a href="/admin/?tab={key}"{current}>{label}</a>')
+    return f'<nav class="menu" aria-label="Разделы кабинета">{"".join(links)}</nav>'
 
 
 def _clip(text: str) -> str:
@@ -428,7 +487,7 @@ def _clip(text: str) -> str:
     return flat if len(flat) <= 140 else flat[:137] + "…"
 
 
-def _layout(session: dict, body: str) -> str:
+def _layout(session: dict, tab: str, body: str) -> str:
     name = html.escape(session.get("name") or "")
     return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
@@ -436,10 +495,10 @@ def _layout(session: dict, body: str) -> str:
 <style>
   body {{ margin: 0; background: #f5f5f7; color: #1d1d1f; font: 16px/1.45 sans-serif; }}
   main {{ max-width: 820px; margin: 0 auto; padding: 24px 16px 64px; }}
-  h1 {{ font-size: 1.6rem; }}
-  section {{ background: #fff; border-radius: 16px; padding: 18px; margin: 16px 0; }}
+  h1 {{ font-size: 1.6rem; margin: 0; }}
+  section {{ background: #fff; border-radius: 16px; padding: 18px; margin: 8px 0 16px; }}
   label {{ display: grid; gap: 4px; margin: 8px 0; }}
-  input, textarea {{ font: inherit; padding: 8px 10px; border: 1px solid #d0d0d5; border-radius: 8px; }}
+  input, textarea {{ font: inherit; padding: 8px 10px; border: 1px solid #d0d0d5; border-radius: 8px; width: 100%; box-sizing: border-box; }}
   button {{ font: inherit; background: #14213d; color: #fff; border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; }}
   fieldset {{ border: 1px solid #e5e5ea; border-radius: 12px; margin: 10px 0; }}
   .ok {{ background: #e7f6ee; padding: 10px 12px; border-radius: 10px; }}
@@ -447,6 +506,15 @@ def _layout(session: dict, body: str) -> str:
   li form {{ display: inline; }}
   .meta {{ display: block; color: #6e6e73; font-size: 14px; }}
   .top {{ display: flex; justify-content: space-between; gap: 12px; align-items: center; }}
+  .menu {{
+    display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2;
+    margin: 16px 0 8px; padding: 8px 0; background: #f5f5f7;
+  }}
+  .menu a {{
+    text-decoration: none; color: #14213d; background: #fff; border-radius: 999px;
+    padding: 8px 14px; font-weight: 600; font-size: 15px;
+  }}
+  .menu a.is-current {{ background: #14213d; color: #fff; }}
   table {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
   th, td {{ text-align: left; padding: 6px 4px; border-bottom: 1px solid #e5e5ea; vertical-align: top; }}
   .scroll {{ overflow: auto; max-height: 420px; }}
@@ -454,6 +522,7 @@ def _layout(session: dict, body: str) -> str:
 <div class="top"><h1>Кабинет сайта</h1>
 <form method="post" action="/admin/logout/">{_csrf(session)}<button type="submit">Выйти</button></form></div>
 <p>{name}. <a href="/">Открыть сайт</a></p>
+{_menu(tab)}
 {body}
 </main></body></html>"""
 
@@ -528,7 +597,7 @@ def _html(handler, page: str) -> None:
 def _read_form(handler):
     ctype = handler.headers.get("Content-Type", "")
     length = int(handler.headers.get("Content-Length") or "0")
-    if length < 0 or length > 5_000_000:
+    if length < 0 or length > 34_000_000:
         raise ValueError("size")
     body = handler.rfile.read(length)
     if "multipart/form-data" not in ctype:
@@ -539,7 +608,7 @@ def _read_form(handler):
         raise ValueError("boundary")
     boundary = ctype.split(marker, 1)[1].split(";", 1)[0].strip().strip('"').encode("utf-8")
     fields: dict[str, str] = {}
-    files: dict[str, tuple[str, bytes]] = {}
+    files: dict[str, list[tuple[str, bytes]]] = {}
     for part in body.split(b"--" + boundary)[1:]:
         if part.startswith(b"--"):
             continue
@@ -553,7 +622,8 @@ def _read_form(handler):
             continue
         filename = _piece(disposition, "filename")
         if filename:
-            files[name] = (filename, data)
+            if data:
+                files.setdefault(name, []).append((filename, data))
         else:
             fields[name] = data.decode("utf-8", "replace")
     return fields, files

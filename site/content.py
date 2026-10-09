@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import date, datetime, timezone
@@ -57,7 +58,12 @@ _SCHEMA = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS ix_kirovsvet_works_created ON kirovsvet_works (created_at)",
+    "ALTER TABLE kirovsvet_news ADD COLUMN IF NOT EXISTS image_names text",
+    "ALTER TABLE kirovsvet_works ADD COLUMN IF NOT EXISTS image_names text",
 )
+
+_PHOTO = re.compile(r"^[a-f0-9]{32}\.(?:jpg|png|webp)$")
+MAX_PHOTOS = 8
 
 
 def slugify(title: str) -> str:
@@ -107,6 +113,24 @@ def clean_plan(fields: dict) -> dict:
         "count": count,
         "length_km": round(length, 2),
     }
+
+
+def photo_names(raw: str | None, legacy: str | None = None) -> list[str]:
+    names: list[str] = []
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, json.JSONDecodeError):
+            parsed = []
+        if isinstance(parsed, list):
+            names = [item for item in parsed if isinstance(item, str) and _PHOTO.fullmatch(item)]
+    if not names and isinstance(legacy, str) and _PHOTO.fullmatch(legacy):
+        names = [legacy]
+    return names[:MAX_PHOTOS]
+
+
+def photo_urls(raw: str | None, legacy: str | None, folder: str) -> list[str]:
+    return [f"/uploads/{folder}/{name}" for name in photo_names(raw, legacy)]
 
 
 def clean_text(text: str, limit: int = 4000) -> str:
@@ -171,23 +195,25 @@ def public_content(connection) -> dict:
         )
     ]
     news = []
-    for slug, title, lead, body, published_on, image_name in _rows(
+    for slug, title, lead, body, published_on, image_name, image_names in _rows(
         connection,
         """
-        SELECT slug, title, lead, body, published_on, image_name
+        SELECT slug, title, lead, body, published_on, image_name, image_names
         FROM kirovsvet_news
         WHERE deleted_at IS NULL AND is_published IS TRUE
         ORDER BY published_on DESC, created_at DESC
         LIMIT 50
         """,
     ):
+        images = photo_urls(image_names, image_name, "news")
         news.append({
             "slug": slug,
             "date": published_on.isoformat(),
             "title": title,
             "lead": lead,
             "text": body or lead,
-            "image": f"/uploads/news/{image_name}" if image_name else None,
+            "image": images[0] if images else None,
+            "images": images,
         })
     plans = {year: [] for year in PLAN_YEARS}
     for year, address, deadline, count, length_km in _rows(
@@ -205,22 +231,23 @@ def public_content(connection) -> dict:
             "count": int(count),
             "length_km": float(length_km),
         })
-    works = [
-        {
+    works = []
+    for body, image_name, image_names in _rows(
+        connection,
+        """
+        SELECT body, image_name, image_names
+        FROM kirovsvet_works
+        WHERE deleted_at IS NULL AND is_published IS TRUE
+        ORDER BY created_at DESC
+        LIMIT 60
+        """,
+    ):
+        images = photo_urls(image_names, image_name, "works")
+        works.append({
             "text": body,
-            "image": f"/uploads/works/{image_name}" if image_name else None,
-        }
-        for body, image_name in _rows(
-            connection,
-            """
-            SELECT body, image_name
-            FROM kirovsvet_works
-            WHERE deleted_at IS NULL AND is_published IS TRUE
-            ORDER BY created_at DESC
-            LIMIT 60
-            """,
-        )
-    ]
+            "image": images[0] if images else None,
+            "images": images,
+        })
     return {
         "phones": phones,
         "schedule": {
@@ -238,7 +265,7 @@ def news_article(connection, slug: str):
     row = _one(
         connection,
         """
-        SELECT slug, title, lead, body, published_on, image_name
+        SELECT slug, title, lead, body, published_on, image_name, image_names
         FROM kirovsvet_news
         WHERE slug = %s AND deleted_at IS NULL AND is_published IS TRUE
         """,
@@ -246,29 +273,32 @@ def news_article(connection, slug: str):
     )
     if row is None:
         return None
-    slug, title, lead, body, published_on, image_name = row
+    slug, title, lead, body, published_on, image_name, image_names = row
+    images = photo_urls(image_names, image_name, "news")
     return {
         "slug": slug,
         "title": title,
         "lead": lead,
         "body": body or "",
         "date": published_on.isoformat(),
-        "image": f"/uploads/news/{image_name}" if image_name else None,
+        "image": images[0] if images else None,
+        "images": images,
     }
 
 
 def admin_state(connection) -> dict:
     state = public_content(connection)
     state["news_all"] = []
-    for item_id, slug, title, lead, body, published_on, image_name, is_published in _rows(
+    for item_id, slug, title, lead, body, published_on, image_name, image_names, is_published in _rows(
         connection,
         """
-        SELECT id, slug, title, lead, body, published_on, image_name, is_published
+        SELECT id, slug, title, lead, body, published_on, image_name, image_names, is_published
         FROM kirovsvet_news
         WHERE deleted_at IS NULL
         ORDER BY published_on DESC, created_at DESC
         """,
     ):
+        images = photo_urls(image_names, image_name, "news")
         state["news_all"].append({
             "id": str(item_id),
             "slug": slug,
@@ -276,7 +306,8 @@ def admin_state(connection) -> dict:
             "lead": lead,
             "body": body or "",
             "date": published_on.isoformat(),
-            "image": f"/uploads/news/{image_name}" if image_name else None,
+            "image": images[0] if images else None,
+            "images": images,
             "published": bool(is_published),
         })
     state["plans_all"] = {year: [] for year in PLAN_YEARS}
@@ -297,19 +328,21 @@ def admin_state(connection) -> dict:
             "length_km": float(length_km),
         })
     state["works_all"] = []
-    for item_id, body, image_name, is_published in _rows(
+    for item_id, body, image_name, image_names, is_published in _rows(
         connection,
         """
-        SELECT id, body, image_name, is_published
+        SELECT id, body, image_name, image_names, is_published
         FROM kirovsvet_works
         WHERE deleted_at IS NULL
         ORDER BY created_at DESC
         """,
     ):
+        images = photo_urls(image_names, image_name, "works")
         state["works_all"].append({
             "id": str(item_id),
             "text": body,
-            "image": f"/uploads/works/{image_name}" if image_name else None,
+            "image": images[0] if images else None,
+            "images": images,
             "published": bool(is_published),
         })
     return state
@@ -393,13 +426,21 @@ def delete_day(connection, day: date) -> None:
     connection.commit()
 
 
-def save_news(connection, fields: dict, image_name: str | None) -> str:
+def _pack_photos(names: list[str] | None) -> tuple[str | None, str]:
+    clean = [name for name in (names or []) if _PHOTO.fullmatch(name)][:MAX_PHOTOS]
+    if len(names or []) > MAX_PHOTOS:
+        raise ValueError("image")
+    return (clean[0] if clean else None), json.dumps(clean)
+
+
+def save_news(connection, fields: dict, image_names: list[str] | None) -> str:
     item_id = (fields.get("id") or "").strip()
     title = (fields.get("title") or "").strip()[:200]
     lead = (fields.get("lead") or "").strip()[:500]
     body = (fields.get("body") or "").strip()[:20000]
     published_on = fields["date"]
     is_published = fields.get("published") == "1"
+    first, packed = _pack_photos(image_names)
     now = datetime.now(timezone.utc)
     if item_id:
         found = _one(connection, "SELECT slug FROM kirovsvet_news WHERE id = %s AND deleted_at IS NULL", (item_id,))
@@ -411,10 +452,11 @@ def save_news(connection, fields: dict, image_name: str | None) -> str:
                 UPDATE kirovsvet_news
                 SET title = %s, lead = %s, body = %s, published_on = %s,
                     is_published = %s, updated_at = %s,
-                    image_name = COALESCE(%s, image_name)
+                    image_name = COALESCE(%s, image_name),
+                    image_names = CASE WHEN %s = '[]' THEN image_names ELSE %s END
                 WHERE id = %s AND deleted_at IS NULL
                 """,
-                (title, lead, body, published_on, is_published, now, image_name, item_id),
+                (title, lead, body, published_on, is_published, now, first, packed, packed, item_id),
             )
         connection.commit()
         return found[0]
@@ -424,10 +466,10 @@ def save_news(connection, fields: dict, image_name: str | None) -> str:
         cursor.execute(
             """
             INSERT INTO kirovsvet_news
-              (id, slug, title, lead, body, image_name, published_on, is_published, created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+              (id, slug, title, lead, body, image_name, image_names, published_on, is_published, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            (new_id, slug, title, lead, body, image_name, published_on, is_published, now, now),
+            (new_id, slug, title, lead, body, first, packed, published_on, is_published, now, now),
         )
     connection.commit()
     return slug
@@ -477,17 +519,18 @@ def delete_plan(connection, item_id: str) -> None:
     connection.commit()
 
 
-def save_work(connection, text: str, image_name: str | None, published: bool) -> None:
+def save_work(connection, text: str, image_names: list[str] | None, published: bool) -> None:
     body = clean_text(text)
+    first, packed = _pack_photos(image_names)
     now = datetime.now(timezone.utc)
     with connection.cursor() as cursor:
         cursor.execute(
             """
             INSERT INTO kirovsvet_works
-              (id, body, image_name, is_published, created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s)
+              (id, body, image_name, image_names, is_published, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             """,
-            (str(uuid.uuid4()), body, image_name, published, now, now),
+            (str(uuid.uuid4()), body, first, packed, published, now, now),
         )
     connection.commit()
 
