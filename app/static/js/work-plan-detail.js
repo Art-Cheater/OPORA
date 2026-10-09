@@ -159,10 +159,10 @@ window.OporaWorkPlanDetail = {
     function searchAvailable() {
       if (!root.dataset.searchUrl || !addResults) return Promise.resolve();
       const params = new URLSearchParams({ active_only: "1" });
-      const pp = addForm?.pp?.value?.trim();
+      const q = addForm?.q?.value?.trim();
       const district = addForm?.district?.value || "";
       const kind = addForm?.kind?.value || "all";
-      if (pp) params.set("pp", pp);
+      if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind !== "all") params.set("kind", kind);
       addResults.innerHTML = '<p class="plan-empty">Загрузка работ…</p>';

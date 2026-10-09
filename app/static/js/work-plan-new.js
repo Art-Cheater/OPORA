@@ -126,10 +126,10 @@ window.OporaWorkPlanNew = {
 
     function search() {
       const params = new URLSearchParams({ open_only: "1" });
-      const pp = searchForm?.pp?.value?.trim();
+      const q = searchForm?.q?.value?.trim();
       const district = searchForm?.district?.value || "";
       const kind = searchForm?.kind?.value || "all";
-      if (pp) params.set("pp", pp);
+      if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind && kind !== "all") params.set("kind", kind);
       fetch(`${root.dataset.searchUrl}?${params}`, { headers: headers() })

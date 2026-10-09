@@ -221,7 +221,21 @@ class WorkOrderService:
             stmt = stmt.where(RequestStatus.is_final.is_(False), RequestStatus.active_filter())
         if filters.q:
             q = f"%{filters.q.strip()}%"
-            stmt = stmt.where(db.or_(Request.number.ilike(q), Request.address.ilike(q), Request.title.ilike(q), Request.pp.ilike(q)))
+            stmt = stmt.where(
+                db.or_(
+                    Request.number.ilike(q),
+                    Request.address.ilike(q),
+                    Request.original_address.ilike(q),
+                    Request.title.ilike(q),
+                    Request.description.ilike(q),
+                    Request.pp.ilike(q),
+                    Request.street.ilike(q),
+                    Request.district.ilike(q),
+                    Request.applicant_name.ilike(q),
+                    Request.phone.ilike(q),
+                    Request.dispatcher_name.ilike(q),
+                )
+            )
         if filters.pp:
             stmt = stmt.where(Request.pp.ilike(f"%{filters.pp.strip()}%"))
         if filters.district:
@@ -303,7 +317,17 @@ class WorkOrderService:
             stmt = stmt.where(DefectStatus.is_final.is_(False), DefectStatus.active_filter())
         if filters.q:
             q = f"%{filters.q.strip()}%"
-            stmt = stmt.where(db.or_(Defect.number.ilike(q), Defect.address.ilike(q), Defect.description.ilike(q), Defect.pp.ilike(q)))
+            stmt = stmt.where(
+                db.or_(
+                    Defect.number.ilike(q),
+                    Defect.address.ilike(q),
+                    Defect.original_address.ilike(q),
+                    Defect.description.ilike(q),
+                    Defect.pp.ilike(q),
+                    Defect.street.ilike(q),
+                    Defect.district.ilike(q),
+                )
+            )
         if filters.pp:
             stmt = stmt.where(Defect.pp.ilike(f"%{filters.pp.strip()}%"))
         if filters.district:

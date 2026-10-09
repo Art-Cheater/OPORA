@@ -111,7 +111,7 @@ def test_work_orders_access(client):
     assert 'id="workOrderRoot"' in html
     assert "Выберите точку на карте" in html
     assert "Мой план работ" in html
-    assert "Номер ПП" in html
+    assert "Номер, адрес, ПП, описание" in html
     assert "Тип работы" in html
     assert "Из деревень" in html
     assert "Мои планы" in html
@@ -131,6 +131,19 @@ def test_work_orders_access(client):
     assert client.get("/work-orders/").status_code == 200
     denied = client.post("/work-orders/plan/add", json={"entity_type": "defect", "entity_id": "00000000-0000-0000-0000-000000000001"})
     assert denied.status_code == 403
+
+
+def test_plan_search_finds_request_by_address_and_number(client, app):
+    request_id, extra_id, defect_id, _, _ = _seed_work(app, suffix="82")
+    _login(client, "master@test.local")
+    by_address = client.get("/work-orders/items.json?q=Ленина, 27").get_json()
+    address_ids = {item["id"] for item in by_address["items"]}
+    assert request_id in address_ids
+    assert extra_id not in address_ids
+    by_text = client.get("/work-orders/items.json?q=Кабель").get_json()
+    assert extra_id in {item["id"] for item in by_text["items"]}
+    by_number = client.get("/work-orders/items.json?q=DF-26-82").get_json()
+    assert defect_id in {item["id"] for item in by_number["items"]}
 
 
 def test_routing_service_returns_geojson_or_safe_unavailable(app, monkeypatch):
@@ -480,7 +493,7 @@ def test_work_plans_journals_related_complete_and_auto_close(client, app):
     create_html = create_page.get_data(as_text=True)
     assert "Создание плана работ" in create_html
     assert "Сохранить план" in create_html
-    assert "Номер ПП" in create_html
+    assert "Номер, адрес, ПП, описание" in create_html
     assert "Из деревень" in create_html
     assert "Доступные работы" in create_html
     assert "черновик" not in create_html.lower()

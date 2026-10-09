@@ -43,7 +43,7 @@
     <section class="plan-card plan-card--wide">
             <h2>Доступные работы</h2>
             <form id="planSearch" class="plan-search plan-search--filters">
-                <input type="search" name="pp" placeholder="Номер ПП" autocomplete="off">
+                <input type="search" name="q" placeholder="Номер, адрес, ПП, описание" autocomplete="off">
                 <select name="district">
                     {% for value, label in districts %}
                     <option value="{{ value }}">{{ label }}</option>

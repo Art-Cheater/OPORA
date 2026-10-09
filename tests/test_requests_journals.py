@@ -26,7 +26,7 @@ def test_requests_journals_include_defects_tab(admin_client):
     assert "Заявки в деревнях Нововятского района" in html
     assert "Заявки в деревнях Ленинского района" in html
     assert "Дефекты" in html
-    assert 'id="opsMap"' in html
+    assert 'id="opsMap"' not in html
     assert "js/ops-map.js" in html
     assert "vendor/leaflet/leaflet.js" not in html
     assert "css/requests-journal.css" in html
@@ -167,8 +167,8 @@ def test_requests_defects_tab_looks_like_journal(admin_client, app):
     page = admin_client.get("/requests/?tab=defects")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert 'id="opsMap"' in html
-    assert "js/ops-map.js" in html
+    assert "journal-tabs" in html
+    assert 'id="opsMap"' not in html
     assert "vendor/leaflet/leaflet.js" not in html
     assert 'id="defectFilterForm"' in html
     assert 'id="defectsTableContainer"' in html
@@ -222,12 +222,12 @@ def test_requests_all_map_includes_requests_and_defects(admin_client, app):
     assert defect_id not in {p["id"] for p in journal_points}
 
 
-def test_spa_nav_requests_keeps_journals_and_map(admin_client):
+def test_spa_nav_requests_keeps_journals(admin_client):
     page = admin_client.get("/requests/", headers={"X-Opora-Nav": "1"})
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'id="appContent"' in html
-    assert 'id="opsMap"' in html
+    assert 'id="opsMap"' not in html
     assert "journal-tabs" in html
     assert "Дефекты" in html
     assert "js/ops-map.js" not in html

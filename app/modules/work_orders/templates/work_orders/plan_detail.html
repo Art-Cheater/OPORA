@@ -77,7 +77,7 @@
             <button type="button" class="plan-btn plan-btn--ghost" id="planAddClose">Закрыть</button>
         </div>
         <form id="planAddSearch" class="plan-search plan-search--filters">
-            <input type="search" name="pp" placeholder="Номер ПП" autocomplete="off">
+            <input type="search" name="q" placeholder="Номер, адрес, ПП, описание" autocomplete="off">
             <select name="district">
                 {% for value, label in districts %}
                 <option value="{{ value }}">{{ label }}</option>

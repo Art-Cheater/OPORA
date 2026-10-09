@@ -54,10 +54,10 @@ window.OporaWorkOrders = {
 
     function filterParams() {
       const params = new URLSearchParams();
-      const pp = filterForm?.pp?.value?.trim();
+      const q = filterForm?.q?.value?.trim();
       const district = filterForm?.district?.value || "";
       const kind = filterForm?.kind?.value || "all";
-      if (pp) params.set("pp", pp);
+      if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind && kind !== "all") params.set("kind", kind);
       return params;
