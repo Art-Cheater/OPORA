@@ -65,13 +65,27 @@ def handle_post(handler, path: str) -> None:
         elif path in ("/admin/schedule-day/delete", "/admin/schedule-day/delete/"):
             content.delete_day(connection, _date(fields.get("day")))
         elif path in ("/admin/news", "/admin/news/"):
-            image_name = _store_image(files.get("image"))
-            if not (fields.get("title") or "").strip():
-                raise ValueError("Нужен заголовок")
-            fields["date"] = _date(fields.get("date")).isoformat()
-            content.save_news(connection, fields, image_name)
+            text = content.clean_text(fields.get("body") or "")
+            fields["body"] = text
+            fields["title"] = content.news_title(text)
+            fields["lead"] = text[:500]
+            fields["date"] = date.today().isoformat()
+            content.save_news(connection, fields, _store_image(files.get("image"), "news"))
         elif path in ("/admin/news/delete", "/admin/news/delete/"):
             content.delete_news(connection, fields.get("id") or "")
+        elif path in ("/admin/plans", "/admin/plans/"):
+            content.save_plan(connection, fields)
+        elif path in ("/admin/plans/delete", "/admin/plans/delete/"):
+            content.delete_plan(connection, fields.get("id") or "")
+        elif path in ("/admin/works", "/admin/works/"):
+            content.save_work(
+                connection,
+                fields.get("body") or "",
+                _store_image(files.get("image"), "works"),
+                fields.get("published") == "1",
+            )
+        elif path in ("/admin/works/delete", "/admin/works/delete/"):
+            content.delete_work(connection, fields.get("id") or "")
         else:
             handler._bytes(404, b"not found", "text/plain; charset=utf-8", cache="no-store")
             return
@@ -87,27 +101,29 @@ def handle_post(handler, path: str) -> None:
 
 
 def news_page(article: dict, styles: str) -> bytes:
-    paragraphs = "".join(f"<p>{html.escape(part)}</p>" for part in article["body"].split("\n") if part.strip())
+    text = (article.get("body") or article.get("lead") or "").strip()
+    title = article["title"]
+    rest = text[len(title):].strip() if text.startswith(title) else text
+    paragraphs = "".join(f"<p>{html.escape(part)}</p>" for part in rest.split("\n") if part.strip())
     image = f'<img src="{html.escape(article["image"])}" alt="">' if article.get("image") else ""
+    description = " ".join(text.split())[:180]
     page = f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(article["title"])} — Кировсвет</title>
-<meta name="description" content="{html.escape(article["lead"])}">
+<title>{html.escape(title)} — Кировсвет</title>
+<meta name="description" content="{html.escape(description)}">
 {styles}
 <style>
   body {{ margin: 0; background: var(--bg, #f5f5f7); color: var(--text, #1d1d1f); font: 17px/1.5 Golos Text, sans-serif; }}
   .wrap {{ max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; }}
   a {{ color: inherit; }}
-  h1 {{ font-family: Montserrat, sans-serif; letter-spacing: -0.03em; line-height: 1.15; }}
-  .lead {{ font-size: 1.15rem; }}
-  img {{ width: 100%; border-radius: 18px; }}
+  h1 {{ font-family: Montserrat, sans-serif; letter-spacing: -0.03em; line-height: 1.25; font-size: 1.6rem; }}
+  img {{ width: 100%; border-radius: 18px; margin: 8px 0 18px; }}
+  p {{ white-space: pre-wrap; }}
 </style></head><body>
 <main class="wrap">
   <p><a href="/novosti/">Все новости</a></p>
-  <time datetime="{html.escape(article["date"])}">{html.escape(_rus_date(article["date"]))}</time>
-  <h1>{html.escape(article["title"])}</h1>
-  <p class="lead">{html.escape(article["lead"])}</p>
   {image}
+  <h1>{html.escape(title)}</h1>
   {paragraphs}
 </main></body></html>"""
     return page.encode("utf-8")
@@ -137,7 +153,19 @@ def _page(handler) -> None:
         note = "<p class='ok'>Сохранено. На сайте появится в течение нескольких секунд.</p>"
     if query.get("e"):
         note = "<p class='err'>Не сохранилось. Проверьте поля и попробуйте ещё раз.</p>"
-    _html(handler, _layout(session, note + stats_html + _phones_form(session, state) + _schedule_form(session, state) + _news_form(session, state)))
+    _html(
+        handler,
+        _layout(
+            session,
+            note
+            + stats_html
+            + _phones_form(session, state)
+            + _schedule_form(session, state)
+            + _news_form(session, state)
+            + _plans_form(session, state)
+            + _works_form(session, state),
+        ),
+    )
 
 
 def _stats_html(connection) -> str:
@@ -267,7 +295,9 @@ def _date(raw: str | None) -> date:
     return date(year, month, day)
 
 
-def _store_image(upload) -> str | None:
+def _store_image(upload, folder_name: str) -> str | None:
+    if folder_name not in ("news", "works"):
+        raise ValueError("image")
     if not upload:
         return None
     _filename, data = upload
@@ -278,7 +308,7 @@ def _store_image(upload) -> str | None:
     ext = content.image_ext(data)
     if ext is None:
         raise ValueError("image")
-    folder = UPLOADS / "news"
+    folder = UPLOADS / folder_name
     folder.mkdir(parents=True, exist_ok=True)
     name = f"{secrets.token_hex(16)}.{ext}"
     (folder / name).write_bytes(data)
@@ -333,20 +363,69 @@ def _news_form(session: dict, state: dict) -> str:
     items = []
     for item in state["news_all"]:
         mark = "на сайте" if item["published"] else "скрыта"
-        items.append(f"""<li><b>{html.escape(item["title"])}</b> · {html.escape(_rus_date(item["date"]))} · {mark}
+        text = item["body"] or item["title"]
+        items.append(f"""<li><b>{html.escape(_clip(text))}</b> · {mark}
           <form method="post" action="/admin/news/delete/">{_csrf(session)}
           <input type="hidden" name="id" value="{html.escape(item["id"])}"><button type="submit">Удалить</button></form></li>""")
     return f"""<section id="news"><h2>Новости</h2>
+      <p>На сайте будет фото и этот текст.</p>
       <form method="post" action="/admin/news/" enctype="multipart/form-data">{_csrf(session)}
-        <label>Заголовок <input name="title" required maxlength="200"></label>
-        <label>Дата <input name="date" type="date" required value="{date.today().isoformat()}"></label>
-        <label>Коротко <input name="lead" maxlength="500"></label>
-        <label>Текст <textarea name="body" rows="8"></textarea></label>
+        <label>Описание <textarea name="body" rows="6" required maxlength="4000"></textarea></label>
         <label>Фото, до 4 МБ <input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <label class="check"><input name="published" type="checkbox" value="1" checked> Показать на сайте</label>
         <button type="submit">Опубликовать новость</button>
       </form>
       <ul>{''.join(items) or '<li>Новостей из кабинета пока нет.</li>'}</ul></section>"""
+
+
+def _plans_form(session: dict, state: dict) -> str:
+    blocks = []
+    for year in content.PLAN_YEARS:
+        rows = []
+        for item in state["plans_all"].get(year) or []:
+            length = f"{item['length_km']:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+            rows.append(
+                f"""<li><b>{html.escape(item["address"])}</b>
+                <span class="meta">{html.escape(item["deadline"])} · {item["count"]} шт. · {html.escape(length)} км</span>
+                <form method="post" action="/admin/plans/delete/">{_csrf(session)}
+                <input type="hidden" name="id" value="{html.escape(item["id"])}"><button type="submit">Удалить</button></form></li>"""
+            )
+        blocks.append(f"""<h3>План {year}</h3>
+        <form method="post" action="/admin/plans/">{_csrf(session)}
+          <input type="hidden" name="year" value="{year}">
+          <label>Адрес <input name="address" required maxlength="300"></label>
+          <label>Срок выполнения <input name="deadline" required maxlength="120" placeholder="например, III квартал 2026"></label>
+          <label>Светильники, шт. <input name="count" required inputmode="numeric"></label>
+          <label>Протяжённость сетей, км <input name="length_km" required inputmode="decimal" placeholder="1,2"></label>
+          <button type="submit">Добавить в план {year}</button>
+        </form>
+        <ul>{''.join(rows) or '<li>Пока пусто.</li>'}</ul>""")
+    return f"""<section id="plans"><h2>Строительство</h2>
+      <p>Эти строки появятся на странице «Строительство».</p>
+      {''.join(blocks)}</section>"""
+
+
+def _works_form(session: dict, state: dict) -> str:
+    items = []
+    for item in state["works_all"]:
+        mark = "на сайте" if item["published"] else "скрыта"
+        items.append(f"""<li><b>{html.escape(_clip(item["text"]))}</b> · {mark}
+          <form method="post" action="/admin/works/delete/">{_csrf(session)}
+          <input type="hidden" name="id" value="{html.escape(item["id"])}"><button type="submit">Удалить</button></form></li>""")
+    return f"""<section id="works"><h2>Наши работы</h2>
+      <p>Фото и описание появятся в разделе «Наши работы».</p>
+      <form method="post" action="/admin/works/" enctype="multipart/form-data">{_csrf(session)}
+        <label>Описание <textarea name="body" rows="5" required maxlength="4000"></textarea></label>
+        <label>Фото, до 4 МБ <input name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <label class="check"><input name="published" type="checkbox" value="1" checked> Показать на сайте</label>
+        <button type="submit">Добавить работу</button>
+      </form>
+      <ul>{''.join(items) or '<li>Работ пока нет.</li>'}</ul></section>"""
+
+
+def _clip(text: str) -> str:
+    flat = " ".join((text or "").split())
+    return flat if len(flat) <= 140 else flat[:137] + "…"
 
 
 def _layout(session: dict, body: str) -> str:
@@ -366,6 +445,7 @@ def _layout(session: dict, body: str) -> str:
   .ok {{ background: #e7f6ee; padding: 10px 12px; border-radius: 10px; }}
   .err {{ background: #fdecee; padding: 10px 12px; border-radius: 10px; }}
   li form {{ display: inline; }}
+  .meta {{ display: block; color: #6e6e73; font-size: 14px; }}
   .top {{ display: flex; justify-content: space-between; gap: 12px; align-items: center; }}
   table {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
   th, td {{ text-align: left; padding: 6px 4px; border-bottom: 1px solid #e5e5ea; vertical-align: top; }}

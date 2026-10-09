@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { NEWS, SITE } from '../data/site';
 
-const PAGES = ['/', '/soobshit/', '/zayavka/', '/karta/', '/grafik/', '/chey-fonar/', '/voprosy/', '/stroitelstvo/', '/novosti/', '/o-sluzhbe/', '/kontakty/', '/politika/'];
+const PAGES = ['/', '/soobshit/', '/zayavka/', '/karta/', '/grafik/', '/chey-fonar/', '/voprosy/', '/stroitelstvo/', '/raboty/', '/novosti/', '/o-sluzhbe/', '/kontakty/', '/politika/'];
 
 export const GET: APIRoute = () => {
   const urls = [...PAGES, ...NEWS.map((n) => `/novosti/${n.slug}/`)];

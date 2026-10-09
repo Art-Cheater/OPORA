@@ -13,6 +13,19 @@ export interface LiveNews {
   date: string;
   title: string;
   lead: string;
+  text?: string;
+  image: string | null;
+}
+
+export interface PlanItem {
+  address: string;
+  deadline: string;
+  count: number;
+  length_km: number;
+}
+
+export interface WorkItem {
+  text: string;
   image: string | null;
 }
 
@@ -24,6 +37,8 @@ export interface LiveContent {
     days: { date: string; on: string; off: string }[];
   };
   news: LiveNews[];
+  plans?: Record<string, PlanItem[]>;
+  works?: WorkItem[];
 }
 
 let pending: Promise<LiveContent | null> | null = null;
@@ -42,9 +57,37 @@ function escapeHtml(value: string) {
 }
 
 function newsCard(item: LiveNews, heading: 'h2' | 'h3') {
-  const date = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(item.date));
+  const text = item.text || item.lead || item.title;
   const image = item.image ? `<img src="${escapeHtml(item.image)}" alt="">` : '';
-  return `<article class="ks-card"><a href="/novosti/${escapeHtml(item.slug)}/">${image}<time datetime="${escapeHtml(item.date)}">${escapeHtml(date)}</time><${heading}>${escapeHtml(item.title)}</${heading}><p>${escapeHtml(item.lead)}</p></a></article>`;
+  return `<article class="ks-card"><a href="/novosti/${escapeHtml(item.slug)}/">${image}<${heading} class="visually-hidden">${escapeHtml(item.title)}</${heading}><p class="ks-card__text">${escapeHtml(text)}</p></a></article>`;
+}
+
+function formatCount(value: number) {
+  return `${new Intl.NumberFormat('ru-RU').format(value)} шт.`;
+}
+
+function formatKm(value: number) {
+  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)} км`;
+}
+
+function planCard(item: PlanItem) {
+  return `<li class="plan-card"><h3>${escapeHtml(item.address)}</h3><dl>
+    <div><dt>Срок</dt><dd>${escapeHtml(item.deadline)}</dd></div>
+    <div><dt>Светильники</dt><dd>${formatCount(item.count)}</dd></div>
+    <div><dt>Сети</dt><dd>${formatKm(item.length_km)}</dd></div>
+  </dl></li>`;
+}
+
+function plansHtml(plans: Record<string, PlanItem[]>) {
+  return ['2026', '2027']
+    .filter((year) => (plans[year] || []).length)
+    .map((year) => `<section class="plan-year"><h2>План ${year}</h2><ul class="plan-list">${plans[year].map(planCard).join('')}</ul></section>`)
+    .join('');
+}
+
+function workCard(item: WorkItem) {
+  const image = item.image ? `<img src="${escapeHtml(item.image)}" alt="">` : '';
+  return `<article class="ks-card">${image}<p class="ks-card__text">${escapeHtml(item.text)}</p></article>`;
 }
 
 export async function applyLiveContent() {
@@ -73,5 +116,14 @@ export async function applyLiveContent() {
     const heading = el.dataset.ksNews === 'list' ? 'h2' : 'h3';
     const items = el.dataset.ksNews === 'home' ? data.news.slice(0, 3) : data.news;
     el.innerHTML = items.map((item) => newsCard(item, heading)).join('');
+  });
+  document.querySelectorAll<HTMLElement>('[data-ks-plans]').forEach((el) => {
+    const html = plansHtml(data.plans || {});
+    if (html) el.innerHTML = html;
+  });
+  document.querySelectorAll<HTMLElement>('[data-ks-works]').forEach((el) => {
+    const works = data.works || [];
+    if (!works.length) return;
+    el.innerHTML = works.map(workCard).join('');
   });
 }

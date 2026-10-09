@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import Icon from '../../components/Icon.astro';
-import panorama from '../../assets/img/panorama.jpg';
+import seafront from '../../assets/img/seafront.jpg';
 import { kirovToday, schedule, fmtTime, fmtDay, fmtWeekday, fmtDuration } from '../../lib/sun';
 
 const { y, m, d } = kirovToday();
@@ -20,8 +20,9 @@ const maxH = Math.max(...hours.map((h) => h.h));
 
 <Base title="Когда включают фонари в Кирове" description="График включения уличного освещения в Кирове: во сколько загорается и гаснет свет сегодня и на две недели вперёд.">
   <PageHero
-    image={panorama}
-    imagePosition="50% 60%"
+    image={seafront}
+    imageAlt="Набережная Кирова ночью: фонари вдоль воды и отражение в реке"
+    imagePosition="50% 62%"
     eyebrow="График включения"
     title="Когда загорается свет на улицах"
     lead="Время включения и отключения берётся из графика службы и одинаково несколько дней подряд. Диспетчер может сдвинуть его на 15–20 минут."

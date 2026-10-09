@@ -27,9 +27,49 @@ def test_admin_session_is_signed(monkeypatch):
     assert auth.read_session(token, now=1_700_000_000 + auth.MAX_AGE + 5) is None
 
 
+def test_news_title_comes_from_description():
+    assert content.news_title("На Северной загорелись фонари") == "На Северной загорелись фонари"
+    long = "Заменили светильники на улице Ленина и проверили линию до конца квартала, включая двор"
+    assert content.news_title(long).startswith("Заменили")
+    assert len(content.news_title(long)) <= 90
+
+
+def test_plan_row_accepts_comma_and_known_years():
+    row = content.clean_plan({
+        "year": "2026",
+        "address": "ул. Ленина, 10",
+        "deadline": "III квартал 2026",
+        "count": "34",
+        "length_km": "1,2",
+    })
+    assert row == {
+        "year": 2026,
+        "address": "ул. Ленина, 10",
+        "deadline": "III квартал 2026",
+        "count": 34,
+        "length_km": 1.2,
+    }
+    try:
+        content.clean_plan({**{
+            "year": "2025",
+            "address": "ул. Ленина",
+            "deadline": "год",
+            "count": "1",
+            "length_km": "1",
+        }})
+    except ValueError as exc:
+        assert str(exc) == "year"
+    else:
+        raise AssertionError("чужой год должен отклоняться")
+
+
 def test_cabinet_migration_follows_current_head():
     text = (ROOT / "migrations" / "versions" / "070_kirovsvet_site_content.py").read_text(encoding="utf-8")
     assert 'down_revision = "068_work_order_blanks"' in text
     assert "kirovsvet_contacts" in text
     assert "kirovsvet_news" in text
     assert "kirovsvet_schedule" in text
+    plans = (ROOT / "migrations" / "versions" / "074_kirovsvet_plans_works.py").read_text(encoding="utf-8")
+    assert 'down_revision = "073_external_projects"' in plans
+    assert "kirovsvet_plans" in plans
+    assert "kirovsvet_works" in plans

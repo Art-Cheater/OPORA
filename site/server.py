@@ -17,7 +17,7 @@ import guard
 import intake
 
 _NEWS_SLUG = re.compile(r"^/novosti/([a-z0-9-]{1,80})/?$")
-_UPLOAD = re.compile(r"^/uploads/news/([a-f0-9]{32}\.(?:jpg|png|webp))$")
+_UPLOAD = re.compile(r"^/uploads/(news|works)/([a-f0-9]{32}\.(?:jpg|png|webp))$")
 
 ROOT = Path(__file__).resolve().parent / "dist"
 PORT = 80
@@ -74,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         upload = _UPLOAD.match(path)
         if upload:
-            self._upload(upload.group(1))
+            self._upload(upload.group(1), upload.group(2))
             return
         news = _NEWS_SLUG.match(path)
         if news and self._news(news.group(1)):
@@ -220,7 +220,13 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 connection.close()
         except Exception:
-            payload = {"phones": {}, "schedule": {"on_after_sunset": 15, "off_before_sunrise": 15, "days": []}, "news": []}
+            payload = {
+                "phones": {},
+                "schedule": {"on_after_sunset": 15, "off_before_sunrise": 15, "days": []},
+                "news": [],
+                "plans": {"2026": [], "2027": []},
+                "works": [],
+            }
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self._bytes(200, body, "application/json; charset=utf-8", cache="public, max-age=10")
 
@@ -242,9 +248,10 @@ class Handler(BaseHTTPRequestHandler):
         self._bytes(200, cabinet.news_page(article, "\n".join(styles)), "text/html; charset=utf-8", cache="public, max-age=30")
         return True
 
-    def _upload(self, name: str):
-        file_path = cabinet.UPLOADS / "news" / name
-        if not file_path.is_file():
+    def _upload(self, folder: str, name: str):
+        root = cabinet.UPLOADS.resolve()
+        file_path = (cabinet.UPLOADS / folder / name).resolve()
+        if root not in file_path.parents or not file_path.is_file():
             self._bytes(404, b"not found", "text/plain; charset=utf-8", cache="no-store")
             return
         kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
@@ -374,6 +381,7 @@ def main():
     try:
         connection = dbmap.connect()
         try:
+            content.ensure_schema(connection)
             content.ensure_public_contacts(connection)
             connection.commit()
             guard.ensure(connection)

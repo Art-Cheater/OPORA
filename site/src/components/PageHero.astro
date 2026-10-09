@@ -8,10 +8,11 @@ interface Props {
   /** Название раздела для «хлебных крошек». */
   eyebrow?: string;
   image?: ImageMetadata;
+  imageAlt?: string;
   imagePosition?: string;
   compact?: boolean;
 }
-const { title, lead, eyebrow, image, imagePosition = 'center' } = Astro.props;
+const { title, lead, eyebrow, image, imageAlt = '', imagePosition = 'center' } = Astro.props;
 const crumb = eyebrow ?? title;
 ---
 
@@ -29,7 +30,7 @@ const crumb = eyebrow ?? title;
     </div>
     {image && (
       <div class="phero__media media reveal" style="--d:2">
-        <Image class="hero__bg" src={image} alt="" widths={[640, 960, 1280]} sizes="(min-width: 900px) 520px, 92vw" loading="eager" fetchpriority="high" style={`object-position:${imagePosition}`} />
+        <Image class="hero__bg" src={image} alt={imageAlt} widths={[640, 960, 1280]} sizes="(min-width: 900px) 520px, 92vw" loading="eager" fetchpriority="high" style={`object-position:${imagePosition}`} />
         <div class="phero__glow ignite" aria-hidden="true"></div>
       </div>
     )}

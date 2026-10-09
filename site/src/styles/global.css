@@ -390,6 +390,20 @@ html[data-noimg] img:not(.keep), html[data-noimg] picture:not(.keep), html[data-
 .ks-card h2, .ks-card h3 { margin: 4px 0 6px; font-size: 1.125rem; line-height: 1.25; }
 .ks-card time, .ks-card h2, .ks-card h3, .ks-card p { margin-left: 20px; margin-right: 20px; }
 .ks-card p { margin-bottom: 20px; }
+.ks-card__text { color: var(--text); margin: 16px 20px 20px; white-space: pre-wrap; }
+.plan-year { margin: 0 0 28px; }
+.plan-year h2 { margin-bottom: 12px; }
+.plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 700px) { .plan-list { grid-template-columns: 1fr 1fr; } }
+.plan-card {
+  background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-2);
+  padding: 16px 18px; display: grid; gap: 10px; min-width: 0;
+}
+.plan-card h3 { margin: 0; font-size: 1.125rem; line-height: 1.3; }
+.plan-card dl { display: grid; gap: 8px; margin: 0; }
+.plan-card dl div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.plan-card dt { color: var(--muted); }
+.plan-card dd { margin: 0; font-weight: 700; text-align: right; }
 @media (prefers-reduced-motion: no-preference) {
   /* Пульс аварии — не дольше 5 секунд (WCAG 2.2.2) */
   .mk--alarm .mk__dot { animation: pulse 1.6s ease-out 3; }

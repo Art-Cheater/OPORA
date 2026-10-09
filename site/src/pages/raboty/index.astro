@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageHero from '../../components/PageHero.astro';
+---
+
+<Base title="Наши работы" description="Сделанные работы службы наружного освещения Кирова: фото и короткие рассказы.">
+  <PageHero
+    compact
+    eyebrow="Наши работы"
+    title="Что уже сделано"
+    lead="Фото и короткие рассказы о работах службы."
+  />
+  <section class="section">
+    <div class="wrap grid grid--3" data-ks-works>
+      <p class="empty-note">Пока работ нет.</p>
+    </div>
+  </section>
+</Base>

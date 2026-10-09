@@ -28,10 +28,92 @@ def tel_from_phone(phone: str) -> str:
     return f"+{digits}" if digits else ""
 
 
+PLAN_YEARS = (2026, 2027)
+
+_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS kirovsvet_plans (
+        id varchar(36) PRIMARY KEY,
+        plan_year integer NOT NULL,
+        address varchar(300) NOT NULL,
+        deadline varchar(120) NOT NULL,
+        luminaire_count integer NOT NULL,
+        length_km numeric(6, 2) NOT NULL,
+        deleted_at timestamptz,
+        created_at timestamptz NOT NULL,
+        updated_at timestamptz NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_kirovsvet_plans_year ON kirovsvet_plans (plan_year)",
+    """
+    CREATE TABLE IF NOT EXISTS kirovsvet_works (
+        id varchar(36) PRIMARY KEY,
+        body text NOT NULL,
+        image_name varchar(80),
+        is_published boolean NOT NULL DEFAULT true,
+        deleted_at timestamptz,
+        created_at timestamptz NOT NULL,
+        updated_at timestamptz NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_kirovsvet_works_created ON kirovsvet_works (created_at)",
+)
+
+
 def slugify(title: str) -> str:
     raw = (title or "").strip().lower().translate(_SLUG_MAP)
     slug = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
     return (slug or "novost")[:70]
+
+
+def news_title(text: str) -> str:
+    line = " ".join((text or "").split())
+    if not line:
+        raise ValueError("text")
+    if len(line) <= 90:
+        return line[:200]
+    cut = line[:90]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut or line[:90]
+
+
+def clean_plan(fields: dict) -> dict:
+    try:
+        year = int(str(fields.get("year") or "").strip())
+    except ValueError as exc:
+        raise ValueError("year") from exc
+    if year not in PLAN_YEARS:
+        raise ValueError("year")
+    address = " ".join((fields.get("address") or "").split())
+    deadline = " ".join((fields.get("deadline") or "").split())
+    if not address or len(address) > 300 or not deadline or len(deadline) > 120:
+        raise ValueError("plan")
+    try:
+        count = int(str(fields.get("count") or "").strip())
+    except ValueError as exc:
+        raise ValueError("count") from exc
+    raw = str(fields.get("length_km") or "").strip().replace(",", ".")
+    try:
+        length = float(raw)
+    except ValueError as exc:
+        raise ValueError("length") from exc
+    if count < 0 or count > 100_000 or length < 0 or length > 500:
+        raise ValueError("plan")
+    return {
+        "year": year,
+        "address": address,
+        "deadline": deadline,
+        "count": count,
+        "length_km": round(length, 2),
+    }
+
+
+def clean_text(text: str, limit: int = 4000) -> str:
+    body = (text or "").strip()
+    if not body:
+        raise ValueError("text")
+    return body[:limit]
 
 
 def image_ext(data: bytes) -> str | None:
@@ -89,10 +171,10 @@ def public_content(connection) -> dict:
         )
     ]
     news = []
-    for slug, title, lead, published_on, image_name in _rows(
+    for slug, title, lead, body, published_on, image_name in _rows(
         connection,
         """
-        SELECT slug, title, lead, published_on, image_name
+        SELECT slug, title, lead, body, published_on, image_name
         FROM kirovsvet_news
         WHERE deleted_at IS NULL AND is_published IS TRUE
         ORDER BY published_on DESC, created_at DESC
@@ -104,8 +186,41 @@ def public_content(connection) -> dict:
             "date": published_on.isoformat(),
             "title": title,
             "lead": lead,
+            "text": body or lead,
             "image": f"/uploads/news/{image_name}" if image_name else None,
         })
+    plans = {year: [] for year in PLAN_YEARS}
+    for year, address, deadline, count, length_km in _rows(
+        connection,
+        """
+        SELECT plan_year, address, deadline, luminaire_count, length_km
+        FROM kirovsvet_plans
+        WHERE deleted_at IS NULL AND plan_year IN (2026, 2027)
+        ORDER BY plan_year, created_at
+        """,
+    ):
+        plans[int(year)].append({
+            "address": address,
+            "deadline": deadline,
+            "count": int(count),
+            "length_km": float(length_km),
+        })
+    works = [
+        {
+            "text": body,
+            "image": f"/uploads/works/{image_name}" if image_name else None,
+        }
+        for body, image_name in _rows(
+            connection,
+            """
+            SELECT body, image_name
+            FROM kirovsvet_works
+            WHERE deleted_at IS NULL AND is_published IS TRUE
+            ORDER BY created_at DESC
+            LIMIT 60
+            """,
+        )
+    ]
     return {
         "phones": phones,
         "schedule": {
@@ -114,6 +229,8 @@ def public_content(connection) -> dict:
             "days": days,
         },
         "news": news,
+        "plans": {str(year): plans[year] for year in PLAN_YEARS},
+        "works": works,
     }
 
 
@@ -162,7 +279,46 @@ def admin_state(connection) -> dict:
             "image": f"/uploads/news/{image_name}" if image_name else None,
             "published": bool(is_published),
         })
+    state["plans_all"] = {year: [] for year in PLAN_YEARS}
+    for item_id, year, address, deadline, count, length_km in _rows(
+        connection,
+        """
+        SELECT id, plan_year, address, deadline, luminaire_count, length_km
+        FROM kirovsvet_plans
+        WHERE deleted_at IS NULL AND plan_year IN (2026, 2027)
+        ORDER BY plan_year, created_at
+        """,
+    ):
+        state["plans_all"][int(year)].append({
+            "id": str(item_id),
+            "address": address,
+            "deadline": deadline,
+            "count": int(count),
+            "length_km": float(length_km),
+        })
+    state["works_all"] = []
+    for item_id, body, image_name, is_published in _rows(
+        connection,
+        """
+        SELECT id, body, image_name, is_published
+        FROM kirovsvet_works
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+        """,
+    ):
+        state["works_all"].append({
+            "id": str(item_id),
+            "text": body,
+            "image": f"/uploads/works/{image_name}" if image_name else None,
+            "published": bool(is_published),
+        })
     return state
+
+
+def ensure_schema(connection) -> None:
+    with connection.cursor() as cursor:
+        for statement in _SCHEMA:
+            cursor.execute(statement)
 
 
 def ensure_public_contacts(connection) -> None:
@@ -284,6 +440,71 @@ def delete_news(connection, item_id: str) -> None:
             (datetime.now(timezone.utc), item_id),
         )
     connection.commit()
+
+
+def save_plan(connection, fields: dict) -> None:
+    item = clean_plan(fields)
+    now = datetime.now(timezone.utc)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO kirovsvet_plans
+              (id, plan_year, address, deadline, luminaire_count, length_km, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                str(uuid.uuid4()),
+                item["year"],
+                item["address"],
+                item["deadline"],
+                item["count"],
+                item["length_km"],
+                now,
+                now,
+            ),
+        )
+    connection.commit()
+
+
+def delete_plan(connection, item_id: str) -> None:
+    if not _safe_id(item_id):
+        raise ValueError("id")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE kirovsvet_plans SET deleted_at = %s WHERE id = %s AND deleted_at IS NULL",
+            (datetime.now(timezone.utc), item_id),
+        )
+    connection.commit()
+
+
+def save_work(connection, text: str, image_name: str | None, published: bool) -> None:
+    body = clean_text(text)
+    now = datetime.now(timezone.utc)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO kirovsvet_works
+              (id, body, image_name, is_published, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (str(uuid.uuid4()), body, image_name, published, now, now),
+        )
+    connection.commit()
+
+
+def delete_work(connection, item_id: str) -> None:
+    if not _safe_id(item_id):
+        raise ValueError("id")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE kirovsvet_works SET deleted_at = %s WHERE id = %s AND deleted_at IS NULL",
+            (datetime.now(timezone.utc), item_id),
+        )
+    connection.commit()
+
+
+def _safe_id(item_id: str) -> bool:
+    return bool(re.fullmatch(r"[0-9a-fA-F-]{32,36}", item_id or ""))
 
 
 def _unique_slug(connection, base: str) -> str:
