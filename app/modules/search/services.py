@@ -12,6 +12,7 @@ from app.core.search import DEFAULT_LIMIT, is_valid_query, normalize_query
 from app.models.auth.constants import (
     PERM_CONTRACTS_VIEW,
     PERM_DEFECTS_VIEW,
+    PERM_EXTERNAL_PROJECTS_VIEW,
     PERM_PROJECTS_VIEW,
     PERM_REQUESTS_VIEW,
     PERM_USERS_VIEW,
@@ -45,6 +46,13 @@ class SearchService:
         ("defects", "Дефекты", "exclamation-triangle", PERM_DEFECTS_VIEW, SearchRepository.search_defects),
         ("waybills", "Планы работ", "map", PERM_WAYBILLS_VIEW, SearchRepository.search_waybills),
         ("projects", "Проекты", "folder2-open", PERM_PROJECTS_VIEW, SearchRepository.search_projects),
+        (
+            "external_projects",
+            "Проекты сторонних организаций",
+            "folder-symlink",
+            PERM_EXTERNAL_PROJECTS_VIEW,
+            SearchRepository.search_external_projects,
+        ),
         ("contracts", "Контракты", "file-earmark-text", PERM_CONTRACTS_VIEW, SearchRepository.search_contracts),
         ("users", "Пользователи", "people", PERM_USERS_VIEW, SearchRepository.search_users),
         ("addresses", "Адреса", "geo-alt", PERM_REQUESTS_VIEW, SearchRepository.search_addresses),

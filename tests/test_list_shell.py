@@ -9,6 +9,7 @@ SHELL_PATHS = (
     "/requests/",
     "/objects/",
     "/projects/",
+    "/external-projects/",
     "/tenders/",
     "/contracts/",
     "/employees/",

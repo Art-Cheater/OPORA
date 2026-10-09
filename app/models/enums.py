@@ -160,6 +160,7 @@ class EntityType(str, Enum):
   WORK_PLAN_ITEM = "work_plan_item"
   WORK_OBJECT = "work_object"
   PROJECT = "project"
+  EXTERNAL_PROJECT = "external_project"
   TENDER_APPLICATION = "tender_application"
   CONTRACT = "contract"
   CONTRACTOR = "contractor"

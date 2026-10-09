@@ -30,6 +30,7 @@ from app.models.contracts.contract_history import ContractHistory
 from app.models.contracts.contract_object import ContractObject
 from app.models.contracts.contract_project import ContractProject
 from app.models.contractors.contractor import Contractor
+from app.models.external_projects.project import ExternalProject, ExternalProjectApprover
 from app.models.agreements.pole_agreement import PoleAgreement
 from app.models.agreements.pole_agreement_site import PoleAgreementSite
 from app.models.eis.eis_import_event import EisImportEvent
@@ -143,6 +144,8 @@ __all__ = [
     "ContractObject",
     "ContractProject",
     "Contractor",
+    "ExternalProject",
+    "ExternalProjectApprover",
     "PoleAgreement",
     "PoleAgreementSite",
     "EisImportRun",

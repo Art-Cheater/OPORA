@@ -1,0 +1,129 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+
+{% block title %}{{ project.name }} — {{ app_name }}{% endblock %}
+
+{% block page_header %}
+{% call page_header(project.name, "Проект сторонней организации", "folder-symlink") %}
+<a href="{{ url_for('external_projects.index') }}" class="btn btn-outline-primary">К списку</a>
+{% if current_user.has_permission('external_projects.edit') %}
+<a href="{{ url_for('external_projects.edit', project_id=project.id) }}" class="btn btn-primary">
+    <i class="bi bi-pencil-square"></i> Редактировать
+</a>
+{% endif %}
+{% if current_user.has_permission('external_projects.delete') %}
+<form method="post" action="{{ url_for('external_projects.delete', project_id=project.id) }}" class="d-inline"
+      onsubmit="return confirm('Удалить проект?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-danger">Удалить</button>
+</form>
+{% endif %}
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header">Карточка</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="text-muted">Наименование проекта</div>
+                    <div class="ext-comment">{{ project.name }}</div>
+                </div>
+                <div class="mb-3">
+                    <div class="text-muted">Организация, которая делает проект</div>
+                    <div class="ext-comment">{{ project.organization_name }}</div>
+                </div>
+                <div class="mb-3">
+                    <div class="text-muted">Подрядчик</div>
+                    <div>
+                        {% if project.contractor %}
+                        {% if current_user.has_permission('contractors.view') %}
+                        <a href="{{ url_for('contractors.detail', contractor_id=project.contractor.id) }}">{{ project.contractor.name }}</a>
+                        {% else %}
+                        {{ project.contractor.name }}
+                        {% endif %}
+                        {% if project.contractor.inn %}<span class="text-muted"> · ИНН {{ project.contractor.inn }}</span>{% endif %}
+                        {% else %}
+                        —
+                        {% endif %}
+                    </div>
+                </div>
+                <div>
+                    <div class="text-muted">Вид работы</div>
+                    <div class="ext-comment">{{ project.work_type }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Файлы</div>
+            <div class="card-body">
+                {% if files %}
+                <ul class="list-unstyled mb-3">
+                    {% for file in files %}
+                    <li class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <a href="{{ url_for('external_projects.download_file', project_id=project.id, attachment_id=file.id) }}">{{ file.file_name }}</a>
+                        {% if current_user.has_permission('external_projects.file_delete') %}
+                        <form method="post" action="{{ url_for('external_projects.delete_file', project_id=project.id, attachment_id=file.id) }}"
+                              onsubmit="return confirm('Удалить файл?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
+                        </form>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted">Файлы не прикреплены.</p>
+                {% endif %}
+                {% if current_user.has_permission('external_projects.file_upload') %}
+                <form method="post" action="{{ url_for('external_projects.upload_files', project_id=project.id) }}" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="form-label" for="moreFiles">Прикрепить ещё</label>
+                    <input class="form-control mb-2" type="file" id="moreFiles" name="files" multiple>
+                    <button type="submit" class="btn btn-outline-primary">Загрузить</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">Комментарии согласующих</div>
+            <div class="card-body">
+                {% for row in approvers %}
+                <article class="ext-person">
+                    <div class="ext-person__name">{{ row.user.full_name if row.user else "Сотрудник" }}</div>
+                    {% if row.user and row.user.position_title %}
+                    <div class="text-muted">{{ row.user.position_title }}</div>
+                    {% endif %}
+                    {% if row.user_id == current_user.id %}
+                    <form method="post" action="{{ url_for('external_projects.save_comment', project_id=project.id) }}" class="mt-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label class="form-label" for="ownComment">Ваш комментарий</label>
+                        <textarea class="form-control" id="ownComment" name="comment" rows="4">{{ row.comment or '' }}</textarea>
+                        {% if row.commented_at %}
+                        <p class="form-text">Обновлён {{ row.commented_at|local_dt }}</p>
+                        {% endif %}
+                        <button type="submit" class="btn btn-primary">Сохранить комментарий</button>
+                    </form>
+                    {% elif row.comment %}
+                    <p class="ext-comment">{{ row.comment }}</p>
+                    {% if row.commented_at %}
+                    <p class="form-text mb-0">{{ row.commented_at|local_dt }}</p>
+                    {% endif %}
+                    {% else %}
+                    <p class="text-muted mb-0 mt-2">Комментария пока нет.</p>
+                    {% endif %}
+                </article>
+                {% else %}
+                <p class="text-muted mb-0">Согласующие не назначены.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

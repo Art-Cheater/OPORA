@@ -372,6 +372,21 @@ function initInstantNav(sidebar, closeSidebar) {
             viewMode: "modal",
             createTitle: "Новый проект",
         },
+        "/external-projects/": {
+            title: "Проекты сторонних организаций",
+            subtitle: "Проекты, которые делают другие организации",
+            icon: "folder-symlink",
+            placeholder: "Название, организация, вид работы…",
+            loading: "Загрузка проектов…",
+            baseUrl: "/external-projects",
+            filterFormId: "externalProjectFilterForm",
+            tableContainerId: "externalProjectsTableContainer",
+            paginationContainerId: "externalProjectsPaginationContainer",
+            resetBtnId: "externalProjectFilterReset",
+            pageLinkClass: "external-project-page-link",
+            viewMode: "page",
+            createTitle: "Новый проект",
+        },
         "/tenders/": {
             title: "Заявки на торги",
             subtitle: "Пакеты проектов для закупок",
@@ -777,10 +792,11 @@ function initInstantNav(sidebar, closeSidebar) {
                     return null;
                 }
                 const html = await response.text();
-                // Never inject a full document (for example after a redirect) into
-                // the existing shell. The server contract for X-Opora-Nav is a
-                // partial containing exactly the application content.
-                if (!html.includes("app-content") || /<html[\s>]/i.test(html)) return null;
+                // Частичный ответ SPA обёрнут в короткий html-каркас, но без
+                // сайдбара. Полную страницу (логин, редирект, обычный layout)
+                // в оболочку не подставляем.
+                if (!html.includes('id="appContent"')) return null;
+                if (html.includes('id="appShell"') || html.includes('id="sidebar"')) return null;
                 cacheSet(href, html);
                 return html;
             })

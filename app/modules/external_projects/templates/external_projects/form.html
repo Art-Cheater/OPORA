@@ -1,0 +1,108 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+
+{% block title %}{% if project %}Редактирование{% else %}Новый проект{% endif %} — {{ app_name }}{% endblock %}
+
+{% block page_header %}
+{% call page_header(project.name if project else "Новый проект", "Проекты сторонних организаций", "folder-symlink") %}
+<a href="{{ url_for('external_projects.index') }}" class="btn btn-outline-primary">К списку</a>
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+            {{ form.hidden_tag() }}
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="name">{{ form.name.label.text }}</label>
+                    {{ form.name(class="form-control", rows=3, id="name") }}
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="organization_name">{{ form.organization_name.label.text }}</label>
+                    {{ form.organization_name(class="form-control", rows=2, id="organization_name") }}
+                </div>
+                <div class="col-12 ext-contractor">
+                    <label class="form-label" for="contractor_id">{{ form.contractor_id.label.text }}</label>
+                    {{ form.contractor_id(class="form-select", id="contractor_id") }}
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" name="new_contractor" value="1" id="newContractor"
+                               {% if request.form.get('new_contractor') == '1' %}checked{% endif %}>
+                        <label class="form-check-label" for="newContractor">Добавить нового подрядчика в справочник</label>
+                    </div>
+                    <div class="ext-new-contractor">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label" for="newContractorName">Наименование нового подрядчика</label>
+                                <input class="form-control" id="newContractorName" name="new_contractor_name" maxlength="500"
+                                       value="{{ request.form.get('new_contractor_name', '') }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="newContractorInn">ИНН</label>
+                                <input class="form-control" id="newContractorInn" name="new_contractor_inn" maxlength="12"
+                                       value="{{ request.form.get('new_contractor_inn', '') }}" inputmode="numeric">
+                            </div>
+                        </div>
+                        <p class="form-text mb-0">Новая организация появится в разделе «Подрядчики» и будет выбрана в этой карточке.</p>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="work_type">{{ form.work_type.label.text }}</label>
+                    {{ form.work_type(class="form-control", rows=3, id="work_type") }}
+                </div>
+                <div class="col-12">
+                    <div class="form-label">Согласующие лица</div>
+                    <p class="form-text">
+                        Можно отметить одного или нескольких: мастеров, а также Рубцова Максима Викторовича
+                        и Щинову Марину Анатольевну. У каждого свой комментарий.
+                    </p>
+                    {% if missing_named %}
+                    <p class="form-text">
+                        В сотрудниках пока нет: {{ missing_named|join(", ") }}.
+                        Их можно будет отметить, когда карточка сотрудника будет заведена.
+                    </p>
+                    {% endif %}
+                    {% for person in approver_choices %}
+                    <div class="ext-approver">
+                        <label class="ext-approver__head">
+                            <input type="checkbox" name="approver_ids" value="{{ person.id }}"
+                                   {% if person.id|string in selected_ids %}checked{% endif %}>
+                            <span>
+                                <strong>{{ person.full_name }}</strong>
+                                {% if person.position_title %}
+                                <small class="text-muted d-block">{{ person.position_title }}</small>
+                                {% endif %}
+                            </span>
+                        </label>
+                        <div class="ext-approver__comment">
+                            <label class="form-label" for="comment-{{ person.id }}">Комментарий — {{ person.full_name }}</label>
+                            <textarea class="form-control" id="comment-{{ person.id }}" name="comment_{{ person.id }}" rows="3">{{ comments.get(person.id|string, '') }}</textarea>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">Нет сотрудников, которых можно назначить согласующими.</p>
+                    {% endfor %}
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="projectFiles">Файлы</label>
+                    <input class="form-control" type="file" id="projectFiles" name="files" multiple>
+                    <p class="form-text mb-0">Можно прикрепить несколько файлов: проект, пояснения, сканы.</p>
+                    {% if files %}
+                    <ul class="mt-2 mb-0">
+                        {% for file in files %}
+                        <li>
+                            <a href="{{ url_for('external_projects.download_file', project_id=project.id, attachment_id=file.id) }}">{{ file.file_name }}</a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                <div class="col-12">
+                    {{ form.submit(class="btn btn-primary") }}
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

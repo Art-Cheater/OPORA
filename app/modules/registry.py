@@ -10,6 +10,7 @@ from app.modules.defects import defects_bp
 from app.modules.documents import documents_bp
 from app.modules.eis import eis_bp
 from app.modules.employees import employees_bp
+from app.modules.external_projects import external_projects_bp
 from app.modules.field_builder import field_builder_bp
 from app.modules.geo import geo_bp
 from app.modules.inquiries import inquiries_bp
@@ -42,6 +43,7 @@ ALL_BLUEPRINTS = [
     waybills_bp,
     objects_bp,
     projects_bp,
+    external_projects_bp,
     public_site_bp,
     tenders_bp,
     contracts_bp,

@@ -59,6 +59,14 @@
                 <span>Проекты</span>
             </a>
             {% endif %}
+            {% if can_view_external_projects %}
+            <a href="{{ url_for('external_projects.index') }}"
+               class="sidebar__link {% if request.endpoint and request.endpoint.startswith('external_projects.') %}active{% endif %}"
+               data-tour="external-projects">
+                <i class="bi bi-folder-symlink"></i>
+                <span class="sidebar__link-label">Проекты сторонних организаций</span>
+            </a>
+            {% endif %}
             {% if current_user.has_permission('tenders.view') %}
             <a href="{{ url_for('tenders.index') }}"
                class="sidebar__link {% if request.endpoint and request.endpoint.startswith('tenders.') %}active{% endif %}"

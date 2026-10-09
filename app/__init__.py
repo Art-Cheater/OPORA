@@ -458,6 +458,11 @@ def _register_context_processors(app: Flask) -> None:
             ui_theme = current_user.ui_theme
             ui_background = current_user.ui_background or "none"
             bg_options = build_background_options(current_user)
+        can_view_external_projects = False
+        if getattr(current_user, "is_authenticated", False):
+            from app.modules.external_projects.eligibility import user_can_view_external_projects
+
+            can_view_external_projects = user_can_view_external_projects(current_user)
         passkey_host_ok = False
         webauthn_origin = str(app.config.get("WEBAUTHN_ORIGIN") or "")
         step_up_required = False
@@ -490,6 +495,7 @@ def _register_context_processors(app: Flask) -> None:
             "webauthn_origin": webauthn_origin,
             "step_up_required": step_up_required,
             "step_up_ready": step_up_ready,
+            "can_view_external_projects": can_view_external_projects,
         }
 
 

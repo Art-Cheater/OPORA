@@ -20,6 +20,7 @@ from app.extensions import db
 from app.models.auth.user import User
 from app.models.contracts.contract import Contract
 from app.models.defects.defect import Defect
+from app.models.external_projects.project import ExternalProject
 from app.models.projects.project import Project
 from app.models.projects.project_member import ProjectMember
 from app.models.requests.request import Request
@@ -236,6 +237,35 @@ class SearchRepository:
                 meta={"code": project.code},
             )
             for project in db.session.scalars(stmt)
+        ]
+
+    @classmethod
+    def search_external_projects(cls, query: str, *, limit: int = DEFAULT_LIMIT) -> list[SearchHit]:
+        patterns = like_patterns(query)
+        stmt = (
+            select(ExternalProject)
+            .where(
+                ExternalProject.active_filter(),
+                like_or(
+                    ExternalProject.name,
+                    ExternalProject.organization_name,
+                    ExternalProject.work_type,
+                    patterns=patterns,
+                ),
+            )
+            .order_by(ExternalProject.updated_at.desc())
+            .limit(limit)
+        )
+        return [
+            SearchHit(
+                id=item.id,
+                title=item.name,
+                subtitle=item.organization_name or "",
+                url=f"/external-projects/{item.id}",
+                rank=1.0,
+                meta={},
+            )
+            for item in db.session.scalars(stmt)
         ]
 
     @classmethod
