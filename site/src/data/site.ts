@@ -93,10 +93,13 @@ export const REPAIR_TERMS = [
 ];
 
 export const STATS: { value: string; label: string; unit?: string }[] = [
-  { value: '696', label: 'шкафов управления' },
-  { value: '19 711', label: 'наших опор' },
+  { value: '41 567', label: 'светильников' },
+  { value: '19 733', label: 'опор' },
+  { value: '697', label: 'пунктов питания' },
+  { value: '1 188,249', label: 'воздушных линий', unit: 'км' },
+  { value: '183,76', label: 'кабельных линий', unit: 'км' },
+  { value: '65', label: 'объектов с устройством сетей освещения с начала 2026 года', unit: 'ед.' },
   { value: 'около 1000', label: 'заявок за 2025 год' },
-  { value: '41 511', label: 'наших светильников' },
 ];
 
 export type IncidentKind = 'fault' | 'planned' | 'construction';
