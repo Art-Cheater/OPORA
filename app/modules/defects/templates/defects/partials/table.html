@@ -1,13 +1,13 @@
 {% from "macros/badges.html" import request_status_badge, table_row_tone %}
 {% from "macros/ui.html" import sortable_th %}
-{% set sort_by = sort_by|default(request.args.get('sort_by', 'created_at'), true) %}
+{% set sort_by = sort_by|default(request.args.get('sort_by', 'reported_date'), true) %}
 {% set sort_dir = sort_dir|default(request.args.get('sort_dir', 'desc'), true) %}
 <div class="table-card table-responsive">
     <table class="table table-opora">
         <thead>
             <tr>
                 {{ sortable_th("Номер", "number", sort_by, sort_dir) }}
-                {{ sortable_th("Дата", "created_at", sort_by, sort_dir) }}
+                {{ sortable_th("Дата", "reported_date", sort_by, sort_dir) }}
                 {{ sortable_th("Адрес", "address", sort_by, sort_dir) }}
                 {{ sortable_th("Район", "district", sort_by, sort_dir) }}
                 <th>Описание</th>
@@ -22,7 +22,7 @@
             {% set code = item.status.code if item.status else '' %}
             <tr data-opora-id="{{ item.id }}" class="{{ table_row_tone('new' if code == 'open' else ('brigade' if code == 'in_progress' else ('done' if code == 'fixed' else 'cancelled'))) }}">
                 <td class="fw-semibold">{{ item.number }}</td>
-                <td class="text-muted text-nowrap">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                <td class="text-muted text-nowrap">{% if item.reported_date %}{{ item.reported_date.strftime('%d.%m.%Y') }}{% if item.reported_time %} {{ item.reported_time.strftime('%H:%M') }}{% endif %}{% else %}{{ item.created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</td>
                 <td>
                     <div class="fw-medium">{{ item.address }}</div>
                     {% if item.pp %}<div class="small text-muted">ПП {{ item.pp }}</div>{% endif %}

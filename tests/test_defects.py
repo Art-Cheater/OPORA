@@ -45,6 +45,9 @@ def test_defect_crud_without_request(admin_client, app):
     )
     assert created.status_code == 302, created.get_data(as_text=True)[:1500]
     defect_id = created.headers["Location"].rstrip("/").split("/")[-1]
+    table = admin_client.get("/defects/table").get_json()
+    assert "07.09.2026 10:00" in table["table_html"]
+    assert "DF-26-1" in table["table_html"]
     detail = admin_client.get(f"/defects/{defect_id}")
     assert detail.status_code == 200
     html = detail.get_data(as_text=True)

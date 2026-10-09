@@ -159,7 +159,7 @@ def table():
         district=request.args.get("district", ""),
         status_id=request.args.get("status_id", ""),
         category_id=request.args.get("category_id", ""),
-        sort_by=request.args.get("sort_by", "created_at"),
+        sort_by=request.args.get("sort_by", "reported_date"),
         sort_dir=request.args.get("sort_dir", "desc"),
     )
     per_page = request.args.get("per_page", 10, type=int)

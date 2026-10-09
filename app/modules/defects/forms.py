@@ -31,12 +31,13 @@ class DefectFilterForm(FlaskForm):
     sort_by = SelectField(
         "Сортировка",
         choices=[
+            ("reported_date", "По дате"),
             ("created_at", "По дате создания"),
             ("number", "По номеру"),
             ("address", "По адресу"),
             ("status_id", "По статусу"),
         ],
-        default="created_at",
+        default="reported_date",
         validate_choice=False,
     )
     sort_dir = SelectField(

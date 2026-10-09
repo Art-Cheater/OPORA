@@ -24,13 +24,14 @@ class DefectFilter:
     district: str = ""
     status_id: str = ""
     category_id: str = ""
-    sort_by: str = "created_at"
+    sort_by: str = "reported_date"
     sort_dir: str = "desc"
 
 
 class DefectRepository:
     SORT_FIELDS = {
         "created_at": Defect.created_at,
+        "reported_date": Defect.reported_date,
         "updated_at": Defect.updated_at,
         "number": Defect.number,
         "address": Defect.address,
@@ -106,6 +107,8 @@ class DefectRepository:
                     Defect.status_id,
                     Defect.category_id,
                     Defect.created_at,
+                    Defect.reported_date,
+                    Defect.reported_time,
                     Defect.responsible_id,
                 ),
                 contains_eager(Defect.status),
@@ -142,9 +145,24 @@ class DefectRepository:
 
             year_expr, seq_expr, raw = sql_number_sort_keys(Defect.number)
             if filters.sort_dir == "desc":
-                stmt = stmt.order_by(year_expr.desc(), seq_expr.desc(), raw.desc(), Defect.created_at.desc())
+                stmt = stmt.order_by(year_expr.desc(), seq_expr.desc(), raw.desc(), Defect.reported_date.desc())
             else:
-                stmt = stmt.order_by(year_expr.asc(), seq_expr.asc(), raw.asc(), Defect.created_at.desc())
+                stmt = stmt.order_by(year_expr.asc(), seq_expr.asc(), raw.asc(), Defect.reported_date.desc())
+        elif filters.sort_by == "reported_date":
+            date_col = Defect.reported_date
+            time_col = Defect.reported_time
+            if filters.sort_dir == "desc":
+                stmt = stmt.order_by(
+                    date_col.desc().nulls_last(),
+                    time_col.desc().nulls_last(),
+                    Defect.created_at.desc(),
+                )
+            else:
+                stmt = stmt.order_by(
+                    date_col.asc().nulls_last(),
+                    time_col.asc().nulls_last(),
+                    Defect.created_at.asc(),
+                )
         else:
             sort_col = cls.SORT_FIELDS.get(filters.sort_by, Defect.created_at)
             sort_expr = sort_col.desc() if filters.sort_dir == "desc" else sort_col.asc()
