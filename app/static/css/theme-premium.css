@@ -233,6 +233,61 @@ h1, h2, h3, h4, .page-header__title { letter-spacing: -0.022em; font-weight: 700
 }
 .error-page__code { color: var(--opora-primary); }
 
+/* —— Нижняя панель вкладок (телефон) —— */
+.tabbar {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 1030;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom));
+    background: var(--opora-topbar-bg);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--opora-border);
+}
+.tabbar__item {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    min-height: 48px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--opora-text-faint);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+.tabbar__item i { font-size: 1.3rem; line-height: 1; }
+.tabbar__item:hover { color: var(--opora-text); }
+.tabbar__item.is-active { color: var(--opora-primary); }
+.tabbar__plus {
+    width: 44px; height: 44px;
+    border-radius: 14px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--opora-primary);
+    color: var(--opora-on-primary);
+    box-shadow: 0 4px 12px rgba(245, 124, 0, 0.3);
+}
+.tabbar__plus i { font-size: 1.35rem; }
+
+@media (max-width: 991.98px) {
+    .app-content { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+    .app-footer { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+    .topbar { gap: 0.5rem; }
+    .topbar__left { gap: 0.5rem; }
+    .topbar__right { gap: 0.25rem; flex: 0 0 auto; }
+    .topbar__search { min-width: 0; flex: 1 1 auto; max-width: none; }
+    .topbar__search-input { width: 100%; }
+    a.topbar__action[href^="/messenger"] { display: none; }
+    .topbar__tour { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

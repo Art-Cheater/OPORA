@@ -97,3 +97,31 @@ def test_dashboard_quick_actions_come_before_recent_requests(admin_client):
     html = admin_client.get("/").get_data(as_text=True)
     assert html.index('data-tour="dashboard-actions"') < html.index('data-tour="dashboard-attention"')
     assert html.index('data-tour="dashboard-actions"') < html.index('data-tour="dashboard-requests"')
+
+
+def _tabbar(html: str) -> str:
+    start = html.index('<nav class="tabbar')
+    return html[start : html.index("</nav>", start)]
+
+
+def test_mobile_tabbar_links(admin_client):
+    html = admin_client.get("/").get_data(as_text=True)
+    bar = _tabbar(html)
+    for href in ('href="/"', 'href="/requests/"', 'href="/requests/new"', 'href="/messenger/"'):
+        assert href in bar, href
+    assert "data-tabbar-menu" in bar
+    assert "js/tabbar.js" in html
+
+
+def test_mobile_tabbar_respects_permissions(client, app):
+    _login_with_permissions(app, client, "tabbar-viewer@test.local", ["requests.view"])
+    bar = _tabbar(client.get("/requests/").get_data(as_text=True))
+    assert 'href="/requests/"' in bar
+    assert "/requests/new" not in bar
+    assert "/messenger/" not in bar
+
+
+def test_tabbar_js_is_served(client):
+    response = client.get("/static/js/tabbar.js")
+    assert response.status_code == 200
+    assert b"opora:navigated" in response.data
