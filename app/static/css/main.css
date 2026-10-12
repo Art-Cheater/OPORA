@@ -223,7 +223,7 @@ a:hover { color: var(--bs-link-hover-color); }
 .sidebar__section { margin-bottom: 1.25rem; }
 .sidebar__label {
     display: block; padding: 0.5rem 0.75rem; font-size: 0.6875rem; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.06em; color: #5C6370;
+    text-transform: none; letter-spacing: 0.06em; color: #5C6370;
 }
 .sidebar__link {
     position: relative;
@@ -409,7 +409,7 @@ body.is-opora-busy { cursor: wait; }
 .table-opora thead th {
     background: var(--opora-table-head); border-bottom: 1px solid var(--opora-border);
     padding: 0.65rem 1.25rem; font-size: 0.75rem; font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.04em; color: var(--opora-text-muted);
+    text-transform: none; letter-spacing: 0.04em; color: var(--opora-text-muted);
 }
 .th-sort { white-space: nowrap; }
 .th-sort__btn {
@@ -701,7 +701,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
 .opora-card-tabs .nav-link { font-size: 0.875rem; font-weight: 500; color: var(--opora-text-muted); border: none; padding: 0.625rem 1rem; }
 .opora-card-tabs .nav-link.active { color: var(--opora-primary); border-bottom: 2px solid var(--opora-primary); background: transparent; }
 .opora-detail-field { margin-bottom: 0.875rem; }
-.opora-detail-field__label { font-size: 0.75rem; font-weight: 500; color: var(--opora-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.opora-detail-field__label { font-size: 0.75rem; font-weight: 500; color: var(--opora-text-muted); text-transform: none; letter-spacing: 0.03em; }
 .opora-modal-form .modal-form-footer {
     display: flex; gap: 0.5rem; justify-content: flex-end;
     margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--opora-border-light);
@@ -728,7 +728,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
 .agreement-map {
   height: 480px;
   border-radius: 12px;
-  background: #e8eef2;
+  background: var(--opora-surface-hover);
 }
 .agreement-map--detail {
   height: 360px;
@@ -755,7 +755,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
   margin: 0;
   font-size: 0.75rem;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--opora-text-muted);
 }
 .workbench__title { margin: 0.15rem 0 0; font-size: 1.45rem; }
@@ -776,7 +776,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
 .workbench__map #opsMap {
   height: 480px;
   width: 100%;
-  background: #edf2f5;
+  background: var(--opora-surface-hover);
 }
 .opora-coordinate-map { height: 420px; border-radius: 10px; overflow: hidden; background: #edf2f5; }
 .opora-map-frame { height: 420px; width: 100%; background: #edf2f5; }
@@ -819,7 +819,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
   gap: 0.2rem;
   font-size: 0.7rem;
   font-weight: 600;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--opora-text-muted);
 }
 .workbench-filters input,
@@ -959,9 +959,10 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
   border: 0;
   border-radius: 14px;
   padding: 0.9rem 1rem;
-  background: #1c2430;
-  color: #fff;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  background: var(--opora-card);
+  color: var(--opora-text);
+  border: 1px solid var(--opora-border-light);
+  box-shadow: var(--opora-shadow-pop);
   cursor: pointer;
   animation: opora-msg-toast-in 0.22s ease-out;
 }
@@ -973,7 +974,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--opora-primary, #f57c00);
+  background: #0071E3;
   color: #fff;
   font-size: 1.1rem;
 }
@@ -1189,7 +1190,7 @@ hr { border-color: var(--opora-border); opacity: 1; }
 
 html[data-theme="dark"] .badge-in-progress { color: var(--status-in-progress); }
 html[data-theme="dark"] .request-lifecycle__step { background: var(--opora-surface-hover); color: var(--opora-text-muted); }
-html[data-theme="dark"] .agreement-map { background: #1a222c; }
+html[data-theme="dark"] .agreement-map { background: var(--opora-surface-hover); }
 html[data-theme="dark"] .workbench-hit,
 html[data-theme="dark"] .workbench-plan__item { border-color: var(--opora-border); }
 html[data-theme="dark"] .table-row-new { background: rgba(220, 53, 69, 0.18) !important; }

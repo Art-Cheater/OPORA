@@ -283,7 +283,7 @@ h1, h2, h3, h4, .page-header__title { letter-spacing: -0.022em; font-weight: 700
     .topbar__left { gap: 0.5rem; }
     .topbar__right { gap: 0.25rem; flex: 0 0 auto; }
     .topbar__search { min-width: 0; flex: 1 1 auto; max-width: none; }
-    .topbar__search-input { width: 100%; }
+    .topbar__search-input { width: 100%; padding-right: 0.75rem; text-overflow: ellipsis; }
     a.topbar__action[href^="/messenger"] { display: none; }
     .topbar__tour { display: none; }
 }

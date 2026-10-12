@@ -341,8 +341,8 @@ body.has-ui-bg .sidebar {
 .appearance-section__label {
     font-size: 0.72rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    text-transform: none;
+    letter-spacing: 0;
     color: var(--opora-text-muted);
     margin-bottom: 0.7rem;
 }

@@ -9,47 +9,46 @@
 .journal-tabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0.1rem;
-  overflow: hidden;
-  border-bottom: 1px solid var(--opora-border);
-  padding-bottom: 0;
+  gap: 0.35rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.1rem 0 0.2rem;
   margin: 0;
   scrollbar-width: none;
 }
 .journal-tabs::-webkit-scrollbar { display: none; }
 .journal-tabs a {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
-  padding: 0.5rem 0.35rem 0.55rem;
+  gap: 0.35rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  background: var(--opora-card);
+  border: 1px solid var(--opora-border-light);
   color: var(--opora-text-muted);
   text-decoration: none;
-  font-weight: 600;
-  font-size: 0.8rem;
-  line-height: 1.15;
-  text-align: center;
+  font-weight: 500;
+  font-size: 0.8125rem;
+  line-height: 1.2;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  transition: background 0.15s, color 0.15s;
 }
-.journal-tabs a:hover { color: var(--opora-text); }
+.journal-tabs a:hover { color: var(--opora-text); background: var(--opora-surface-hover); }
 .journal-tabs a.is-active {
-  color: var(--opora-primary);
-  border-bottom-color: var(--opora-primary);
+  color: var(--opora-text);
+  background: var(--opora-accent-light);
+  border-color: color-mix(in srgb, var(--opora-primary) 35%, transparent);
+  font-weight: 600;
 }
 .journal-tabs a i { font-size: 0.95rem; }
 
 .journal-filters {
   background: var(--opora-card);
-  border: 1px solid var(--opora-border);
-  border-radius: 14px;
-  box-shadow: var(--opora-shadow);
-  padding: 0.85rem 1rem 0.95rem;
+  border: 1px solid var(--opora-border-light);
+  border-radius: 18px;
+  box-shadow: var(--opora-shadow-tile);
+  padding: 1rem 1.1rem 1.1rem;
 }
 .journal-filters__row {
   display: flex;
@@ -73,11 +72,11 @@
 .journal-filters__field label,
 .journal-filters__field .form-label {
   margin: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--opora-text-muted);
   letter-spacing: 0.02em;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .journal-filters .form-control,
 .journal-filters .form-select {

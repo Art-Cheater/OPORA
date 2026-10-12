@@ -36,9 +36,9 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
 .desk-btn--accent {
   border: 0;
   background: var(--opora-primary);
-  color: #fff;
+  color: var(--opora-on-primary);
 }
-.desk-btn--accent:hover { background: var(--opora-primary-hover); color: #fff; }
+.desk-btn--accent:hover { background: var(--opora-primary-hover); color: var(--opora-on-primary); }
 .workbench-nearby-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .35rem; flex-shrink: 0; }
 .workbench-distance-badge { background: #0d6efd; color: #fff; border-radius: 999px; padding: .28rem .55rem; font-size: .78rem; font-weight: 800; white-space: nowrap; }
 .workbench-nearby-badge { background: var(--opora-accent-light); color: var(--opora-text); border: 1px solid var(--opora-border); border-radius: 999px; padding: .28rem .55rem; font-size: .75rem; font-weight: 700; white-space: nowrap; }
@@ -51,8 +51,8 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
 .desk__eyebrow {
   margin: 0 0 0.2rem;
   font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--opora-primary);
   font-weight: 700;
 }
@@ -96,7 +96,7 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
   border: 0;
   border-radius: 12px;
   background: var(--opora-primary);
-  color: #fff;
+  color: var(--opora-on-primary);
   font-weight: 600;
 }
 .desk__search-btn:hover { background: var(--opora-primary-hover); }
@@ -118,7 +118,7 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
 .desk__chip.is-active {
   background: var(--opora-primary);
   border-color: var(--opora-primary);
-  color: #fff;
+  color: var(--opora-on-primary);
 }
 .desk__body {
   display: grid;
@@ -194,8 +194,8 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
   flex-shrink: 0;
   font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   padding: 0.18rem 0.5rem;
   border-radius: 6px;
 }
@@ -275,7 +275,7 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
 .desk__pager-btn.is-active {
   background: var(--opora-primary);
   border-color: var(--opora-primary);
-  color: #fff;
+  color: var(--opora-on-primary);
 }
 .desk__panel-empty {
   margin: auto;
@@ -312,7 +312,7 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
   margin: 0 0 0.25rem;
   font-size: 0.7rem;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
+  text-transform: none;
   color: var(--opora-text-faint);
   font-weight: 700;
 }
@@ -451,8 +451,8 @@ body:has(#workDesk) .app-footer { flex-shrink: 0; }
 .desk-item__kind {
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--opora-text-faint);
 }
 .desk-item__status[data-code="open"] {
