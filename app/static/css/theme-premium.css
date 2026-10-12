@@ -123,6 +123,39 @@ html[data-theme="light"] .btn-outline-primary { color: #B85600; }
 .pagination .page-item.active .page-link { background: var(--opora-gradient); border-color: transparent; color: var(--opora-on-primary); }
 .alert { border-radius: var(--opora-radius); border-width: 1px; }
 
+/* —— Вход и публичные страницы —— */
+.auth-body {
+    background:
+        radial-gradient(900px 500px at 15% 10%, rgba(245, 124, 0, 0.16), transparent 60%),
+        radial-gradient(800px 500px at 90% 90%, rgba(255, 154, 31, 0.08), transparent 60%),
+        var(--opora-bg);
+}
+.auth-shell__brand {
+    background:
+        radial-gradient(600px 400px at 50% 110%, rgba(245, 124, 0, 0.45), transparent 70%),
+        linear-gradient(160deg, #0D1017 0%, #14100A 100%);
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+}
+.auth-shell__form { background: transparent; }
+.auth-card .card {
+    background: var(--opora-card-glass);
+    border: 1px solid var(--opora-border);
+    border-radius: 20px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4);
+}
+html[data-theme="light"] .auth-card .card { box-shadow: 0 24px 64px rgba(16, 24, 40, 0.1); }
+.auth-shell__tagline { color: rgba(255, 255, 255, 0.7); }
+.public-header {
+    background: var(--opora-topbar-bg);
+    border-bottom: 1px solid var(--opora-border);
+}
+.error-page__code {
+    background: var(--opora-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
