@@ -9,7 +9,7 @@
     function currentTheme() {
         const attr = document.documentElement.getAttribute("data-theme");
         if (attr === "light" || attr === "dark") return attr;
-        return "light";
+        return "dark";
     }
 
     function applyTheme(theme) {
