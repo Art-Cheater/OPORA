@@ -1,0 +1,99 @@
+"""Навигация в стиле Apple: группы меню, быстрый доступ, bento, нижняя панель."""
+
+from __future__ import annotations
+
+import re
+
+SIDEBAR_TOURS = {
+    "sidebar", "logo", "dashboard", "requests", "work-orders", "objects", "projects",
+    "external-projects", "tenders", "contracts", "contractors", "agreements", "inquiries",
+    "eis", "reports", "messenger", "documents", "employees", "roles", "fields",
+    "positions", "wallpapers", "about", "audit", "login-logs", "user-card",
+}
+
+
+def _sidebar(html: str) -> str:
+    start = html.index('<aside class="sidebar"')
+    return html[start : html.index("</aside>", start)]
+
+
+def test_sidebar_groups_and_tints(admin_client):
+    sidebar = _sidebar(admin_client.get("/").get_data(as_text=True))
+    labels = re.findall(r'<span class="sidebar__label">([^<]+)</span>', sidebar)
+    for group in ("Работа", "Объекты и закупки", "Связь и документы", "Администрирование"):
+        assert group in labels, labels
+    assert "Модули" not in labels
+    links = re.findall(r'class="sidebar__link ([^"]*)"', sidebar)
+    assert links and all("sidebar__link--tint-" in c for c in links), links
+
+
+def test_sidebar_keeps_tour_anchors(admin_client):
+    sidebar = _sidebar(admin_client.get("/").get_data(as_text=True))
+    tours = set(re.findall(r'data-tour="([^"]+)"', sidebar))
+    missing = {t for t in SIDEBAR_TOURS if t not in tours}
+    # external-projects виден не всем; остальные у админа обязаны остаться
+    assert missing <= {"external-projects"}, missing
+    assert 'id="messengerUnreadBadge"' in sidebar
+
+
+def _login_with_permissions(app, client, email, codes):
+    from app.extensions import db
+    from app.models.auth.associations import RolePermission
+    from app.models.auth.permission import Permission
+    from app.models.auth.role import Role
+    from app.modules.auth.services import AuthService
+
+    with app.app_context():
+        role = Role(code=f"qa_{email.split('@')[0].replace('-', '_')}", name=email, description="QA")
+        db.session.add(role)
+        db.session.flush()
+        for code in codes:
+            permission = db.session.scalar(db.select(Permission).where(Permission.code == code))
+            db.session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+        db.session.commit()
+        AuthService.create_user(email, "pass12345", email, role.code)
+    client.post("/auth/login", data={"email": email, "password": "pass12345"})
+
+
+def _create_menu(html: str) -> str:
+    start = html.index("data-quick-create")
+    return html[start : html.index("</ul>", start)]
+
+
+def test_topbar_create_menu_for_admin(admin_client):
+    menu = _create_menu(admin_client.get("/").get_data(as_text=True))
+    for href in ("/requests/new", "/projects/new", "/contracts/new"):
+        assert f'href="{href}"' in menu, href
+
+
+def test_topbar_create_menu_hidden_without_rights(client, app):
+    _login_with_permissions(app, client, "viewer-only@test.local", ["requests.view"])
+    html = client.get("/requests/").get_data(as_text=True)
+    assert "data-quick-create" not in html
+
+
+def test_topbar_create_menu_lists_only_allowed_items(client, app):
+    _login_with_permissions(app, client, "dispatcher-qa@test.local", ["requests.view", "requests.create"])
+    menu = _create_menu(client.get("/requests/").get_data(as_text=True))
+    assert 'href="/requests/new"' in menu
+    assert "/projects/new" not in menu and "/contracts/new" not in menu
+
+
+DASHBOARD_TOURS = (
+    "dashboard-hero", "dashboard-metrics", "dashboard-attention",
+    "dashboard-requests", "dashboard-projects", "dashboard-contracts", "dashboard-actions",
+)
+
+
+def test_dashboard_uses_bento_grid(admin_client):
+    html = admin_client.get("/").get_data(as_text=True)
+    assert 'class="dash-bento"' in html
+    for tour in DASHBOARD_TOURS:
+        assert f'data-tour="{tour}"' in html, tour
+    assert 'id="dashClock"' in html
+
+
+def test_dashboard_quick_actions_come_before_recent_requests(admin_client):
+    html = admin_client.get("/").get_data(as_text=True)
+    assert html.index('data-tour="dashboard-actions"') < html.index('data-tour="dashboard-attention"')
+    assert html.index('data-tour="dashboard-actions"') < html.index('data-tour="dashboard-requests"')

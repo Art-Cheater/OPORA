@@ -30,6 +30,29 @@
     </div>
 
     <div class="topbar__right">
+        {% if current_user.is_authenticated and (current_user.has_permission('requests.create') or current_user.has_permission('projects.create') or current_user.has_permission('contracts.create')) %}
+        <div class="dropdown topbar__create d-none d-lg-block">
+            <button type="button"
+                    class="btn btn-primary topbar__create-btn dropdown-toggle"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    title="Создать">
+                <i class="bi bi-plus-lg"></i>
+                <span class="d-none d-md-inline">Создать</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end topbar__dropdown topbar__create-menu" data-quick-create>
+                {% if current_user.has_permission('requests.create') %}
+                <li><a class="dropdown-item topbar__create-item" href="/requests/new"><span class="topbar__create-icon topbar__create-icon--orange"><i class="bi bi-clipboard-plus"></i></span>Заявку</a></li>
+                {% endif %}
+                {% if current_user.has_permission('projects.create') %}
+                <li><a class="dropdown-item topbar__create-item" href="/projects/new"><span class="topbar__create-icon topbar__create-icon--teal"><i class="bi bi-folder-plus"></i></span>Проект</a></li>
+                {% endif %}
+                {% if current_user.has_permission('contracts.create') %}
+                <li><a class="dropdown-item topbar__create-item" href="/contracts/new"><span class="topbar__create-icon topbar__create-icon--indigo"><i class="bi bi-file-earmark-plus"></i></span>Контракт</a></li>
+                {% endif %}
+            </ul>
+        </div>
+        {% endif %}
         {% if current_user.is_authenticated %}
         <button type="button"
                 class="topbar__tour"

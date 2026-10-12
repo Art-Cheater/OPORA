@@ -101,6 +101,19 @@ h1, h2, h3, h4, .page-header__title { letter-spacing: -0.022em; font-weight: 700
     transition: background 0.15s var(--opora-ease);
 }
 .topbar__action:hover, .topbar__theme:hover, .topbar__profile:hover { background: var(--opora-surface-hover); }
+/* быстрый доступ: «＋ Создать» */
+.topbar__create-btn { display: inline-flex; align-items: center; gap: 0.35rem; height: 40px; padding: 0 0.9rem; border-radius: 12px; }
+.topbar__create-btn::after { display: none; }
+.topbar__create-menu { min-width: 220px; }
+.topbar__create-item { display: flex; align-items: center; gap: 0.65rem; font-weight: 500; }
+.topbar__create-icon {
+    width: 28px; height: 28px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 0.9rem;
+}
+.topbar__create-icon--orange { background: #FF9500; }
+.topbar__create-icon--teal { background: #30B0C7; }
+.topbar__create-icon--indigo { background: #5856D6; }
 
 /* —— Заголовок страницы —— */
 .page-header__title { font-size: 1.75rem; }
