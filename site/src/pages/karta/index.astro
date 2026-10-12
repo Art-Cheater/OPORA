@@ -1,39 +1,83 @@
 ---
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
+import Icon from '../../components/Icon.astro';
 ---
 
 <Base title="Где не горит уличный свет" description="Где в Кирове сейчас не горит уличный свет: карта открытых заявок Кировсвета, только адрес и статус.">
-  <PageHero
-    compact
-    eyebrow="Карта работ"
-    title="Где сейчас нет света"
-    lead="Невыполненные заявки из службы. На карте только адрес и статус — имя, телефон и текст обращения не публикуются."
-  />
+  <h1 class="visually-hidden karta__h1-phone">Где сейчас нет света</h1>
+  <div class="karta__hero">
+    <PageHero
+      compact
+      eyebrow="Карта работ"
+      title="Где сейчас нет света"
+      lead="Невыполненные заявки из службы. На карте только адрес и статус — имя, телефон и текст обращения не публикуются."
+    />
+  </div>
 
-  <section class="section section--tight">
-    <div class="wrap">
-      <div class="map map--big" data-map role="region" aria-label="Карта открытых заявок. Тот же список — ниже."></div>
-      <p class="small note" data-map-note>Загружаем заявки…</p>
-    </div>
-  </section>
-
-  <section class="section section--tight">
-    <div class="wrap">
-      <h2>Списком</h2>
-      <ul class="open-list" data-open-list></ul>
+  <section class="section section--tight karta">
+    <div class="wrap karta__wrap">
+      <div class="stage">
+        <div class="map map--big" data-map role="region" aria-label="Карта открытых заявок. Список с поиском — на вкладке «Ремонты»."></div>
+        <p class="stage__note small" data-map-note>Загружаем заявки…</p>
+      </div>
+      <p class="karta__more">
+        <a class="btn" href="/remonty/"><Icon name="list" /> Все заявки списком и поиск</a>
+      </p>
     </div>
   </section>
 </Base>
 
 <script>
-  import { createMap, addMarker } from '../../lib/map';
+  import type { LatLngBounds, LatLngTuple, Marker, MarkerClusterGroup } from 'leaflet';
+  import { createMap, addMarker, createClusterGroup, fitCore } from '../../lib/map';
+  import { getPosition, geoMessage } from '../../lib/geo';
+  import { iconSvg } from '../../lib/icons';
   import { escapeHtml, loadPublicRequests } from '../../scripts/public-requests';
 
   const note = document.querySelector('[data-map-note]')!;
-  const list = document.querySelector('[data-open-list]')!;
   const el = document.querySelector<HTMLElement>('[data-map]')!;
   const { L, map } = await createMap(el, { zoom: 12, scrollWheel: true });
+  // Две группы: аварийные красные, остальные жёлтые. Когда точек много, они собираются в круги с числом.
+  const normal = createClusterGroup(L).addTo(map);
+  const alarm = createClusterGroup(L, { alarm: true }).addTo(map);
+
+  // Кнопка «Где я»: геопозиция запрашивается только по нажатию
+  let me: Marker | null = null;
+  const locate = new L.Control({ position: 'topright' });
+  locate.onAdd = () => {
+    const button = L.DomUtil.create('button', 'map-locate') as HTMLButtonElement;
+    button.type = 'button';
+    button.title = 'Где я';
+    button.setAttribute('aria-label', 'Показать, где я');
+    button.innerHTML = iconSvg('locate', 22);
+    L.DomEvent.disableClickPropagation(button);
+    L.DomEvent.on(button, 'click', async () => {
+      button.disabled = true;
+      try {
+        const p = await getPosition();
+        me?.remove();
+        me = addMarker(L, map, p.lat, p.lon, 'me', 'Вы здесь');
+        map.setView([p.lat, p.lon], 15);
+      } catch (error) {
+        note.textContent = geoMessage(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return button;
+  };
+  locate.addTo(map);
+
+  /** Точка из ссылки ?at=lat,lon (кнопка «На карте» в «Ремонтах»). Мусор и точки вне города игнорируем. */
+  function parseAt(search: string): LatLngTuple | null {
+    const raw = new URLSearchParams(search).get('at');
+    if (!raw) return null;
+    const [lat, lon] = raw.split(',').map(Number);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const bounds = map.options.maxBounds as LatLngBounds;
+    return bounds.contains([lat, lon]) ? [lat, lon] : null;
+  }
 
   try {
     const items = await loadPublicRequests();
@@ -41,22 +85,49 @@ import PageHero from '../../components/PageHero.astro';
     note.textContent = points.length === items.length
       ? `Открытых заявок: ${items.length}. Контакты заявителей на карту не попадают.`
       : `Открытых заявок: ${items.length}. На карте ${points.length}: у остальных ещё нет точки.`;
-    list.innerHTML = items.length
-      ? items.map((item) => `<li>${escapeHtml(item.address)}${item.district ? ` · ${escapeHtml(item.district)}` : ''} — <b>${escapeHtml(item.status)}</b></li>`).join('')
-      : '<li>Сейчас нет открытых заявок.</li>';
+
+    const placed: { marker: Marker; group: MarkerClusterGroup; at: LatLngTuple }[] = [];
     for (const item of points) {
-      const kind = /авар/i.test(item.status) ? 'alarm' : 'ticket';
-      addMarker(L, map, item.lat!, item.lon!, kind, `<b>${escapeHtml(item.address)}</b><br>${escapeHtml(item.status)}`);
+      const isAlarm = /авар/i.test(item.status);
+      const marker = addMarker(L, map, item.lat!, item.lon!, isAlarm ? 'alarm' : 'ticket', `<b>${escapeHtml(item.address)}</b><br>${escapeHtml(item.status)}`);
+      marker.remove();
+      const group = isAlarm ? alarm : normal;
+      group.addLayer(marker);
+      placed.push({ marker, group, at: [item.lat!, item.lon!] });
     }
-    if (points.length) map.fitBounds(L.latLngBounds(points.map((item) => [item.lat!, item.lon!])), { padding: [30, 30], maxZoom: 14 });
+
+    const target = parseAt(location.search);
+    if (target) {
+      map.setView(target, 17);
+      const hit = placed
+        .map((p) => ({ p, d: map.distance(target, p.at) }))
+        .filter((x) => x.d <= 5)
+        .sort((a, b) => a.d - b.d)[0]?.p;
+      hit?.group.zoomToShowLayer(hit.marker, () => hit.marker.openPopup());
+    } else if (points.length) {
+      fitCore(L, map, points.map((p) => [p.lat!, p.lon!] as [number, number]), { maxZoom: 14 });
+    }
   } catch {
     note.textContent = 'Заявки сейчас не загрузились. Позвоните диспетчеру.';
-    list.innerHTML = '';
   }
 </script>
 
 <style>
   .map--big { height: 62vh; min-height: 380px; max-height: 640px; }
-  .note { color: var(--muted); margin-top: 10px; }
-  .open-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  .stage { position: relative; }
+  .stage__note {
+    position: absolute; left: 10px; bottom: 26px; z-index: 5; margin: 0; max-width: calc(100% - 20px);
+    padding: 6px 12px; border-radius: 14px; background: var(--surface); color: var(--text);
+    box-shadow: var(--shadow-3); pointer-events: none;
+  }
+  .karta__more { margin: 16px 0 0; }
+  @media (min-width: 900px) { .karta__h1-phone { display: none; } }
+  @media (max-width: 899px) {
+    .karta__hero { display: none; }
+    .karta { padding: 0; }
+    .karta__wrap { padding: 0; }
+    /* Карта занимает экран между шапкой и нижним меню; снизу остаётся полоса со ссылкой на список */
+    .map--big { height: calc(100dvh - var(--header-h) - var(--bnav-h, 0px) - 64px); min-height: 320px; max-height: none; border-radius: 0; }
+    .karta__more { margin: 0; padding: 10px var(--gutter) 10px; }
+  }
 </style>

@@ -22,10 +22,10 @@ const showDark = tone !== 'on-light';
 
 <Tag class:list={['logo', `logo--${tone}`]} href={href ?? undefined} aria-label={href ? `${alt}. На главную` : undefined}>
   {showLight && (
-    <Image src={logoLight} alt={href ? '' : alt} width={w(logoLight)} height={height} densities={[1, 2]} loading="eager" class="keep logo__img logo__img--light" />
+    <Image src={logoLight} alt={href ? '' : alt} width={w(logoLight)} height={height} densities={[1, 2, 3]} loading="eager" class="keep logo__img logo__img--light" />
   )}
   {showDark && (
-    <Image src={logoDark} alt={href || showLight ? '' : alt} width={w(logoDark)} height={height} densities={[1, 2]} loading="eager" class="keep logo__img logo__img--dark" />
+    <Image src={logoDark} alt={href || showLight ? '' : alt} width={w(logoDark)} height={height} densities={[1, 2, 3]} loading="eager" class="keep logo__img logo__img--dark" />
   )}
 </Tag>
 

@@ -1,7 +1,7 @@
 ---
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-import { CONTACTS, NAV } from '../data/site';
+import { CONTACTS, NAV, SITE } from '../data/site';
 
 interface Props {
   /** Кнопка «Сообщить» в шапке: жёлтая кнопка на экране одна. */
@@ -42,6 +42,12 @@ const moreCurrent = MORE.some((i) => isCurrent(i.href));
     </nav>
 
     <div class="header__actions">
+      {SITE.demo && (
+        <span class="chrome-chip" role="note">Тест<span class="visually-hidden">: сайт работает в тестовом режиме</span></span>
+      )}
+      <a class="hbtn hbtn--call" data-ks-phone="dispatcher" href={`tel:${d.tel}`} aria-label={`Позвонить диспетчеру ${d.phone}`}>
+        <Icon name="phone" />
+      </a>
       <a class="header__phone num" data-ks-phone="dispatcher" href={`tel:${d.tel}`}>
         <span class="header__phone-label">Диспетчер, круглосуточно</span>
         <span class="header__phone-num" data-ks-phone-text>{d.phone}</span>
@@ -160,6 +166,24 @@ const moreCurrent = MORE.some((i) => isCurrent(i.href));
     .hbtn--menu { display: none; }
   }
   @media (min-width: 1240px) { .header__phone { display: flex; } }
+
+  .chrome-chip {
+    display: none; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px;
+    background: var(--sodium); color: #14213d; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em;
+  }
+  /* До 900 px меню живёт внизу (BottomNav): гамбургер не нужен, звонок диспетчеру — значок в шапке */
+  @media (max-width: 899px) { .chrome-chip { display: inline-flex; } .hbtn--menu { display: none; } }
+  @media (max-width: 359px) { .chrome-chip { display: none; } }
+  @media (min-width: 900px) { .hbtn--call { display: none; } }
+
+  /* На телефоне шапка сливается с тёмной панелью страницы; в схемах для слабовидящих остаются цвета схемы */
+  @media (max-width: 899px) {
+    :global(html:not([data-scheme])) .header { background: var(--night); border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; color: #fff; }
+    :global(html:not([data-scheme])) .header .hbtn { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    :global(html:not([data-scheme])) .header .hbtn:hover { background: rgba(255, 255, 255, 0.2); }
+    :global(html:not([data-scheme])) .header :global(.logo--auto .logo__img--light) { display: none !important; }
+    :global(html:not([data-scheme])) .header :global(.logo--auto .logo__img--dark) { display: block !important; }
+  }
 
   :global(html.menu-open) { overflow: hidden; }
   .mobile-menu { border-top: 1px solid var(--line); max-height: calc(100dvh - var(--header-h)); overflow-y: auto; background: var(--bg); }

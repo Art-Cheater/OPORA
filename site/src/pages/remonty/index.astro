@@ -1,0 +1,285 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { CONTACTS } from '../../data/site';
+
+const d = CONTACTS.dispatcher;
+---
+
+<Base title="Ремонты рядом" description="Открытые заявки на ремонт уличного освещения в Кирове: поиск по улице, фильтры по району и статусу, ближайшие к вам. Только адрес и статус.">
+  <div class="repairs">
+    <section class="section section--tight repairs__panel app-panel-m" aria-labelledby="repairs-title">
+      <div class="wrap">
+        <h1 id="repairs-title">Ремонты рядом</h1>
+        <p class="lead repairs__lead">Введите свою улицу или нажмите «Рядом со мной». На сайте только адрес и статус заявки.</p>
+
+        <form class="repairs__search" role="search" data-search-form>
+          <label class="visually-hidden" for="repairs-q">Улица или адрес</label>
+          <div class="repairs__field">
+            <Icon name="search" size={20} />
+            <input class="input" id="repairs-q" type="search" name="q" placeholder="Улица или адрес" autocomplete="off" enterkeyhint="search" />
+          </div>
+          <button class="visually-hidden" type="submit">Найти</button>
+          <button class="btn btn--primary repairs__near" type="button" data-near aria-pressed="false">
+            <Icon name="locate" /> <span class="repairs__near-long">Рядом со мной</span><span class="repairs__near-short">Рядом</span>
+          </button>
+        </form>
+        <div class="repairs__filters" data-filters role="group" aria-label="Фильтры"></div>
+        <p class="repairs__count" data-count aria-live="polite">Загружаем заявки…</p>
+      </div>
+    </section>
+
+    <section class="section section--tight">
+      <div class="wrap">
+        <div class="repairs__head app-only">
+          <h2>Открытые заявки</h2>
+          <a href="/karta/">Все на карте</a>
+        </div>
+        <p class="repairs__notice small" data-notice role="status" hidden></p>
+        <p class="repairs__error" data-error hidden>
+          Заявки сейчас не загрузились. Позвоните диспетчеру: <a class="num" data-ks-phone="dispatcher" href={`tel:${d.tel}`}><span data-ks-phone-text>{d.phone}</span></a>.
+        </p>
+        <ul class="repairs__list" data-list></ul>
+        <p class="repairs__empty" data-empty hidden>
+          <b data-empty-title>На этой улице открытых заявок нет.</b><br />
+          Не горит фонарь? <a href="/soobshit/">Сообщить</a>.
+        </p>
+        <p class="repairs__tail"><button class="btn" type="button" data-more hidden>Показать ещё</button></p>
+        <noscript><p>Для поиска нужен JavaScript. Позвоните диспетчеру: <a href={`tel:${d.tel}`}>{d.phone}</a>.</p></noscript>
+      </div>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import { applyFilters, districtOptions, formatDistance, normalizeDistrict, statusOptions, type Repair, type RepairView } from '../../lib/repairs';
+  import { getPosition, geoMessage, type Position } from '../../lib/geo';
+  import { iconSvg } from '../../lib/icons';
+  import { escapeHtml, loadPublicRequests } from '../../scripts/public-requests';
+
+  const PAGE = 30;
+  const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const input = $<HTMLInputElement>('#repairs-q');
+  const form = $<HTMLFormElement>('[data-search-form]');
+  const nearBtn = $<HTMLButtonElement>('[data-near]');
+  const filtersEl = $('[data-filters]');
+  const countEl = $('[data-count]');
+  const noticeEl = $('[data-notice]');
+  const errorEl = $('[data-error]');
+  const listEl = $('[data-list]');
+  const emptyEl = $('[data-empty]');
+  const emptyTitle = $('[data-empty-title]');
+  const moreBtn = $<HTMLButtonElement>('[data-more]');
+
+  type Group = 'district' | 'status';
+  let items: Repair[] = [];
+  let me: Position | null = null; // только в памяти страницы
+  let geoNote = '';
+  let shown = PAGE;
+  const state = { query: '', district: '', status: '' };
+  const active = () => !!(state.query.trim() || state.district || state.status);
+
+  function card(v: RepairView) {
+    const work = /в работе/i.test(v.status);
+    const dist = v.distance != null
+      ? `<span class="rcard__dist num">${formatDistance(v.distance)}</span>`
+      : me && v.lat == null ? '<span class="rcard__none">точка не определена</span>' : '';
+    const meta = [dist, v.district ? `<span>${escapeHtml(v.district)}</span>` : '', `<span class="chip${work ? ' chip--working' : ''}">${escapeHtml(v.status)}</span>`].filter(Boolean).join('');
+    const onMap = v.lat != null && v.lon != null
+      ? `<a class="rcard__map" href="/karta/?at=${v.lat},${v.lon}" aria-label="На карте: ${escapeHtml(v.address)}">${iconSvg('pin', 18)}<span class="rcard__map-label">На карте</span></a>`
+      : '';
+    return `<li class="rcard ${work ? 'rcard--work' : 'rcard--new'}"><span class="icon-dot rcard__icon" aria-hidden="true">${iconSvg(work ? 'tool' : 'lamp-off', 20)}</span><div class="rcard__body"><p class="rcard__addr">${escapeHtml(v.address)}</p><p class="rcard__meta">${meta}</p></div>${onMap}</li>`;
+  }
+
+  function chipButton(group: Group, value: string, label: string) {
+    return `<button type="button" class="fchip" data-group="${group}" data-value="${escapeHtml(value)}" aria-pressed="false">${escapeHtml(label)}</button>`;
+  }
+  function buildFilters() {
+    const row = (title: string, group: Group, values: string[]) =>
+      `<div class="frow"><span class="frow__label">${title}</span><div class="frow__chips">${chipButton(group, '', 'Все')}${values.map((v) => chipButton(group, v, v)).join('')}</div></div>`;
+    filtersEl.innerHTML = row('Район', 'district', districtOptions(items)) + row('Статус', 'status', statusOptions(items))
+      + '<button type="button" class="freset" data-reset hidden>Сбросить</button>';
+  }
+  function syncFilters() {
+    filtersEl.querySelectorAll<HTMLButtonElement>('[data-group]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(state[b.dataset.group as Group] === (b.dataset.value ?? '')));
+    });
+    const reset = filtersEl.querySelector<HTMLElement>('[data-reset]');
+    if (reset) reset.hidden = !active();
+  }
+
+  function render() {
+    const found = applyFilters(items, state, me ?? undefined);
+    listEl.innerHTML = found.slice(0, shown).map(card).join('');
+    countEl.innerHTML = items.length
+      ? `<span class="rc__label">Найдено</span> <span class="rc__num">${found.length}</span> <span class="rc__of">из ${items.length}</span>`
+      : '';
+    const noPoint = me ? found.filter((v) => v.lat == null).length : 0;
+    const info = geoNote || (noPoint ? `Без точки на карте: ${noPoint}. Они в конце списка.` : '');
+    noticeEl.textContent = info;
+    noticeEl.hidden = !info;
+    emptyEl.hidden = !(items.length > 0 && found.length === 0);
+    emptyTitle.textContent = state.query.trim() ? 'На этой улице открытых заявок нет.' : 'По выбранным фильтрам заявок нет.';
+    moreBtn.hidden = found.length <= shown;
+    if (!moreBtn.hidden) moreBtn.textContent = `Показать ещё ${Math.min(PAGE, found.length - shown)}`;
+    syncFilters();
+  }
+
+  // Поиск и фильтры в адресе страницы: кнопка «назад» и ссылка сохраняют выбор. Режим «Рядом» не пишем: геопозицию нельзя запросить без нажатия.
+  function readUrl() {
+    const p = new URLSearchParams(location.search);
+    state.query = p.get('q') ?? '';
+    const district = p.get('district') ?? '';
+    state.district = districtOptions(items).includes(district) ? district : '';
+    const status = p.get('status') ?? '';
+    state.status = statusOptions(items).includes(status) ? status : '';
+    input.value = state.query;
+  }
+  function writeUrl() {
+    const p = new URLSearchParams();
+    if (state.query.trim()) p.set('q', state.query.trim());
+    if (state.district) p.set('district', state.district);
+    if (state.status) p.set('status', state.status);
+    const qs = p.toString();
+    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+  }
+  function update() {
+    shown = PAGE;
+    writeUrl();
+    render();
+  }
+
+  filtersEl.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const button = target.closest<HTMLButtonElement>('[data-group]');
+    if (button) state[button.dataset.group as Group] = button.dataset.value ?? '';
+    else if (target.closest('[data-reset]')) {
+      state.query = '';
+      state.district = '';
+      state.status = '';
+      input.value = '';
+    } else return;
+    update();
+  });
+
+  let timer = 0;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => { state.query = input.value; update(); }, 120);
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearTimeout(timer);
+    state.query = input.value;
+    input.blur(); // убрать экранную клавиатуру
+    update();
+  });
+
+  nearBtn.addEventListener('click', async () => {
+    if (me) {
+      me = null;
+      geoNote = '';
+      nearBtn.setAttribute('aria-pressed', 'false');
+      update();
+      return;
+    }
+    nearBtn.disabled = true;
+    try {
+      me = await getPosition();
+      geoNote = '';
+      nearBtn.setAttribute('aria-pressed', 'true');
+    } catch (error) {
+      geoNote = geoMessage(error);
+    } finally {
+      nearBtn.disabled = false;
+    }
+    update();
+  });
+  moreBtn.addEventListener('click', () => { shown += PAGE; render(); });
+
+  try {
+    const raw = await loadPublicRequests();
+    items = raw.map((r) => ({ ...r, district: normalizeDistrict(r.district) }));
+    buildFilters();
+    readUrl();
+    render();
+  } catch {
+    countEl.textContent = '';
+    errorEl.hidden = false;
+  }
+</script>
+
+<style is:global>
+  .repairs h1 { margin: 0 0 6px; }
+  .repairs__lead { margin: 0 0 12px; font-size: 1rem; }
+  .repairs [hidden] { display: none !important; }
+
+  .repairs__search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; }
+  .repairs__field { position: relative; display: flex; align-items: center; min-width: 0; }
+  .repairs__field svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none; }
+  .repairs__field .input { padding-left: 44px; min-height: 48px; }
+  .repairs__near { min-height: 48px; }
+  .repairs__near[aria-pressed='true'] { --btn-bg: var(--text); --btn-fg: var(--bg); --btn-bd: var(--text); }
+  .repairs__near-short { display: none; }
+  @media (max-width: 479px) { .repairs__near-long { display: none; } .repairs__near-short { display: inline; } }
+
+  .repairs__filters { display: grid; gap: 4px; margin-top: 8px; }
+  .frow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .frow__label { flex: none; width: 52px; font-size: 0.8125rem; color: var(--muted); }
+  .frow__chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+  .frow__chips::-webkit-scrollbar { display: none; }
+  .fchip {
+    flex: none; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--text); font: 500 0.9375rem var(--font-body); cursor: pointer;
+  }
+  .fchip[aria-pressed='true'] { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+  .freset { justify-self: start; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: var(--link); font: 600 0.9375rem var(--font-body); text-decoration: underline; cursor: pointer; }
+
+  .repairs__count { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; }
+  .rc__label, .rc__of { color: var(--muted); font-size: 0.9375rem; }
+  .rc__num { font: 700 1.5rem/1 var(--font-head); }
+  .repairs__notice { margin: 0 0 8px; color: var(--muted); }
+  .repairs__error { padding: 14px 16px; border-radius: var(--r); background: var(--alarm-bg); }
+  .repairs__empty { padding: 18px 20px; border-radius: var(--r-lg); background: var(--surface); }
+  .repairs__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  @media (min-width: 700px) { .repairs__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .repairs__tail { margin: 14px 0 0; text-align: center; }
+  .repairs__head { align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+  .repairs__head h2 { margin: 0; font-size: 1.25rem; }
+  .repairs__head a { color: var(--muted); font-size: 0.9375rem; }
+
+  .rcard { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 12px; align-items: start; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); }
+  /* Значок статуса: новая — лампа на светлой подложке, в работе — ключ на жёлтой */
+  .rcard__icon { width: 40px; height: 40px; border-radius: 12px; }
+  .rcard__icon svg { width: 20px; height: 20px; }
+  .rcard--work .rcard__icon { background: var(--sodium); color: #14213d; }
+  .rcard__body { min-width: 0; }
+  .rcard__addr { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .rcard__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0 0; font-size: 0.875rem; color: var(--muted); }
+  .rcard__dist { color: var(--text); font-weight: 700; }
+  .rcard__map {
+    align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 44px; padding: 0 14px;
+    border-radius: 999px; background: var(--sodium-soft); color: #6b4700; font-size: 0.9375rem; font-weight: 600; text-decoration: none;
+  }
+
+  /* Телефон: цвета в панели, одна белая карточка со строками и «лентой» кружков */
+  @media (max-width: 899px) {
+    .repairs .repairs__panel { padding: 18px 0 22px; }
+    .repairs__lead { color: var(--on-panel-2); }
+    .repairs__field svg { color: var(--on-panel-2); }
+    .repairs__field .input { background: var(--panel-chip); border-color: var(--panel-line); color: var(--on-panel); }
+    .repairs__field .input::placeholder { color: var(--on-panel-2); }
+    .frow__label, .rc__label, .rc__of { color: var(--on-panel-2); }
+    .fchip { background: var(--panel-chip); border-color: transparent; color: var(--on-panel); }
+    .fchip[aria-pressed='true'] { background: var(--sodium); border-color: var(--sodium); color: #14213d; }
+    .freset { color: var(--sodium); }
+    .repairs__count { margin: 16px 0 0; }
+    .rc__num { color: var(--on-panel); font-size: 2.75rem; }
+    .repairs__head { display: flex; }
+    .repairs__list { display: block; padding: 4px 18px; border-radius: 28px; background: var(--surface); }
+    .rcard { padding: 14px 0; border-radius: 0; background: none; }
+    .rcard + .rcard { border-top: 1px solid var(--line); }
+    .rcard__map { width: 44px; padding: 0; }
+    .rcard__map-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  }
+</style>

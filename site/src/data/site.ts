@@ -237,6 +237,7 @@ export const SEED_POINTS = geo.points;
 
 export const NAV = [
   { href: '/karta/', label: 'Карта работ' },
+  { href: '/remonty/', label: 'Ремонты рядом' },
   { href: '/grafik/', label: 'График включения' },
   { href: '/chey-fonar/', label: 'Чей это фонарь' },
   { href: '/voprosy/', label: 'Вопросы' },

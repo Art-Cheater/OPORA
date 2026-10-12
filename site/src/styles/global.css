@@ -44,6 +44,7 @@
   --wrap: 1160px;
   --gutter: 16px;
   --header-h: 56px;
+  --bnav-h: 0px; /* высота нижнего меню; на телефоне задаётся у body.has-bnav */
   color-scheme: light;
 }
 
@@ -83,6 +84,10 @@
 
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 16px); }
 @media (max-width: 899px) { html { scroll-padding-bottom: 88px; } }
+/* Нижнее меню приложения: страницы получают отступ снизу, равный его высоте */
+@media (max-width: 899px) {
+  body.has-bnav { --bnav-h: calc(108px + env(safe-area-inset-bottom)); padding-bottom: var(--bnav-h); }
+}
 
 body {
   margin: 0;
@@ -383,6 +388,23 @@ html[data-noimg] img:not(.keep), html[data-noimg] picture:not(.keep), html[data-
 .mk--done .mk__dot { background: #2a9d6f; border-color: #fff; box-shadow: none; }
 .mk--ticket .mk__dot { inset: 8px; }
 .mk--me .mk__dot, .mk--office .mk__dot { inset: 2px; background: #14213d; border: 4px solid var(--sodium); box-shadow: 0 0 0 6px rgba(20, 33, 61, 0.2); }
+.cl-wrap { background: none; border: 0; }
+.cl {
+  display: grid; place-items: center; border-radius: 50%; background: var(--sodium); color: #14213d; border: 3px solid #14213d;
+  box-shadow: 0 0 0 5px rgba(255, 184, 28, 0.3); font-family: var(--font-head); font-weight: 700; font-size: 0.875rem;
+}
+.cl b { font-weight: 700; }
+.cl--alarm { background: #d7263d; color: #fff; border-color: #fff; box-shadow: 0 0 0 5px rgba(215, 38, 61, 0.3); }
+.map-locate {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; cursor: pointer;
+  border: 2px solid rgba(0, 0, 0, 0.2); border-radius: 8px; background: #fff; background-clip: padding-box; color: #14213d;
+}
+.map-locate:disabled { opacity: 0.6; cursor: progress; }
+/* Плавное раскрытие кластеров (из leaflet.markercluster/MarkerCluster.css, там только это) */
+@media (prefers-reduced-motion: no-preference) {
+  .leaflet-cluster-anim .leaflet-marker-icon, .leaflet-cluster-anim .leaflet-marker-shadow { transition: transform 0.3s ease-out, opacity 0.3s ease-in; }
+  .leaflet-cluster-spider-leg { transition: stroke-dashoffset 0.3s ease-out, stroke-opacity 0.3s ease-in; }
+}
 .ks-card { background: var(--surface); border-radius: var(--r-xl); overflow: hidden; }
 .ks-card a { display: grid; color: inherit; text-decoration: none; }
 .ks-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--night); }
@@ -411,3 +433,47 @@ html[data-noimg] img:not(.keep), html[data-noimg] picture:not(.keep), html[data-
   .mk--alarm .mk__dot { animation: pulse 1.6s ease-out 3; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(215, 38, 61, 0.5); } 100% { box-shadow: 0 0 0 14px rgba(215, 38, 61, 0); } }
 }
+
+/* ---------- Приложение на телефоне: тёмная панель, цифры, карточки (образец заказчика, 12.10.2026) ---------- */
+.app-only { display: none; }
+.app-panel-m { --on-panel: #fff; --on-panel-2: #aab4ca; --panel-chip: rgba(255, 255, 255, 0.12); --panel-line: rgba(255, 255, 255, 0.22); }
+html[data-scheme] .app-panel-m { --on-panel: var(--fg); --on-panel-2: var(--fg); --panel-chip: var(--bgc); --panel-line: var(--fg); }
+@media (max-width: 899px) {
+  .app-only { display: block; }
+  .app-panel-m {
+    background: radial-gradient(120% 90% at 85% 0%, #2d4478 0%, var(--night) 52%, #0b1430 100%);
+    color: var(--on-panel); border-radius: 0 0 32px 32px;
+  }
+  html[data-scheme] .app-panel-m { background: var(--bgc); border-bottom: 3px solid var(--fg); border-radius: 0; }
+  .app-panel-m h1 { color: var(--on-panel); }
+}
+.metric { display: grid; gap: 8px; }
+.metric__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--on-panel-2); font-size: 0.9375rem; }
+.metric__pill { padding: 6px 12px; border-radius: 999px; background: var(--panel-chip); color: var(--sodium); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+html[data-scheme] .metric__pill { color: var(--on-panel); border: 2px solid var(--panel-line); }
+.metric__num { display: flex; align-items: baseline; gap: 10px; color: var(--on-panel); }
+.metric__num strong { font: 700 3.5rem/1 var(--font-head); letter-spacing: -0.02em; }
+.metric__num span { color: var(--on-panel-2); font-size: 1rem; }
+.metric__bar { height: 8px; border-radius: 999px; background: var(--panel-chip); overflow: hidden; }
+html[data-scheme] .metric__bar { border: 2px solid var(--panel-line); }
+.metric__bar > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--sodium); }
+html[data-scheme] .metric__bar > span { background: var(--fg); }
+.metric__cap { margin: 0; color: var(--on-panel-2); font-size: 0.8125rem; }
+.statcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.statcard { display: grid; gap: 2px; padding: 14px 14px 12px; border-radius: 24px; background: #fff; color: #14213d; text-decoration: none; }
+.statcard svg { width: 22px; height: 22px; color: #e39b00; }
+.statcard strong { font: 700 1.5rem/1.1 var(--font-head); }
+.statcard span { color: #55607a; font-size: 0.8125rem; }
+html[data-scheme] .statcard { background: var(--bgc); color: var(--fg); border: 2px solid var(--fg); }
+html[data-scheme] .statcard svg, html[data-scheme] .statcard span { color: var(--fg); }
+/* Схемы для слабовидящих: текст принудительно цвета схемы, поэтому жёлтые заливки становятся контурами */
+html[data-scheme] .chrome-chip { background: var(--bgc); border: 2px solid var(--fg); }
+html[data-scheme] .bnav { box-shadow: none; border: 2px solid var(--fg); }
+html[data-scheme] .bnav__item[aria-current='page'] .bnav__icon, html[data-scheme] .bnav__item.is-current .bnav__icon { background: var(--bgc); outline: 3px solid var(--fg); }
+html[data-scheme] .bnav__fab { background: var(--bgc); border: 4px solid var(--fg); box-shadow: none; }
+html[data-scheme] .fchip { background: var(--bgc); border: 2px solid var(--fg); }
+html[data-scheme] .fchip[aria-pressed='true'] { background: var(--bgc); border-width: 4px; font-weight: 700; }
+html[data-scheme] .repairs__near[aria-pressed='true'] { border-width: 5px; }
+html[data-scheme] .rcard__map { background: var(--bgc); border: 2px solid var(--fg); }
+html[data-scheme] .rcard__icon { background: var(--bgc); outline: 2px solid var(--fg); }
+html[data-scheme] .rcard--work .rcard__icon { outline-width: 4px; }

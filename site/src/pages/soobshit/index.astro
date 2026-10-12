@@ -36,7 +36,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
             </li>
           ))}
         </ol>
-        <p class="progress__text" aria-live="polite" data-step-text>Шаг 1 из 4</p>
+        <p class="progress__text" aria-live="polite" data-step-text>Шаг 1 из 4 · Что случилось?</p>
 
         <div class="notice draft-note" data-draft-note hidden>
           <Icon name="refresh" />
@@ -66,7 +66,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
 
             <div class="subq" data-pole-q hidden>
               <p class="label" id="pole-q">Опора может упасть?</p>
-              <div class="seg" role="radiogroup" aria-labelledby="pole-q" aria-describedby="pole-error" data-field="poleFalling">
+              <div class="seg seg--stack" role="radiogroup" aria-labelledby="pole-q" aria-describedby="pole-error" data-field="poleFalling">
                 <label><input type="radio" name="poleFalling" value="yes" /> <span>Да, наклонилась или шатается</span></label>
                 <label><input type="radio" name="poleFalling" value="no" /> <span>Нет, стоит ровно</span></label>
               </div>
@@ -87,7 +87,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
 
             <div class="subq" data-count-q>
               <p class="label" id="count-q">Сколько фонарей? <span class="opt">необязательно</span></p>
-              <div class="seg" role="radiogroup" aria-labelledby="count-q">
+              <div class="seg seg--3" role="radiogroup" aria-labelledby="count-q">
                 <label><input type="radio" name="count" value="one" /> <span>Один</span></label>
                 <label><input type="radio" name="count" value="several" /> <span>Несколько подряд</span></label>
                 <label><input type="radio" name="count" value="street" /> <span>Вся улица</span></label>
@@ -138,7 +138,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
 
             <p class="error-text" data-error role="alert" hidden></p>
             <div class="step__nav">
-              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> Назад</button>
+              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> <span class="step__back">Назад</span></button>
               <button class="btn btn--night btn--lg" type="button" data-next>Далее <Icon name="arrow-right" /></button>
             </div>
           </fieldset>
@@ -167,7 +167,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
               <span class="hint num" data-counter>0 / 500</span>
             </div>
             <div class="step__nav">
-              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> Назад</button>
+              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> <span class="step__back">Назад</span></button>
               <button class="btn btn--night btn--lg" type="button" data-next>Далее <Icon name="arrow-right" /></button>
             </div>
           </fieldset>
@@ -208,7 +208,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
             <p class="small muted captcha-note">Повтор по тому же месту записывается в уже открытую заявку. Слишком частые отправки с одного адреса отклоняются.</p>
             <p class="error-text" data-error role="alert" hidden></p>
             <div class="step__nav">
-              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> Назад</button>
+              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> <span class="step__back">Назад</span></button>
               <button class="btn btn--primary btn--lg" type="submit" data-submit><Icon name="check" /> <span data-submit-label>Отправить заявку</span></button>
             </div>
           </fieldset>
@@ -383,4 +383,94 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
   .done__term { font-size: 1.125rem; font-weight: 600; }
   .done__actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 16px; }
   [data-done-alarm] { margin-bottom: 16px; }
+
+  /* Выбранный вариант в тёмной теме: раньше светло-жёлтый фон с белым текстом — не читался */
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-scheme])) .seg input:checked + span { background: rgba(255, 184, 28, 0.16); border-color: var(--sodium); color: #ffd98a; }
+  }
+
+  /* ---------- Телефон: форма в стиле приложения ---------- */
+  @media (max-width: 899px) {
+    .report { padding: 0 0 8px; }
+    .report__wrap { gap: 0; }
+
+    /* Тёмная панель: шапка, полоска шагов и подпись шага — три блока подряд, снизу скругление */
+    .report__head, .progress, .progress__text {
+      margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter));
+      padding-left: var(--gutter); padding-right: var(--gutter);
+    }
+    .report__head { padding-top: 18px; padding-bottom: 4px; }
+    .report__head .eyebrow, .report__head .lead { display: none; }
+    .report__head h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+    .report__call { margin: 14px 0 0; padding: 10px 12px; gap: 10px; font-size: 0.875rem; line-height: 1.4; box-shadow: inset 3px 0 0 var(--alarm); }
+    .report__call :global(svg) { width: 18px; height: 18px; }
+    .progress { margin-bottom: 0; padding-top: 18px; gap: 6px; }
+    .progress__bar { height: 6px; margin-bottom: 0; }
+    .progress__text { margin-top: 0; margin-bottom: 0; padding-top: 10px; padding-bottom: 22px; border-radius: 0 0 28px 28px; font-size: 0.9375rem; }
+    .progress[hidden] + .progress__text { display: none; }
+    /* После отправки полоска шагов скрыта — скругляем низ самой шапки */
+    .report__wrap:has(.progress[hidden]) .report__head { padding-bottom: 22px; border-radius: 0 0 28px 28px; }
+
+    :global(html:not([data-scheme])) .report__head { background: radial-gradient(130% 150% at 90% 0%, #2d4478 0%, var(--night) 62%); color: #fff; }
+    :global(html:not([data-scheme])) .progress, :global(html:not([data-scheme])) .progress__text { background: var(--night); }
+    :global(html:not([data-scheme])) .report__head h1 { color: #fff; }
+    :global(html:not([data-scheme])) .report__head .lead, :global(html:not([data-scheme])) .progress__text { color: #aab4ca; }
+    :global(html:not([data-scheme])) .report__call { background: rgba(255, 107, 126, 0.16); color: #fff; }
+    :global(html:not([data-scheme])) .report__call a { color: #fff; }
+    :global(html:not([data-scheme])) .progress__bar { background: rgba(255, 255, 255, 0.16); }
+
+    .draft-note, [data-qr-note] { margin: 16px 0 0; }
+    .step { padding-top: 22px; }
+    /* Название шага уже в тёмной панели («Шаг 1 из 4 · Что случилось?») — здесь оставляем его только для скринридера и фокуса */
+    .step legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+    .step__intro { margin-top: 0; }
+    .step__title { font-size: 1.375rem; }
+
+    /* Шаг 1: неисправности в две колонки */
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tile { min-height: 0; padding: 14px 12px 12px; border-radius: 20px; }
+    .tile__icon { width: 40px; height: 40px; margin-bottom: 6px; }
+    .tile__title { font-size: 0.9375rem; }
+    .tile__hint { font-size: 0.75rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .tile--danger .tile__icon { background: var(--alarm-bg); color: var(--alarm); }
+
+    /* Выбранный вариант — жёлтый с тёмным текстом в любой теме */
+    .seg { gap: 8px; }
+    .seg span { min-height: 48px; padding: 10px 16px; }
+    /* «Сколько фонарей?» — три равные кнопки в ряд; «Опора может упасть?» — два ответа во всю ширину */
+    .seg--3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .seg--stack { display: grid; grid-template-columns: 1fr; }
+    .seg--3 label, .seg--stack label { display: flex; }
+    .seg--3 span, .seg--stack span { flex: 1; border-radius: 16px; line-height: 1.25; }
+    .seg--3 span { justify-content: center; text-align: center; padding: 8px 6px; }
+    .seg input:checked + span, :global(:root:not([data-scheme])) .seg input:checked + span { background: var(--sodium); border-color: var(--sodium); color: #14213d; font-weight: 700; }
+    :global(html[data-scheme]) .seg input:checked + span { background: var(--bgc); border-width: 4px; border-color: var(--fg); }
+
+    /* Кнопки шага прилипают к низу экрана */
+    .step__nav {
+      position: sticky; bottom: 0; z-index: 30; flex-wrap: nowrap; gap: 10px;
+      margin: 24px calc(-1 * var(--gutter)) 0; padding: 12px var(--gutter) calc(12px + env(safe-area-inset-bottom));
+      background: color-mix(in srgb, var(--bg) 92%, transparent); border-top: 1px solid var(--line);
+      backdrop-filter: saturate(1.6) blur(16px); -webkit-backdrop-filter: saturate(1.6) blur(16px);
+    }
+    .step__nav .btn { min-height: 52px; }
+    .step__nav [data-prev] { flex: none; width: 52px; padding: 0; justify-content: center; }
+    .step__back { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .step__nav [data-next], .step__nav [data-submit] { flex: 1; justify-content: center; }
+    .step__nav .btn:only-child { margin-left: 0; }
+
+    /* Шаг 2: сначала «Я здесь», потом карта, адрес и номер опоры */
+    .where { display: flex; flex-direction: column; gap: 14px; }
+    .where__side { display: contents; }
+    .where__side [data-locate] { order: -1; min-height: 52px; --btn-bg: var(--sodium); --btn-fg: #14213d; --btn-bd: var(--sodium); }
+    :global(html[data-scheme]) .where__side [data-locate] { --btn-bg: var(--bgc); --btn-fg: var(--fg); --btn-bd: var(--fg); }
+    .where__map { height: 46vh; min-height: 260px; max-height: 420px; border-radius: 24px; }
+    .where__coords { margin: -6px 0 0; }
+
+    /* Шаг 3: две равные кнопки для фото */
+    .photos__add { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .photos__add .btn { min-height: 52px; justify-content: center; white-space: normal; text-align: center; }
+
+    .done { margin-top: 20px; padding: 24px 20px; border-radius: 28px; }
+  }
 </style>

@@ -16,7 +16,7 @@ const [today] = schedule(y, m, d, 1);
 
 <div class="bento">
   <a class="tile tile--hero" href="/soobshit/">
-    <Image class="tile__img" src={heroWide} alt="Вечерняя улица Кирова, вдоль тротуара горят фонари" widths={[640, 960, 1280]} sizes="(min-width: 900px) 580px, 92vw" loading="eager" fetchpriority="high" />
+    <Image class="tile__img" src={heroWide} alt="Вечерняя улица Кирова, вдоль тротуара горят фонари" widths={[800, 1200, 1600, 2000]} sizes="(min-width: 900px) 780px, max(480px, calc(100vw - 32px))" loading="eager" fetchpriority="high" />
     <div class="tile__over">
       <span class="tile__badge">Без регистрации</span>
       <h2 class="tile__h">Отметьте место&nbsp;— бригада приедет</h2>
@@ -43,7 +43,7 @@ const [today] = schedule(y, m, d, 1);
   </div>
 
   <a class="tile tile--map" href="/karta/">
-    <Image class="tile__img" src={aerial} alt="" widths={[480, 800]} sizes="(min-width: 900px) 280px, 45vw" loading="lazy" />
+    <Image class="tile__img" src={aerial} alt="" widths={[500, 800, 1200]} sizes="(min-width: 900px) 500px, 420px" loading="lazy" />
     <div class="tile__over">
       <strong class="tile__big num" data-open-count>—</strong>
       <span data-open-label>открытых заявок</span>
@@ -66,7 +66,7 @@ const [today] = schedule(y, m, d, 1);
   </div>
 
   <a class="tile tile--photo" href="/o-sluzhbe/">
-    <Image class="tile__img" src={crew} alt="" widths={[640, 960]} sizes="(min-width: 900px) 580px, 92vw" loading="lazy" />
+    <Image class="tile__img" src={crew} alt="" widths={[640, 960, 1280, 1600]} sizes="(min-width: 900px) 580px, max(360px, calc(100vw - 32px))" loading="lazy" />
     <div class="tile__over">
       <h3 class="tile__h">4 бригады и 5 автовышек</h3>
       <span class="tile__sub">В сутки дежурит одна оперативно-выездная бригада <Icon name="arrow-right" size={14} /></span>

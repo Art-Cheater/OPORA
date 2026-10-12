@@ -54,7 +54,9 @@ function init(form: HTMLFormElement) {
       else li.removeAttribute('aria-current');
     });
     const text = $('[data-step-text]');
-    if (text) text.textContent = `Шаг ${n} из ${total}`;
+    // «Шаг 2 из 4 · Где это?» — на телефоне это единственная подпись шага
+    const title = steps[n - 1]?.querySelector('.step__title')?.textContent?.trim();
+    if (text) text.textContent = title ? `Шаг ${n} из ${total} · ${title}` : `Шаг ${n} из ${total}`;
     if (n === 2) void initMap();
     if (n === 4) renderSummary();
     if (focus) {

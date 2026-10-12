@@ -1,0 +1,166 @@
+---
+// Нижнее меню приложения на телефоне (экраны уже 900 px): по центру круглая кнопка «Подать заявку», по бокам остальные вкладки.
+// На компьютере остаётся верхнее меню.
+import Icon from './Icon.astro';
+import type { IconName } from '../lib/icons';
+import { CONTACTS, NAV, SITE } from '../data/site';
+
+interface Tab { href: string; label: string; icon: IconName }
+
+const path = Astro.url.pathname;
+const isCurrent = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+const d = CONTACTS.dispatcher;
+
+const LEFT: Tab[] = [
+  { href: '/', label: 'Главная', icon: 'home' },
+  { href: '/karta/', label: 'Карта', icon: 'map' },
+];
+const RIGHT: Tab[] = [{ href: '/remonty/', label: 'Ремонты', icon: 'list' }];
+const REPORT = { href: '/soobshit/', label: 'Заявка' };
+
+// В «Ещё» всё, чего нет во вкладках
+const TAB_HREFS = [...LEFT, ...RIGHT, REPORT].map((t) => t.href);
+const MORE = [{ href: '/zayavka/', label: 'Проверить заявку' }, ...NAV.filter((n) => !TAB_HREFS.includes(n.href))];
+const moreCurrent = MORE.some((item) => isCurrent(item.href));
+---
+
+<nav class="bnav" aria-label="Основное меню приложения">
+  <ul>
+    {LEFT.map((tab) => (
+      <li>
+        <a class="bnav__item" href={tab.href} aria-current={isCurrent(tab.href) ? 'page' : undefined}>
+          <span class="bnav__icon"><Icon name={tab.icon} /></span>
+          <span class="bnav__label">{tab.label}</span>
+        </a>
+      </li>
+    ))}
+    <li>
+      <a class="bnav__item bnav__item--fab" href={REPORT.href} title="Подать заявку о неисправности">
+        <span class="bnav__fab" aria-hidden="true"><Icon name="plus" /></span>
+        <span class="bnav__label">{REPORT.label}</span>
+      </a>
+    </li>
+    {RIGHT.map((tab) => (
+      <li>
+        <a class="bnav__item" href={tab.href} aria-current={isCurrent(tab.href) ? 'page' : undefined}>
+          <span class="bnav__icon"><Icon name={tab.icon} /></span>
+          <span class="bnav__label">{tab.label}</span>
+        </a>
+      </li>
+    ))}
+    <li>
+      <button type="button" class:list={['bnav__item', { 'is-current': moreCurrent }]} data-sheet-open aria-haspopup="dialog" aria-controls="more-sheet">
+        <span class="bnav__icon"><Icon name="menu" /></span>
+        <span class="bnav__label">Ещё</span>
+      </button>
+    </li>
+  </ul>
+</nav>
+
+<dialog class="sheet" id="more-sheet" aria-labelledby="more-title">
+  <div class="sheet__head">
+    <h2 id="more-title">Ещё</h2>
+    <button type="button" class="sheet__close" data-sheet-close aria-label="Закрыть"><Icon name="close" /></button>
+  </div>
+  <ul class="sheet__list">
+    {MORE.map((item) => (
+      <li><a href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined}>{item.label} <Icon name="arrow-right" size={16} /></a></li>
+    ))}
+    <li>
+      <button type="button" data-a11y-toggle aria-controls="a11y-panel" aria-expanded="false">Версия для слабовидящих <Icon name="eye" size={18} /></button>
+    </li>
+  </ul>
+  <a class="sheet__call num" data-ks-phone="dispatcher" href={`tel:${d.tel}`} aria-label={`Позвонить диспетчеру ${d.phone}`}>
+    <span class="sheet__call-icon"><Icon name="phone" /></span>
+    <span class="sheet__call-text"><b data-ks-phone-text>{d.phone}</b><br /><span class="sheet__call-note">Диспетчер, круглосуточно</span></span>
+  </a>
+  {SITE.demo && (
+    <p class="sheet__demo">Сайт работает в <b>тестовом режиме</b>. Телефоны верные. При опасности звоните <a href="tel:112">112</a>.</p>
+  )}
+</dialog>
+
+<script>
+  // Отступ страниц и положение cookie-плашки берутся из настоящей высоты меню (она меняется с размером шрифта и вырезом экрана)
+  const bar = document.querySelector<HTMLElement>('.bnav');
+  if (bar && 'ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      const gap = parseFloat(getComputedStyle(bar).bottom) || 0; // меню плавает над нижним краем экрана
+      document.body.style.setProperty('--bnav-h', `${bar.offsetHeight + gap + 30}px`); // 30: выступ круглой кнопки (22) и запас
+    }).observe(bar);
+  }
+  const dialog = document.getElementById('more-sheet') as HTMLDialogElement | null;
+  const opener = document.querySelector<HTMLButtonElement>('[data-sheet-open]');
+  if (dialog && opener) {
+    opener.addEventListener('click', () => dialog.showModal());
+    // Фаза перехвата: панель закрывается раньше, чем сработает кнопка внутри неё (иначе фокус вернулся бы на «Ещё»,
+    // а не в открывшуюся панель для слабовидящих). Esc закрывает диалог сам.
+    dialog.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      if (target === dialog || target.closest('[data-sheet-close], a, [data-a11y-toggle]')) dialog.close();
+    }, true);
+    // Esc, крестик, подложка: фокус возвращается на «Ещё» (Safari не фокусирует кнопки по касанию, поэтому делаем это сами).
+    // Если фокус уже ушёл в панель для слабовидящих — не трогаем.
+    dialog.addEventListener('close', () => {
+      if (!document.getElementById('a11y-panel')?.contains(document.activeElement)) opener.focus();
+    });
+  }
+</script>
+
+<style>
+  /* Плавающая панель: пять равных колонок, подписи на одной линии; по центру круглая кнопка «Заявка» над краем панели.
+     Размеры в целых пикселях — без дробных смещений линии остаются чёткими. */
+  .bnav {
+    position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 45;
+    height: 64px; padding: 0 4px; border-radius: 24px;
+    background: var(--surface); border: 1px solid var(--line);
+    box-shadow: 0 10px 28px rgba(20, 33, 61, 0.14), 0 2px 6px rgba(20, 33, 61, 0.08);
+  }
+  .bnav ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .bnav li { display: flex; min-width: 0; }
+  .bnav__item {
+    position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
+    min-width: 0; padding: 0 0 9px; border: 0; background: none; cursor: pointer; color: var(--muted); text-decoration: none;
+    font: 600 12px/14px var(--font-body); white-space: nowrap; -webkit-tap-highlight-color: transparent;
+  }
+  .bnav__icon { display: grid; place-items: center; width: 48px; height: 28px; border-radius: 14px; transition: background-color 0.15s; }
+  .bnav__item :global(svg) { width: 22px; height: 22px; }
+  .bnav__item[aria-current='page'], .bnav__item.is-current { color: var(--text); font-weight: 700; }
+  .bnav__item[aria-current='page'] .bnav__icon, .bnav__item.is-current .bnav__icon { background: var(--icon-bg); }
+  .bnav__item:focus-visible { outline: none; }
+  .bnav__item:focus-visible .bnav__icon, .bnav__item--fab:focus-visible .bnav__fab { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .bnav__item:active .bnav__icon, .bnav__item--fab:active .bnav__fab { transform: scale(0.94); }
+
+  .bnav__item--fab { color: var(--text); }
+  .bnav__fab {
+    position: absolute; top: -22px; left: 50%; margin-left: -28px; width: 56px; height: 56px;
+    display: grid; place-items: center; border-radius: 50%;
+    background: var(--sodium); color: #14213d; border: 4px solid var(--surface);
+    box-shadow: 0 6px 16px rgba(227, 155, 0, 0.35);
+  }
+  .bnav__item--fab .bnav__fab :global(svg) { width: 26px; height: 26px; stroke-width: 2.5; }
+  @media (min-width: 900px) { .bnav { display: none; } }
+
+  .sheet {
+    width: 100%; max-width: 560px; max-height: 85dvh; margin: auto auto 0; padding: 0; border: 0; overflow: auto;
+    border-radius: 22px 22px 0 0; background: var(--surface); color: var(--text);
+  }
+  .sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
+  .sheet__head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px 20px; }
+  .sheet__head h2 { margin: 0; font-size: 1.25rem; }
+  .sheet__close { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+  .sheet__list { list-style: none; margin: 0; padding: 0 12px; }
+  .sheet__list a, .sheet__list button {
+    display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 8px;
+    border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); text-align: left; text-decoration: none; cursor: pointer;
+    font: 500 1.0625rem/1.3 var(--font-body);
+  }
+  .sheet__list a[aria-current='page'] { font-weight: 700; }
+  .sheet__list :global(svg) { color: var(--muted); flex: none; }
+  .sheet__call { display: flex; align-items: center; gap: 12px; padding: 16px 20px 6px; color: var(--text); text-decoration: none; font-size: 1.0625rem; }
+  .sheet__call-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 999px; background: var(--icon-bg); }
+  .sheet__call-text { min-width: 0; line-height: 1.3; }
+  .sheet__call-note { font-size: 0.875rem; color: var(--muted); }
+  .sheet__demo { margin: 0; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); font-size: 0.875rem; color: var(--muted); }
+  .sheet__demo a { color: inherit; font-weight: 700; }
+  :global(html:has(dialog.sheet[open])) { overflow: hidden; }
+</style>

@@ -17,7 +17,7 @@ export async function loadPublicRequests(): Promise<PublicRequest[]> {
   if (!response.ok) throw new Error('map');
   const data = await response.json();
   if (!data || data.ok !== true || !Array.isArray(data.items)) throw new Error('map');
-  return data.items.map(asPublicRequest).filter((item): item is PublicRequest => item !== null);
+  return data.items.map(asPublicRequest).filter((item: PublicRequest | null): item is PublicRequest => item !== null);
 }
 
 function asPublicRequest(raw: unknown): PublicRequest | null {
