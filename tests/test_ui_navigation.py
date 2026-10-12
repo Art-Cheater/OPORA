@@ -125,3 +125,13 @@ def test_tabbar_js_is_served(client):
     response = client.get("/static/js/tabbar.js")
     assert response.status_code == 200
     assert b"opora:navigated" in response.data
+
+
+def test_message_toasts_sit_above_mobile_tabbar():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[1] / "app/static/css/theme-premium.css").read_text(encoding="utf-8")
+    mobile = re.search(r"@media \(max-width: 991\.98px\) \{(.*?)\n\}", css, re.S).group(1)
+    rule = re.search(r"\.opora-msg-toasts \{([^}]*)\}", mobile)
+    assert rule, "на телефоне уведомления должны подниматься над нижней панелью"
+    assert "bottom: calc(" in rule.group(1)
