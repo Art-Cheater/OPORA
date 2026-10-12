@@ -6,7 +6,7 @@
 
 **Architecture:** Токены в `main.css` + слой `theme-premium.css` (подключён последним, уже сделан в плане ред. 1, Task 1). Разметка меню, шапки, дашборда и новой нижней панели — в шаблонах; один презентационный `tabbar.js`.
 
-**Spec:** `docs/superpowers/specs/2026-10-12-premium-dark-redesign-design.md` (ред. 2)
+**Spec:** `docs/superpowers/specs/2026-10-12-apple-bento-redesign-design.md` (ред. 2)
 
 **Предыдущий план:** `docs/superpowers/plans/2026-10-12-premium-dark-redesign.md`, задачи 0–4 выполнены (среда, подключение слоя, токены + контраст-тест, компоненты, вход). Их результат переиспользуется и переписывается здесь.
 

@@ -25,33 +25,34 @@ def test_premium_css_is_public_and_cached(client):
     assert "max-age" in cache and "public" in cache
 
 
-def test_theme_defaults_to_dark_without_stored_choice(client):
+def test_theme_defaults_to_light_without_stored_choice(client):
     html = client.get("/auth/login").get_data(as_text=True)
     assert "prefers-color-scheme" not in html
-    assert 't = "dark"' in html
-    assert 'setAttribute("data-theme", "dark")' in html
+    assert 't = "light"' in html
+    assert 'setAttribute("data-theme", "light")' in html
 
 
-def test_saved_light_preference_is_still_respected(admin_client):
-    res = admin_client.post("/auth/ui/appearance", json={"theme": "light", "background": "none"})
+def test_saved_dark_preference_is_still_respected(admin_client):
+    res = admin_client.post("/auth/ui/appearance", json={"theme": "dark", "background": "none"})
     assert res.status_code == 200
     html = admin_client.get("/requests/").get_data(as_text=True)
-    assert 'data-theme-pref="light"' in html
+    assert 'data-theme-pref="dark"' in html
 
 
-def test_theme_js_falls_back_to_dark():
+def test_theme_js_falls_back_to_light():
     source = THEME_JS.read_text(encoding="utf-8")
     fallback = re.search(r"function currentTheme\(\) \{.*?\n    \}", source, re.S).group(0)
-    assert 'return "dark";' in fallback
-    assert 'return "light";' not in fallback
+    assert 'return "light";' in fallback
+    assert 'return "dark";' not in fallback
 
 
-def test_backdrop_filter_only_on_topbar():
+def test_backdrop_filter_only_on_topbar_and_tabbar():
     css = re.sub(r"/\*.*?\*/", "", PREMIUM_CSS.read_text(encoding="utf-8"), flags=re.S)
+    allowed = (".topbar", ".tabbar")
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
         if "backdrop-filter" in body:
-            names = [s.strip() for s in selectors.split(",")]
-            assert all(n.startswith(".topbar") and "__" not in n for n in names), selectors
+            names = [re.sub(r"^html\[data-theme=\"\w+\"\]\s+", "", s.strip()) for s in selectors.split(",")]
+            assert all(n.startswith(allowed) and "__" not in n for n in names), selectors
 
 
 def test_reduced_motion_disables_animations():

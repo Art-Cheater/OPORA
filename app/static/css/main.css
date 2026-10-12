@@ -1,147 +1,152 @@
 /* ============================================================
-   Опора — Design System (Dark premium / Light)
+   Опора — Design System: светлый стиль Apple (по умолчанию) / тёмный macOS
    ============================================================ */
 
 :root {
     --opora-sidebar-width: 260px;
     --opora-topbar-height: 64px;
-    --opora-radius: 12px;
+    --opora-radius: 14px;
     --opora-radius-sm: 10px;
-    --opora-radius-lg: 16px;
+    --opora-radius-lg: 18px;
     --opora-primary: #F57C00;
-    --opora-secondary: #FF9800;
+    --opora-secondary: #FF9500;
     --opora-accent: #FFB74D;
     --opora-on-primary: #1A0F00;
-    --opora-gradient: linear-gradient(135deg, #FF9A1F 0%, #F57C00 100%);
-    --opora-glow: 0 0 0 1px rgba(255, 154, 31, 0.35), 0 8px 24px rgba(245, 124, 0, 0.18);
-    --opora-ring: 0 0 0 3px rgba(245, 124, 0, 0.28);
-    --opora-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-    /* fallback до применения data-theme (скрипт в <head>): тёмная тема */
-    --opora-bg: #0B0D12;
-    --opora-bg-elevated: #10131A;
-    --opora-card: #141821;
-    --opora-card-glass: rgba(20, 24, 33, 0.72);
-    --opora-surface-hover: #1B2130;
-    --opora-border: #252B38;
-    --opora-border-light: #1C212C;
-    --opora-text: #EEF1F6;
-    --opora-text-muted: #98A2B3;
-    --opora-text-faint: #7B8496;
-    --opora-input-bg: #0F1218;
-    --opora-input-border: #2A3140;
-    --opora-table-head: #151A23;
-    --opora-primary-hover: #FF8C1A;
-    --opora-accent-light: rgba(245, 124, 0, 0.16);
-    --opora-shadow: none;
-    --opora-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.35);
-    --opora-sidebar-bg: #0D1017;
-    --opora-sidebar-hover: #151A24;
-    --opora-sidebar-active: rgba(245, 124, 0, 0.16);
-    --opora-sidebar-text: #98A2B3;
-    --opora-sidebar-text-active: #FFFFFF;
-    --opora-sidebar-indicator: #F57C00;
-    --opora-topbar-bg: rgba(13, 16, 23, 0.72);
-    --status-not-ready: #FF7A83;
-    --status-not-ready-bg: rgba(255, 107, 115, 0.14);
-    --status-in-progress: #FFC24D;
-    --status-in-progress-bg: rgba(255, 194, 77, 0.14);
-    --status-done: #4ADE9A;
-    --status-done-bg: rgba(61, 214, 140, 0.14);
-    --status-done-border: #3DD68C;
-    --bs-primary: #F57C00;
-    --bs-primary-rgb: 245, 124, 0;
-    --bs-border-radius: 12px;
-    --bs-body-font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    --bs-body-bg: #0B0D12;
-    --bs-body-color: #EEF1F6;
-}
-
-/* —— LIGHT (workspace светлый, sidebar тёмный) —— */
-html[data-theme="light"] {
-    color-scheme: light;
-    --opora-bg: #F4F5F8;
-    --opora-bg-elevated: #F9FAFB;
+    /* сплошной акцент: имя сохранено для совместимости */
+    --opora-gradient: #F57C00;
+    --opora-glow: none;
+    --opora-ring: 0 0 0 4px rgba(245, 124, 0, 0.22);
+    --opora-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --opora-shadow-tile: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.04);
+    --opora-shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+    /* fallback до применения data-theme (скрипт в <head>): светлая тема */
+    --opora-bg: #F5F5F7;
+    --opora-bg-elevated: #FAFAFC;
     --opora-card: #FFFFFF;
-    --opora-card-glass: rgba(255, 255, 255, 0.82);
-    --opora-surface-hover: #F1F3F6;
-    --opora-border: #E3E6EC;
-    --opora-border-light: #EDEFF3;
-    --opora-text: #1B1F27;
-    --opora-text-muted: #5B6472;
-    --opora-text-faint: #7A8392;
+    --opora-card-glass: rgba(255, 255, 255, 0.72);
+    --opora-surface-hover: #F0F0F3;
+    --opora-border: #E5E5EA;
+    --opora-border-light: #EFEFF4;
+    --opora-text: #1D1D1F;
+    --opora-text-muted: #636366;
+    --opora-text-faint: #8E8E93;
     --opora-input-bg: #FFFFFF;
-    --opora-input-border: #D9DDE4;
-    --opora-table-head: #F6F7F9;
+    --opora-input-border: #D2D2D7;
+    --opora-table-head: #FAFAFC;
     --opora-primary-hover: #E66F00;
-    --opora-accent-light: #FFE8CC;
+    --opora-accent-light: #FFF1E0;
     --opora-shadow: none;
-    --opora-shadow-hover: 0 8px 24px rgba(16, 24, 40, 0.08);
-    --opora-sidebar-bg: #0D1017;
-    --opora-sidebar-hover: #151A24;
-    --opora-sidebar-active: rgba(245, 124, 0, 0.16);
-    --opora-sidebar-text: #98A2B3;
-    --opora-sidebar-text-active: #FFFFFF;
+    --opora-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.08);
+    --opora-sidebar-bg: #F2F2F5;
+    --opora-sidebar-hover: rgba(0, 0, 0, 0.05);
+    --opora-sidebar-active: rgba(245, 124, 0, 0.12);
+    --opora-sidebar-text: #3A3A3C;
+    --opora-sidebar-text-active: #1D1D1F;
     --opora-sidebar-indicator: #F57C00;
-    --opora-topbar-bg: rgba(255, 255, 255, 0.78);
+    --opora-topbar-bg: rgba(245, 245, 247, 0.78);
     --status-not-ready: #C42B38;
-    --status-not-ready-bg: #FDE8EA;
+    --status-not-ready-bg: #FDECEE;
     --status-in-progress: #8A5A00;
     --status-in-progress-bg: #FFF4D6;
     --status-done: #1B6B3A;
     --status-done-bg: #E3F5E9;
     --status-done-border: #2E8B57;
-    --bs-body-bg: #F4F5F8;
-    --bs-body-color: #1B1F27;
-    --bs-link-color: #C25F00;
-    --bs-link-hover-color: #A34F00;
-    --bs-border-color: #E3E6EC;
-    --bs-secondary-color: #5B6472;
-    --bs-tertiary-bg: #F9FAFB;
-    --bs-secondary-bg: #F1F3F6;
+    --bs-primary: #F57C00;
+    --bs-primary-rgb: 245, 124, 0;
+    --bs-border-radius: 10px;
+    --bs-body-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --bs-body-bg: #F5F5F7;
+    --bs-body-color: #1D1D1F;
 }
 
-/* —— DARK (премиум, по умолчанию) —— */
+/* —— LIGHT (по умолчанию) —— */
+html[data-theme="light"] {
+    color-scheme: light;
+    --opora-bg: #F5F5F7;
+    --opora-bg-elevated: #FAFAFC;
+    --opora-card: #FFFFFF;
+    --opora-card-glass: rgba(255, 255, 255, 0.72);
+    --opora-surface-hover: #F0F0F3;
+    --opora-border: #E5E5EA;
+    --opora-border-light: #EFEFF4;
+    --opora-text: #1D1D1F;
+    --opora-text-muted: #636366;
+    --opora-text-faint: #8E8E93;
+    --opora-input-bg: #FFFFFF;
+    --opora-input-border: #D2D2D7;
+    --opora-table-head: #FAFAFC;
+    --opora-primary-hover: #E66F00;
+    --opora-accent-light: #FFF1E0;
+    --opora-shadow: none;
+    --opora-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.08);
+    --opora-sidebar-bg: #F2F2F5;
+    --opora-sidebar-hover: rgba(0, 0, 0, 0.05);
+    --opora-sidebar-active: rgba(245, 124, 0, 0.12);
+    --opora-sidebar-text: #3A3A3C;
+    --opora-sidebar-text-active: #1D1D1F;
+    --opora-sidebar-indicator: #F57C00;
+    --opora-topbar-bg: rgba(245, 245, 247, 0.78);
+    --status-not-ready: #C42B38;
+    --status-not-ready-bg: #FDECEE;
+    --status-in-progress: #8A5A00;
+    --status-in-progress-bg: #FFF4D6;
+    --status-done: #1B6B3A;
+    --status-done-bg: #E3F5E9;
+    --status-done-border: #2E8B57;
+    --bs-body-bg: #F5F5F7;
+    --bs-body-color: #1D1D1F;
+    --bs-link-color: #B35300;
+    --bs-link-hover-color: #8F4200;
+    --bs-border-color: #E5E5EA;
+    --bs-secondary-color: #636366;
+    --bs-tertiary-bg: #FAFAFC;
+    --bs-secondary-bg: #F0F0F3;
+}
+
+/* —— DARK (macOS Dark) —— */
 html[data-theme="dark"] {
     color-scheme: dark;
-    --opora-bg: #0B0D12;
-    --opora-bg-elevated: #10131A;
-    --opora-card: #141821;
-    --opora-card-glass: rgba(20, 24, 33, 0.72);
-    --opora-surface-hover: #1B2130;
-    --opora-border: #252B38;
-    --opora-border-light: #1C212C;
-    --opora-text: #EEF1F6;
-    --opora-text-muted: #98A2B3;
-    --opora-text-faint: #7B8496;
-    --opora-input-bg: #0F1218;
-    --opora-input-border: #2A3140;
-    --opora-table-head: #151A23;
+    --opora-bg: #111113;
+    --opora-bg-elevated: #161618;
+    --opora-card: #1C1C1E;
+    --opora-card-glass: rgba(28, 28, 30, 0.72);
+    --opora-surface-hover: #2C2C2E;
+    --opora-border: #38383A;
+    --opora-border-light: #2A2A2D;
+    --opora-text: #F5F5F7;
+    --opora-text-muted: #A1A1A6;
+    --opora-text-faint: #8E8E93;
+    --opora-input-bg: #1C1C1E;
+    --opora-input-border: #3A3A3C;
+    --opora-table-head: #1F1F22;
     --opora-primary-hover: #FF8C1A;
     --opora-accent-light: rgba(245, 124, 0, 0.16);
     --opora-shadow: none;
-    --opora-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.35);
-    --opora-sidebar-bg: #0D1017;
-    --opora-sidebar-hover: #151A24;
-    --opora-sidebar-active: rgba(245, 124, 0, 0.16);
-    --opora-sidebar-text: #98A2B3;
+    --opora-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.4);
+    --opora-shadow-tile: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --opora-shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.5);
+    --opora-sidebar-bg: #161618;
+    --opora-sidebar-hover: rgba(255, 255, 255, 0.06);
+    --opora-sidebar-active: rgba(245, 124, 0, 0.18);
+    --opora-sidebar-text: #C7C7CC;
     --opora-sidebar-text-active: #FFFFFF;
     --opora-sidebar-indicator: #F57C00;
-    --opora-topbar-bg: rgba(13, 16, 23, 0.72);
-    --status-not-ready: #FF7A83;
-    --status-not-ready-bg: rgba(255, 107, 115, 0.14);
-    --status-in-progress: #FFC24D;
-    --status-in-progress-bg: rgba(255, 194, 77, 0.14);
-    --status-done: #4ADE9A;
-    --status-done-bg: rgba(61, 214, 140, 0.14);
-    --status-done-border: #3DD68C;
-    --bs-body-bg: #0B0D12;
-    --bs-body-color: #EEF1F6;
-    --bs-link-color: #FF9A1F;
-    --bs-link-hover-color: #FFB050;
-    --bs-border-color: #252B38;
-    --bs-secondary-color: #98A2B3;
-    --bs-tertiary-bg: #10131A;
-    --bs-secondary-bg: #1B2130;
+    --opora-topbar-bg: rgba(17, 17, 19, 0.72);
+    --status-not-ready: #FF6961;
+    --status-not-ready-bg: rgba(255, 105, 97, 0.16);
+    --status-in-progress: #FFD60A;
+    --status-in-progress-bg: rgba(255, 214, 10, 0.14);
+    --status-done: #30D158;
+    --status-done-bg: rgba(48, 209, 88, 0.14);
+    --status-done-border: #30D158;
+    --bs-body-bg: #111113;
+    --bs-body-color: #F5F5F7;
+    --bs-link-color: #FF9F0A;
+    --bs-link-hover-color: #FFB340;
+    --bs-border-color: #38383A;
+    --bs-secondary-color: #A1A1A6;
+    --bs-tertiary-bg: #161618;
+    --bs-secondary-bg: #2C2C2E;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

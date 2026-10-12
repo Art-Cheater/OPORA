@@ -10,11 +10,11 @@
             var server = document.documentElement.getAttribute("data-theme-pref");
             var t = (server === "light" || server === "dark") ? server : localStorage.getItem("opora-theme");
             if (t !== "light" && t !== "dark") {
-                t = "dark";
+                t = "light";
             }
             document.documentElement.setAttribute("data-theme", t);
         } catch (e) {
-            document.documentElement.setAttribute("data-theme", "dark");
+            document.documentElement.setAttribute("data-theme", "light");
         }
     })();
     </script>
