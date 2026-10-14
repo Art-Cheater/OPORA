@@ -6,6 +6,7 @@ ROLE_DIRECTOR = "director"
 ROLE_DISPATCHER = "dispatcher"
 ROLE_MASTER = "master"
 ROLE_EXECUTOR = "executor"
+ROLE_TELEMECHANIC = "telemecanic"
 ROLE_IRZ_DISPLAY = "irz_display"
 
 ROLE_LABELS = {
@@ -14,6 +15,7 @@ ROLE_LABELS = {
     ROLE_DISPATCHER: "Диспетчер",
     ROLE_MASTER: "Мастер",
     ROLE_EXECUTOR: "Исполнитель",
+    ROLE_TELEMECHANIC: "Телемеханик",
     ROLE_IRZ_DISPLAY: "Карта IRZ (экран)",
 }
 
@@ -43,6 +45,13 @@ PERM_DEFECTS_DELETE = "defects.delete"
 PERM_DEFECTS_STATUS_CHANGE = "defects.status_change"
 PERM_DEFECTS_FILE_UPLOAD = "defects.file_upload"
 PERM_DEFECTS_FILE_DELETE = "defects.file_delete"
+PERM_TASKS_VIEW = "tasks.view"
+PERM_TASKS_CREATE = "tasks.create"
+PERM_TASKS_EDIT = "tasks.edit"
+PERM_TASKS_DELETE = "tasks.delete"
+PERM_TASKS_STATUS_CHANGE = "tasks.status_change"
+PERM_TASKS_FILE_UPLOAD = "tasks.file_upload"
+PERM_TASKS_FILE_DELETE = "tasks.file_delete"
 PERM_WAYBILLS_VIEW = "waybills.view"
 PERM_WAYBILLS_CREATE = "waybills.create"
 PERM_WAYBILLS_EDIT = "waybills.edit"

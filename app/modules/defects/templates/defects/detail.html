@@ -60,6 +60,7 @@
                 <div class="col-12"><small class="text-muted">Точки на карте ({{ map_points|length }})</small><ol class="mb-0 ps-3 small">{% for point in map_points %}<li>{{ point.address_part }}{% if point.is_primary %} <span class="badge text-bg-primary">основная</span>{% endif %}</li>{% endfor %}</ol></div>
                 {% endif %}
                 <div class="col-md-6"><small class="text-muted">Ответственный</small><div>{{ item.responsible.full_name if item.responsible else "—" }}</div></div>
+                <div class="col-md-6"><small class="text-muted">Исполнитель</small><div>{{ item.executor.full_name if item.executor else "—" }}{% if linked_task %} · <a href="{{ url_for('tasks.detail', task_id=linked_task.id) }}">задача {{ linked_task.number }}</a>{% endif %}</div></div>
                 <div class="col-12"><small class="text-muted">Описание</small><div>{{ item.description }}</div></div>
             </div>
         </div>

@@ -25,12 +25,16 @@ from app.models.enums import EntityType, Priority
 from app.models.files.attachment import Attachment
 from app.models.maps.work_map_point import WorkMapPoint
 from app.models.requests.request import Request
+from app.models.tasks.assigned_task import AssignedTask
+from app.models.work_plans.work_plan import WorkPlan
+from app.models.work_plans.work_plan_item import WorkPlanItem
 from app.models.requests.request_history import RequestHistory
 from app.models.requests.request_journal import RequestJournal
 from app.models.requests.request_status import RequestStatus
 from app.models.waybills.waybill import Waybill
 from app.models.waybills.waybill_stop import WaybillStop
 from app.modules.defects.workflow import STATUS_FIXED as DEFECT_FIXED
+from app.modules.tasks.workflow import OPEN_TASK_STATUSES, SOURCE_DIRECTOR, STATUS_LABELS as TASK_STATUS_LABELS
 from app.modules.defects.workflow import STATUS_IN_PROGRESS as DEFECT_IN_PROGRESS
 from app.modules.defects.workflow import STATUS_OPEN as DEFECT_OPEN
 from app.modules.requests.repositories import RequestRepository
@@ -165,6 +169,8 @@ class WorkOrderService:
             items.extend(cls._request_points(filters, in_plan, with_coords=False, limit=limit))
         if include_defects and filters.kind in {"all", "defect"}:
             items.extend(cls._defect_points(filters, in_plan, with_coords=False, limit=limit))
+        if filters.kind in {"all", "task"}:
+            items.extend(cls._task_points(filters, limit=limit))
         items.sort(key=lambda row: (row.get("number") or ""))
         return items[:limit]
 
@@ -438,6 +444,70 @@ class WorkOrderService:
             "in_plan": ("defect", str(item.id)) in in_plan,
             "color": "red",
         }
+
+    @classmethod
+    def _task_points(cls, filters: WorkOrderFilter, limit: int = 80) -> list[dict]:
+        from app.modules.work_orders.plan_service import ITEM_ACTIVE, PLAN_DRAFT, PLAN_IN_PROGRESS
+
+        busy = {
+            task_id
+            for task_id in db.session.scalars(
+                select(WorkPlanItem.task_id)
+                .join(WorkPlan, WorkPlanItem.plan_id == WorkPlan.id)
+                .where(
+                    WorkPlanItem.active_filter(),
+                    WorkPlanItem.result == ITEM_ACTIVE,
+                    WorkPlanItem.task_id.is_not(None),
+                    WorkPlan.active_filter(),
+                    WorkPlan.status.in_((PLAN_DRAFT, PLAN_IN_PROGRESS)),
+                )
+            )
+            if task_id
+        }
+        stmt = select(AssignedTask).where(
+            AssignedTask.active_filter(),
+            AssignedTask.source == SOURCE_DIRECTOR,
+            AssignedTask.status.in_(OPEN_TASK_STATUSES),
+        )
+        needle = (filters.q or "").strip()
+        if needle:
+            like = f"%{needle}%"
+            stmt = stmt.where(
+                or_(
+                    AssignedTask.number.ilike(like),
+                    AssignedTask.title.ilike(like),
+                    AssignedTask.description.ilike(like),
+                    AssignedTask.address.ilike(like),
+                )
+            )
+        if filters.district:
+            stmt = stmt.where(AssignedTask.district == filters.district)
+        stmt = stmt.order_by(AssignedTask.due_at.asc().nulls_last(), AssignedTask.created_at.desc()).limit(limit)
+        rows = []
+        for item in db.session.scalars(stmt):
+            rows.append(
+                {
+                    "id": str(item.id),
+                    "entity_id": str(item.id),
+                    "entity_type": "task",
+                    "type": "task",
+                    "type_label": "Задача",
+                    "number": item.number,
+                    "address": item.address or item.title,
+                    "description": _short(item.description or item.title),
+                    "status": TASK_STATUS_LABELS.get(item.status, item.status),
+                    "status_code": item.status,
+                    "journal": "Задачи",
+                    "district": item.district or "",
+                    "pp": item.pp or "",
+                    "lat": None,
+                    "lng": None,
+                    "url": f"/tasks/{item.id}",
+                    "in_plan": item.id in busy,
+                    "color": "orange",
+                }
+            )
+        return rows
 
     @classmethod
     def serialize_plan(cls, plan: Waybill | None) -> dict:

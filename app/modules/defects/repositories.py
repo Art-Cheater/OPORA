@@ -52,6 +52,7 @@ class DefectRepository:
                 joinedload(Defect.status),
                 joinedload(Defect.category),
                 joinedload(Defect.responsible),
+                joinedload(Defect.executor),
             )
             .where(Defect.id == defect_id, Defect.active_filter())
         )
@@ -110,10 +111,12 @@ class DefectRepository:
                     Defect.reported_date,
                     Defect.reported_time,
                     Defect.responsible_id,
+                    Defect.executor_id,
                 ),
                 contains_eager(Defect.status),
                 joinedload(Defect.category),
                 joinedload(Defect.responsible),
+                joinedload(Defect.executor),
                 noload(Defect.history),
             )
         )

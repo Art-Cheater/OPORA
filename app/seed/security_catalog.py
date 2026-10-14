@@ -6,6 +6,7 @@ from __future__ import annotations
 SYSTEM_MODULES = [
     ("requests", "Заявки", "clipboard-check", 10, "Управление заявками"),
     ("defects", "Дефекты", "exclamation-triangle", 12, "Журнал дефектов освещения"),
+    ("tasks", "Задачи", "list-check", 14, "Поручения директора и задачи по дефектам"),
     ("waybills", "Работа по заявкам", "map", 13, "Рабочее место мастера: карта, план и маршрут"),
     ("objects", "Объекты", "geo-alt", 15, "Адресные объекты работ"),
     ("projects", "Проекты", "folder2-open", 20, "Управление проектами"),
@@ -71,6 +72,13 @@ MODULE_FIELDS: dict[str, list[tuple[str, str, int]]] = {
         ("address_source", "Источник адреса", 1010),
         ("address_external_id", "Внешний ID адреса", 1020),
     ],
+    "tasks": [
+        ("title", "Задача", 10),
+        ("assignee_id", "Исполнитель", 20),
+        ("due_at", "Срок", 30),
+        ("description", "Описание", 40),
+        ("status", "Статус", 50),
+    ],
     "defects": [
         ("number", "Номер", 10),
         ("description", "Описание", 20),
@@ -79,6 +87,7 @@ MODULE_FIELDS: dict[str, list[tuple[str, str, int]]] = {
         ("address", "Адрес", 50),
         ("district", "Район", 60),
         ("responsible_id", "Ответственный", 70),
+        ("executor_id", "Исполнитель", 75),
         ("created_at", "Дата создания", 80),
         ("latitude", "Широта", 920),
         ("longitude", "Долгота", 930),
@@ -258,6 +267,7 @@ POSITIONS = [
     ("deputy_director", "Заместитель директора", 20),
     ("dispatcher", "Диспетчер", 30),
     ("master", "Мастер", 40),
+    ("telemecanic", "Телемеханик", 45),
     ("emergency_team", "Аварийная бригада", 50),
     ("engineer", "Инженер", 60),
     ("electrician", "Электромонтер", 70),
@@ -278,6 +288,7 @@ REQUEST_DISPATCHERS: list[tuple[str, int]] = [
 FULL_ACTION_MODULES = (
     "requests",
     "defects",
+    "tasks",
     "waybills",
     "objects",
     "projects",

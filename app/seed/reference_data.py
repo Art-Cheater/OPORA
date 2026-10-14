@@ -61,6 +61,7 @@ from app.models.auth.constants import (
     ROLE_DISPATCHER,
     ROLE_EXECUTOR,
     ROLE_IRZ_DISPLAY,
+    ROLE_TELEMECHANIC,
     ROLE_LABELS,
     ROLE_MASTER,
 )
@@ -138,6 +139,7 @@ class ReferenceDataService:
         (ROLE_DISPATCHER, ROLE_LABELS[ROLE_DISPATCHER], "Диспетчеризация заявок", True),
         (ROLE_MASTER, ROLE_LABELS[ROLE_MASTER], "Руководство бригадой", True),
         (ROLE_EXECUTOR, ROLE_LABELS[ROLE_EXECUTOR], "Исполнение заявок", True),
+        (ROLE_TELEMECHANIC, ROLE_LABELS[ROLE_TELEMECHANIC], "Телемеханика и выездные задачи", True),
         (ROLE_IRZ_DISPLAY, ROLE_LABELS[ROLE_IRZ_DISPLAY], "Только полноэкранная карта IRZ, без доступа к остальной системе", True),
     ]
 
@@ -177,6 +179,8 @@ class ReferenceDataService:
             "materials.view", "reports.view",
             "contractors.view", "eis.view", "agreements.view", "agreements.create", "agreements.delete",
             "inquiries.view", "inquiries.edit", "inquiries.delete", "inquiries.sync",
+            "tasks.view", "tasks.create", "tasks.edit", "tasks.delete",
+            "tasks.status_change", "tasks.file_upload", "tasks.file_delete",
         ],
         ROLE_DISPATCHER: [
             PERM_PROFILE_VIEW, PERM_PROFILE_EDIT, PERM_USERS_VIEW,
@@ -192,6 +196,7 @@ class ReferenceDataService:
             "contractors.view",
             "agreements.view", "agreements.create",
             "inquiries.view", "inquiries.edit", "inquiries.sync",
+            "tasks.view",
         ],
         ROLE_MASTER: [
             PERM_PROFILE_VIEW, PERM_PROFILE_EDIT,
@@ -207,6 +212,7 @@ class ReferenceDataService:
             "contractors.view",
             "agreements.view",
             "inquiries.view",
+            "tasks.view", "tasks.status_change", "tasks.file_upload",
         ],
         ROLE_EXECUTOR: [
             PERM_PROFILE_VIEW, PERM_PROFILE_EDIT,
@@ -215,6 +221,18 @@ class ReferenceDataService:
             PERM_DEFECTS_VIEW, PERM_WAYBILLS_VIEW,
             PERM_OBJECTS_VIEW, PERM_PROJECTS_VIEW, PERM_MESSENGER_USE, PERM_DOCUMENTS_USE, PERM_SEARCH_USE,
             "inquiries.view",
+            "tasks.view", "tasks.status_change",
+        ],
+        ROLE_TELEMECHANIC: [
+            PERM_PROFILE_VIEW, PERM_PROFILE_EDIT,
+            PERM_REQUESTS_VIEW, PERM_REQUESTS_EDIT,
+            PERM_OBJECTS_VIEW, PERM_PROJECTS_VIEW,
+            PERM_DEFECTS_VIEW, PERM_DEFECTS_CREATE, PERM_DEFECTS_EDIT,
+            PERM_DEFECTS_STATUS_CHANGE, PERM_DEFECTS_FILE_UPLOAD,
+            PERM_WAYBILLS_VIEW, PERM_WAYBILLS_CREATE, PERM_WAYBILLS_EDIT,
+            PERM_WAYBILLS_STATUS_CHANGE, "waybills.file_upload", "waybills.print",
+            PERM_MESSENGER_USE, PERM_DOCUMENTS_USE, PERM_SEARCH_USE,
+            "tasks.view", "tasks.status_change", "tasks.file_upload",
         ],
         ROLE_IRZ_DISPLAY: [PERM_IRZ_MAP_DISPLAY],
     }

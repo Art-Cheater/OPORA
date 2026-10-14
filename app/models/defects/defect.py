@@ -29,6 +29,7 @@ class Defect(BaseModel):
         Index("ix_defects_status_id", "status_id"),
         Index("ix_defects_category_id", "category_id"),
         Index("ix_defects_responsible_id", "responsible_id"),
+        Index("ix_defects_executor_id", "executor_id"),
         Index("ix_defects_address", "address"),
         Index("ix_defects_district", "district"),
         Index("ix_defects_settlement", "settlement"),
@@ -78,6 +79,11 @@ class Defect(BaseModel):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    executor_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     status: Mapped[DefectStatus] = relationship(
         "DefectStatus",
@@ -92,6 +98,10 @@ class Defect(BaseModel):
     responsible: Mapped[User | None] = relationship(
         "User",
         foreign_keys=[responsible_id],
+    )
+    executor: Mapped[User | None] = relationship(
+        "User",
+        foreign_keys=[executor_id],
     )
     history: Mapped[list[DefectHistory]] = relationship(
         "DefectHistory",

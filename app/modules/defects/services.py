@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, time
+from datetime import date, datetime, time
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -45,6 +45,8 @@ class DefectPayload:
     latitude: Decimal | None
     longitude: Decimal | None
     responsible_id: uuid.UUID | None
+    executor_id: uuid.UUID | None = None
+    due_at: datetime | None = None
     pp: str | None = None
     reported_date: date | None = None
     reported_time: time | None = None
@@ -59,6 +61,7 @@ class DefectService:
         "address",
         "district",
         "responsible_id",
+        "executor_id",
         "status_id",
         "pp",
     ]
@@ -114,6 +117,7 @@ class DefectService:
             "status_id": str(item.status_id),
             "category_id": str(item.category_id),
             "responsible_id": str(item.responsible_id) if item.responsible_id else None,
+            "executor_id": str(item.executor_id) if item.executor_id else None,
             "pp": item.pp,
         }
 
@@ -138,6 +142,10 @@ class DefectService:
         RequestService._prepare_address(payload)
         if payload.category_id is None:
             raise ValidationError("Укажите категорию дефекта.")
+        if payload.executor_id is not None:
+            from app.modules.tasks.services import TaskService
+
+            TaskService._ensure_executor(payload.executor_id)
 
     @classmethod
     def create(cls, payload: DefectPayload, user_id: uuid.UUID) -> Defect:
@@ -174,6 +182,7 @@ class DefectService:
             reported_time=payload.reported_time,
             category_id=payload.category_id,
             responsible_id=payload.responsible_id,
+            executor_id=payload.executor_id,
             pp=(payload.pp or "").strip() or None,
             status_id=status.id,
             created_by=user_id,
@@ -188,6 +197,9 @@ class DefectService:
         from app.core.address.work_map_point_service import WorkMapPointService
         from app.modules.requests.services import RequestService
         WorkMapPointService.sync(item, "defect", RequestService._geocode_latlng, user_id)
+        from app.modules.tasks.services import TaskService
+
+        TaskService.sync_from_defect(item, user_id, payload.due_at)
         cls._log_audit(user_id, AuditAction.CREATE.value, item.id, f"Создан дефект {item.number}", None, cls._snapshot(item))
         cls._log_history(item, user_id, "create", "Создан дефект")
         db.session.commit()
@@ -217,11 +229,15 @@ class DefectService:
         item.reported_time = payload.reported_time
         item.category_id = payload.category_id
         item.responsible_id = payload.responsible_id
+        item.executor_id = payload.executor_id
         item.pp = (payload.pp or "").strip() or None
         item.updated_by = user_id
         from app.core.address.work_map_point_service import WorkMapPointService
         from app.modules.requests.services import RequestService
         WorkMapPointService.sync(item, "defect", RequestService._geocode_latlng, user_id)
+        from app.modules.tasks.services import TaskService
+
+        TaskService.sync_from_defect(item, user_id, payload.due_at)
         cls._log_audit(user_id, AuditAction.UPDATE.value, item.id, f"Изменён дефект {item.number}", old, cls._snapshot(item))
         cls._log_history(item, user_id, "update", "Изменение дефекта", {"old": old, "new": cls._snapshot(item)})
         db.session.commit()
@@ -256,6 +272,9 @@ class DefectService:
             {"status": status_code},
         )
         cls._log_history(item, user_id, "status_change", comment, {"from": current, "to": status_code}, previous_id)
+        from app.modules.tasks.services import TaskService
+
+        TaskService.on_defect_status(item, status_code, user_id)
         if commit:
             db.session.commit()
         return item

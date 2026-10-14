@@ -14,6 +14,7 @@
                 <th>Категория</th>
                 {{ sortable_th("Статус", "status_id", sort_by, sort_dir) }}
                 <th>Ответственный</th>
+                <th>Исполнитель</th>
                 <th class="text-end"><i class="bi bi-three-dots"></i></th>
             </tr>
         </thead>
@@ -32,6 +33,7 @@
                 <td>{{ item.category.name if item.category else "—" }}</td>
                 <td>{{ request_status_badge(item.status) }}</td>
                 <td>{{ item.responsible.full_name if item.responsible else "—" }}</td>
+                <td>{{ item.executor.full_name if item.executor else "—" }}</td>
                 <td class="text-end">
                     <div class="dropdown table-row-menu" data-tour="row-actions">
                         <button type="button" class="table-actions__btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Действия">

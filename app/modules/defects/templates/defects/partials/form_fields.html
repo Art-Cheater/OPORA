@@ -6,6 +6,12 @@
     <div class="col-md-2">{{ form.reported_time.label(class="form-label") }}{{ form.reported_time(class="form-control", type="time", required=(mode == 'create')) }}</div>
     {{ modal_field(form.category_id, col=4, module='defects') }}
     {{ modal_field(form.responsible_id, col=4, module='defects') }}
+    {{ modal_field(form.executor_id, col=4, module='defects') }}
+    <div class="col-md-4">
+        {{ form.due_at.label(class="form-label") }}
+        {{ form.due_at(class="form-control", type="datetime-local") }}
+        <div class="form-text">Срок попадёт в задачу исполнителя.</div>
+    </div>
     {% if mode == 'edit' and current_user.has_permission('defects.status_change') %}
     {{ modal_field(form.status_code, col=4, module='defects', permission_field='status_id') }}
     {% endif %}

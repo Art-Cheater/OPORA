@@ -63,6 +63,7 @@ def build_work_plan_report(plan: WorkPlan) -> bytes:
     completed = [item for item in items if item.result == "completed"]
     completed_requests = [item for item in completed if item.request_id is not None]
     completed_defects = [item for item in completed if item.defect_id is not None]
+    completed_tasks = [item for item in completed if item.task_id is not None]
     excluded = [item for item in items if item.result == "excluded"]
 
     body = [
@@ -106,6 +107,16 @@ def build_work_plan_report(plan: WorkPlan) -> bytes:
             )
     else:
         body.append(_paragraph("Устранённых дефектов в плане нет."))
+
+    if completed_tasks:
+        body.extend([_paragraph(), _paragraph("Задачи", bold=True, size=26)])
+        for item in completed_tasks:
+            body.append(
+                _paragraph(
+                    f"• Задача {item.number_snapshot}: {item.description_snapshot or item.address_snapshot or 'без описания'}. "
+                    f"Завершена {format_local_dt(item.completed_at)}."
+                )
+            )
 
     if excluded:
         body.extend([_paragraph(), _paragraph("Исключённые работы", bold=True, size=26)])

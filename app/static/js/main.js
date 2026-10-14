@@ -695,6 +695,7 @@ function initInstantNav(sidebar, closeSidebar) {
         window.OporaRequestsJournal?.init?.();
         window.OporaWorkOrders?.init?.();
         window.OporaWorkPlanNew?.init?.();
+        window.OporaTasks?.init?.();
         window.OporaWorkPlanDetail?.init?.();
         window.OporaObjectForm?.init?.();
         if (document.getElementById("inquiryForwardCard")) {
@@ -710,6 +711,7 @@ function initInstantNav(sidebar, closeSidebar) {
         window.OporaList?.reset?.();
         window.OporaWorkOrders?.destroy?.();
         window.OporaWorkPlanNew?.destroy?.();
+        window.OporaTasks?.destroy?.();
         window.OporaWorkPlanDetail?.destroy?.();
         window.OporaObjectSurvey?.destroy?.();
         window.OporaRequestsForm?.destroy?.();

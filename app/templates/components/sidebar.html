@@ -43,6 +43,13 @@
                 <i class="bi bi-bar-chart-line"></i><span>Отслеживание работы</span>
             </a>
             {% endif %}
+            {% if current_user.has_permission('tasks.view') %}
+            <a href="{{ url_for('tasks.index') }}"
+               class="sidebar__link {% if request.endpoint and request.endpoint.startswith('tasks.') %}active{% endif %}">
+                <i class="bi bi-list-check"></i>
+                <span>{% if current_user.has_permission('tasks.create') %}Постановка задач{% else %}Задачи{% endif %}</span>
+            </a>
+            {% endif %}
             {% if current_user.has_permission('objects.view') %}
             <a href="{{ url_for('objects.index') }}"
                class="sidebar__link {% if request.endpoint and request.endpoint.startswith('objects.') %}active{% endif %}"

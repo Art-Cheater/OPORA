@@ -3,6 +3,7 @@
 from flask_wtf import FlaskForm
 from wtforms import (
     DateField,
+    DateTimeField,
     DecimalField,
     HiddenField,
     MultipleFileField,
@@ -74,6 +75,8 @@ class DefectForm(FlaskForm):
     longitude = DecimalField("Долгота", validators=[Optional()], places=7)
     coordinates_source = HiddenField(validators=[Optional(), Length(max=20)])
     responsible_id = SelectField("Ответственный", choices=[], validators=[Optional()], validate_choice=False)
+    executor_id = SelectField("Исполнитель", choices=[], validators=[Optional()], validate_choice=False)
+    due_at = DateTimeField("Срок выполнения", format="%Y-%m-%dT%H:%M", validators=[Optional()])
     status_code = SelectField("Статус", choices=[], validators=[Optional()], validate_choice=False)
     submit = SubmitField("Сохранить")
 

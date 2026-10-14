@@ -61,6 +61,8 @@ def _filters_from_request() -> WorkOrderFilter:
         "requests": "request",
         "defect": "defect",
         "defects": "defect",
+        "task": "task",
+        "tasks": "task",
         "villages": "villages",
         "village": "villages",
     }
@@ -560,8 +562,8 @@ def plan_add_item(plan_id: uuid.UUID):
     payload = request.get_json(silent=True) or request.form
     entity_type = (payload.get("entity_type") or "").strip()
     entity_id = _uuid_or_none(payload.get("entity_id"))
-    if entity_id is None or entity_type not in {"request", "defect"}:
-        return ajax_error("Выберите заявку или дефект.")
+    if entity_id is None or entity_type not in {"request", "defect", "task"}:
+        return ajax_error("Выберите заявку, дефект или задачу.")
     try:
         plan = WorkPlanService.get_owned(plan_id, current_user)
         WorkPlanService.add_item(plan, entity_type=entity_type, entity_id=entity_id, user=current_user)

@@ -29,6 +29,7 @@ from app.modules.waybills import waybills_bp
 from app.modules.work_orders import work_orders_bp
 from app.modules.search import search_bp
 from app.modules.tenders import tenders_bp
+from app.modules.tasks import tasks_bp
 from app.modules.wallpapers import wallpapers_bp
 from app.modules.audit import audit_bp
 from app.modules.devices import devices_bp
@@ -39,6 +40,7 @@ ALL_BLUEPRINTS = [
     auth_bp,
     requests_bp,
     defects_bp,
+    tasks_bp,
     work_orders_bp,
     waybills_bp,
     objects_bp,

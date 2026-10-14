@@ -46,6 +46,7 @@ from app.modules.defects.forms import (
 )
 from app.modules.defects.repositories import DefectFilter, DefectRepository
 from app.modules.defects.services import DefectPayload, DefectService
+from app.modules.tasks.services import TaskService, parse_due_at
 from app.modules.defects.workflow import ALLOWED_TRANSITIONS, can_transition
 from app.modules.requests.districts import normalize_request_district
 from app.modules.requests.repositories import RequestRepository
@@ -115,6 +116,8 @@ def _payload_from_form(form: DefectForm, entity=None) -> DefectPayload:
         latitude=coord("latitude"),
         longitude=coord("longitude"),
         responsible_id=_uuid_or_none(str(field("responsible_id", form.responsible_id.data, default="") or "")),
+        executor_id=_uuid_or_none(str(field("executor_id", form.executor_id.data, default="") or "")),
+        due_at=parse_due_at(form.due_at.data),
         pp=(field("pp", form.pp.data, default="") or "").strip() or None,
         reported_date=form.reported_date.data,
         reported_time=form.reported_time.data,
@@ -126,6 +129,9 @@ def _prepare_form(form: DefectForm) -> None:
     form.category_id.choices = [(str(c.id), c.name) for c in DefectRepository.get_categories()]
     form.responsible_id.choices = [("", "Не назначен")] + [
         (str(u.id), u.full_name) for u in DefectRepository.get_masters()
+    ]
+    form.executor_id.choices = [("", "Не назначен")] + [
+        (str(u.id), u.full_name) for u in TaskService.executors()
     ]
     form.status_code.choices = [(s.code, s.name) for s in DefectRepository.get_statuses()]
 
@@ -286,6 +292,7 @@ def detail(defect_id: uuid.UUID):
         active_assignments=active_assignments,
         completion_blank=completion_blank,
         map_points=map_points,
+        linked_task=TaskService.for_defect(item.id),
     )
 
 
@@ -302,6 +309,15 @@ def edit(defect_id: uuid.UUID):
     if request.method == "GET":
         form.category_id.data = str(item.category_id)
         form.responsible_id.data = str(item.responsible_id) if item.responsible_id else ""
+        form.executor_id.data = str(item.executor_id) if item.executor_id else ""
+        linked = TaskService.for_defect(item.id)
+        if linked is not None and linked.due_at is not None:
+            from zoneinfo import ZoneInfo
+
+            from app.models.base import as_utc_aware
+
+            local_due = as_utc_aware(linked.due_at).astimezone(ZoneInfo("Europe/Moscow"))
+            form.due_at.data = local_due.replace(tzinfo=None)
         form.district.data = normalize_request_district(item.district) or ""
         form.status_code.data = item.status.code if item.status else ""
     if form.validate_on_submit():
