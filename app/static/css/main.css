@@ -828,6 +828,46 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
     padding: 0.05rem 0.35rem;
 }
 .maplibregl-ctrl-group { border-radius: 8px; overflow: hidden; }
+.maplibregl-popup-content {
+  color: #1d1d1f;
+  background: #fff;
+}
+.maplibregl-popup-close-button { color: #14213d; font-size: 18px; }
+.opora-pin-popup .maplibregl-popup-content {
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(20, 33, 61, 0.16);
+}
+.opora-pin { color: #1d1d1f; min-width: 180px; }
+.opora-pin__head {
+  display: flex; align-items: center; gap: 8px;
+  color: #1d1d1f; font-size: 0.95rem; padding-right: 1rem;
+}
+.opora-pin__head strong { color: #1d1d1f; font-weight: 700; }
+.opora-pin__dot {
+  width: 14px; height: 14px; border-radius: 50%; flex: none;
+  border: 3px solid #14213d; box-sizing: border-box;
+}
+.opora-pin__addr, .opora-pin__status, .opora-pin__meta {
+  color: #3a4150; font-size: 0.875rem; line-height: 1.35; margin-top: 4px;
+}
+a.opora-pin__btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-top: 10px; padding: 8px 14px; border-radius: 999px;
+  background: #ffb81c; color: #14213d !important;
+  font-weight: 700; font-size: 0.875rem; text-decoration: none;
+}
+a.opora-pin__btn:hover { background: #ffc94d; color: #14213d !important; }
+.opora-pin__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.opora-pin__actions .opora-pin__btn { margin-top: 10px; }
+.opora-mk {
+  width: 28px; height: 28px; background: none; border: 0; cursor: pointer;
+}
+.opora-mk__dot {
+  position: absolute; inset: 5px; border-radius: 50%;
+  border: 3px solid #14213d; box-sizing: border-box;
+}
+.opora-mk__dot.is-ticket { inset: 8px; }
 .workbench__map-status {
   padding: 0.45rem 0.85rem 0.7rem;
   font-size: 0.8rem;

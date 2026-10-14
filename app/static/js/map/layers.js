@@ -24,15 +24,25 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
     paint: { "line-color": "#c45c26", "line-width": 5, "line-opacity": 0.9 },
   });
   map.addLayer({
+    id: "opora-cluster-halo",
+    type: "circle",
+    source: "opora-works",
+    filter: ["has", "point_count"],
+    paint: {
+      "circle-color": "rgba(255, 184, 28, 0.30)",
+      "circle-radius": ["step", ["get", "point_count"], 24, 20, 28, 100, 34],
+    },
+  });
+  map.addLayer({
     id: "opora-clusters",
     type: "circle",
     source: "opora-works",
     filter: ["has", "point_count"],
     paint: {
-      "circle-color": "#344054",
-      "circle-radius": ["step", ["get", "point_count"], 18, 20, 23, 100, 29],
-      "circle-stroke-width": 2,
-      "circle-stroke-color": "#ffffff",
+      "circle-color": "#ffb81c",
+      "circle-radius": ["step", ["get", "point_count"], 16, 20, 20, 100, 26],
+      "circle-stroke-width": 3,
+      "circle-stroke-color": "#14213d",
     },
   });
   map.addLayer({
@@ -43,9 +53,19 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
     layout: {
       "text-field": ["get", "point_count_abbreviated"],
       "text-font": ["Noto Sans Bold", "Noto Sans Regular"],
-      "text-size": 12,
+      "text-size": 13,
     },
-    paint: { "text-color": "#ffffff" },
+    paint: { "text-color": "#14213d" },
+  });
+  map.addLayer({
+    id: "opora-point-halo",
+    type: "circle",
+    source: "opora-works",
+    filter: ["!", ["has", "point_count"]],
+    paint: {
+      "circle-radius": ["case", ["==", ["get", "pin"], "ticket"], 13, 15],
+      "circle-color": ["get", "halo"],
+    },
   });
   map.addLayer({
     id: "opora-points",
@@ -53,11 +73,10 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
     source: "opora-works",
     filter: ["!", ["has", "point_count"]],
     paint: {
-      "circle-radius": ["case", ["get", "in_plan"], 10, 8],
+      "circle-radius": ["case", ["==", ["get", "pin"], "ticket"], 6, 8],
       "circle-color": ["get", "color"],
-      "circle-stroke-width": 2,
-      "circle-stroke-color": "#ffffff",
-      "circle-opacity": 0.96,
+      "circle-stroke-width": 3,
+      "circle-stroke-color": ["get", "stroke"],
     },
   });
   map.addSource("opora-selected", { type: "geojson", data: window.OporaMapKit.collection([]) });
@@ -66,10 +85,10 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
     type: "circle",
     source: "opora-selected",
     paint: {
-      "circle-radius": 14,
+      "circle-radius": 18,
       "circle-color": "transparent",
       "circle-stroke-width": 3,
-      "circle-stroke-color": "#111827",
+      "circle-stroke-color": ["coalesce", ["get", "color"], "#ffb81c"],
     },
   });
   map.addSource("opora-entrances", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -79,9 +98,9 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
     source: "opora-entrances",
     minzoom: window.OporaMapKit.readConfig().entranceMinZoom,
     paint: {
-      "circle-radius": 4,
-      "circle-color": "#7c3aed",
-      "circle-stroke-width": 1,
+      "circle-radius": 5,
+      "circle-color": "#3d5a80",
+      "circle-stroke-width": 2,
       "circle-stroke-color": "#ffffff",
     },
   });

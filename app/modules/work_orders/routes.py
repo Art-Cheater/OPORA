@@ -363,6 +363,16 @@ def plan_detail_json(plan_id: uuid.UUID):
         return ajax_error(str(exc), status=403)
 
 
+def _entity_page_url(entity_type: str | None, entity_id: str | None) -> str:
+    if not entity_id:
+        return ""
+    if entity_type == "defect":
+        return f"/defects/{entity_id}"
+    if entity_type == "task":
+        return f"/tasks/{entity_id}"
+    return f"/requests/{entity_id}"
+
+
 @work_orders_bp.route("/plans/<uuid:plan_id>/map.json")
 @login_required
 @permission_required(PERM_WAYBILLS_VIEW)
@@ -379,7 +389,9 @@ def plan_map_json(plan_id: uuid.UUID):
         {
             "id": item["entity_id"], "type": item["entity_type"], "number": item["number"],
             "address": item.get("address"), "lat": item.get("lat"), "lng": item.get("lng"),
-            "status": item.get("status"), "pp": item.get("pp"), "in_plan": True, "color": "green",
+            "status": item.get("status"), "status_code": item.get("status_code"), "pp": item.get("pp"),
+            "in_plan": True, "result": item.get("result"),
+            "url": _entity_page_url(item.get("entity_type"), item.get("entity_id")),
             "routable": item.get("result") != "excluded",
         }
         for item in payload["items"] if item.get("lat") is not None and item.get("lng") is not None

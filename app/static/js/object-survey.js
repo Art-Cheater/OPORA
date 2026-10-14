@@ -1,6 +1,5 @@
 /* Обследование объекта: свои опоры + серая подложка городских (IRZ), без записи в мониторинг. */
 window.OporaObjectSurvey = (() => {
-  const KIND_COLOR = { existing: "#6c757d", planned: "#198754" };
   const TYPE_LABEL = { concrete: "ЖБ", metal: "Металлическая", other: "Другое" };
   const KIND_LABEL = { existing: "Существующая", planned: "Новая" };
   let map, markers = new Map(), geoWatch, cityTimer, root, poles = [], loosePhotos = [], selectedId = null, noteTimer = 0;
@@ -178,23 +177,17 @@ window.OporaObjectSurvey = (() => {
 
   function popupHtml(pole) {
     const flags = (pole.flags || []).map((flag) => flag.label).join(", ");
-    const note = pole.note ? `\n${pole.note}` : "";
-    const photos = pole.photo_count ? `\nФото: ${pole.photo_count}` : "";
-    const extra = flags ? `\n${flags}` : "";
-    return `№${displayNumber(pole)} · ${KIND_LABEL[pole.kind] || pole.kind} · ${TYPE_LABEL[pole.pole_type] || pole.pole_type}${extra}${note}${photos}`;
-  }
-
-  function markerColor(kind) {
-    return KIND_COLOR[kind] || KIND_COLOR.existing;
+    return [KIND_LABEL[pole.kind] || pole.kind, TYPE_LABEL[pole.pole_type] || pole.pole_type, flags, pole.note, pole.photo_count ? `Фото: ${pole.photo_count}` : ""].filter(Boolean).join(" · ");
   }
 
   function upsertMarker(pole) {
     if (!map || !window.maplibregl) return;
     const prev = markers.get(pole.id);
     prev?.remove();
-    const marker = new window.maplibregl.Marker({ color: markerColor(pole.kind), draggable: canEdit() })
+    const pin = { type: "object", in_plan: pole.kind === "planned", number: displayNumber(pole), address: popupHtml(pole) };
+    const marker = new window.maplibregl.Marker({ element: window.OporaMapKit.pinElement(pin), anchor: "center", draggable: canEdit() })
       .setLngLat([pole.lng, pole.lat])
-      .setPopup(new window.maplibregl.Popup({ offset: 12 }).setText(popupHtml(pole)))
+      .setPopup(new window.maplibregl.Popup({ offset: 16, className: "opora-pin-popup" }).setHTML(window.OporaMapKit.popupHtml(pin)))
       .addTo(map);
     marker._surveyId = pole.id;
     marker.getElement().addEventListener("click", (event) => {

@@ -24,9 +24,11 @@ window.OporaAgreementMap = {
     };
     const esc = window.OporaMapKit.escapeHtml;
     const popupHtml = (point) => {
-      const number = point.number ? `№ ${esc(point.number)}` : esc(point.title);
-      const fileLink = point.file_url ? `<div class="mt-2"><a href="${esc(point.file_url)}">Скачать договор</a></div>` : "";
-      return `<div class="agreement-map-popup"><div class="fw-semibold">${esc(point.customer)}</div><div class="mt-1"><a href="${esc(point.url)}">${number}</a></div>${point.subject ? `<div class="text-muted small mt-1">${esc(point.subject)}</div>` : ""}<div class="small mt-2"><span class="text-muted">Срок:</span> ${esc(point.period)}</div><div class="mt-2">${esc(point.address)}</div><div class="small mt-2">Крепления: ${esc(point.mounts ?? "—")} · Опоры: ${esc(point.poles ?? "—")}</div>${point.note ? `<div class="small mt-1">${esc(point.note)}</div>` : ""}${fileLink}</div>`;
+      const style = window.OporaMapKit.markerStyle({ ...point, type: "agreement" });
+      const number = point.number ? `№ ${esc(point.number)}` : esc(point.title || "Договор");
+      const fileLink = point.file_url ? `<a class="opora-pin__btn" href="${esc(point.file_url)}">Скачать договор</a>` : "";
+      const open = point.url ? `<a class="opora-pin__btn" href="${esc(point.url)}">Открыть договор</a>` : "";
+      return `<div class="opora-pin"><div class="opora-pin__head"><span class="opora-pin__dot" style="background:${esc(style.color)};border-color:${esc(style.stroke)};box-shadow:0 0 0 4px ${esc(style.halo)}"></span><strong>${esc(point.customer || number)}</strong></div><div class="opora-pin__addr">${number}</div>${point.subject ? `<div class="opora-pin__addr">${esc(point.subject)}</div>` : ""}<div class="opora-pin__meta">Срок: ${esc(point.period || "—")}</div><div class="opora-pin__addr">${esc(point.address || "")}</div><div class="opora-pin__meta">Крепления: ${esc(point.mounts ?? "—")} · Опоры: ${esc(point.poles ?? "—")}</div>${point.note ? `<div class="opora-pin__meta">${esc(point.note)}</div>` : ""}<div class="opora-pin__actions">${open}${fileLink}</div></div>`;
     };
     const paint = (data) => {
       if (!this._map?.getSource("agreements")) return;
@@ -91,23 +93,42 @@ window.OporaAgreementMap = {
       this._map = map;
       map.addSource("agreements", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
+        id: "agreements-halo",
+        type: "circle",
+        source: "agreements",
+        paint: { "circle-radius": 15, "circle-color": "rgba(255, 184, 28, 0.28)" },
+      });
+      map.addLayer({
         id: "agreements-points",
         type: "circle",
         source: "agreements",
         paint: {
           "circle-radius": 8,
           "circle-color": ["get", "color"],
-          "circle-stroke-width": 1,
-          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#14213d",
         },
       });
-      map.on("click", "agreements-points", (event) => {
+      let card = null;
+      let opening = false;
+      const openAgreement = (event) => {
+        if (opening) return;
+        opening = true;
+        queueMicrotask(() => { opening = false; });
         const feature = event.features?.[0];
         if (!feature) return;
-        new window.maplibregl.Popup({ maxWidth: "320px" }).setLngLat(feature.geometry.coordinates).setHTML(popupHtml(feature.properties)).addTo(map);
-      });
+        card?.remove();
+        card = new window.maplibregl.Popup({ maxWidth: "320px", offset: 16, className: "opora-pin-popup" })
+          .setLngLat(feature.geometry.coordinates)
+          .setHTML(popupHtml(feature.properties))
+          .addTo(map);
+      };
+      map.on("click", "agreements-points", openAgreement);
+      map.on("click", "agreements-halo", openAgreement);
       map.on("mouseenter", "agreements-points", () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseenter", "agreements-halo", () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", "agreements-points", () => { map.getCanvas().style.cursor = ""; });
+      map.on("mouseleave", "agreements-halo", () => { map.getCanvas().style.cursor = ""; });
       load();
     }).catch(() => setStatus("Карта недоступна: не удалось загрузить MapLibre."));
   },

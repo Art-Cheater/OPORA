@@ -14,6 +14,7 @@ window.OporaMap = (() => {
   let entranceController = null;
   let routeController = null;
   let entranceTimer = 0;
+  let popup = null;
   const nearbyIds = new Set();
 
   function status(text, error = false) {
@@ -31,6 +32,14 @@ window.OporaMap = (() => {
     }));
   }
 
+  function showPopup(lib, lngLat, html) {
+    popup?.remove();
+    popup = new lib.Popup({ maxWidth: "300px", offset: 16, className: "opora-pin-popup" })
+      .setLngLat(lngLat)
+      .setHTML(html)
+      .addTo(map);
+  }
+
   function bindInteractions(lib) {
     map.on("click", "opora-clusters", (event) => {
       const feature = map.queryRenderedFeatures(event.point, { layers: ["opora-clusters"] })[0];
@@ -39,22 +48,21 @@ window.OporaMap = (() => {
         if (!error) map.easeTo({ center: feature.geometry.coordinates, zoom });
       });
     });
-    map.on("click", "opora-points", (event) => {
+    let openingPoint = false;
+    const openPoint = (event) => {
+      if (openingPoint) return;
+      openingPoint = true;
+      queueMicrotask(() => { openingPoint = false; });
       const feature = event.features?.[0];
       if (!feature) return;
       const point = { ...feature.properties, lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] };
       selected = point;
       map.getSource("opora-selected").setData(kit().collection([point]));
-      const esc = kit().escapeHtml;
-      const title = point.number ? `№ ${esc(point.number)}` : esc(point.address || "Точка");
-      const quality = point.quality ? `<div>Точность: ${esc(point.quality)}</div>` : "";
-      const link = point.url ? `<div class="mt-1"><a href="${esc(point.url)}">Открыть</a></div>` : "";
-      new lib.Popup({ maxWidth: "280px" })
-        .setLngLat(feature.geometry.coordinates)
-        .setHTML(`<div><strong>${title}</strong><div>${esc(point.address || "")}</div>${quality}${link}</div>`)
-        .addTo(map);
+      showPopup(lib, feature.geometry.coordinates, kit().popupHtml(point));
       container.dispatchEvent(new CustomEvent("opora:select-work", { bubbles: true, detail: { point } }));
-    });
+    };
+    map.on("click", "opora-points", openPoint);
+    map.on("click", "opora-point-halo", openPoint);
     map.on("click", "opora-entrances", (event) => {
       const feature = event.features?.[0];
       if (!feature) return;
@@ -62,14 +70,11 @@ window.OporaMap = (() => {
       const esc = kit().escapeHtml;
       const house = props.address_text || [props.street, props.house].filter(Boolean).join(", д. ");
       const entrance = props.ref ? esc(props.ref) : "номер не указан";
-      const kind = props.entrance_type && props.entrance_type !== "yes" ? `<div>Вход: ${esc(props.entrance_type)}</div>` : "";
-      const named = props.name ? `<div>${esc(props.name)}</div>` : "";
-      new lib.Popup({ maxWidth: "260px" })
-        .setLngLat(feature.geometry.coordinates)
-        .setHTML(`<div><div>Дом: ${esc(house || "—")}</div><div>Подъезд: ${entrance}</div>${kind}${named}<div>${esc(props.lat)}, ${esc(props.lon)}</div></div>`)
-        .addTo(map);
+      const kind = props.entrance_type && props.entrance_type !== "yes" ? `<div class="opora-pin__addr">Вход: ${esc(props.entrance_type)}</div>` : "";
+      const named = props.name ? `<div class="opora-pin__addr">${esc(props.name)}</div>` : "";
+      showPopup(lib, feature.geometry.coordinates, `<div class="opora-pin"><div class="opora-pin__head"><strong>Подъезд</strong></div><div class="opora-pin__addr">Дом: ${esc(house || "—")}</div><div class="opora-pin__addr">Подъезд: ${entrance}</div>${kind}${named}</div>`);
     });
-    ["opora-clusters", "opora-points", "opora-entrances"].forEach((layer) => {
+    ["opora-clusters", "opora-cluster-halo", "opora-points", "opora-point-halo", "opora-entrances"].forEach((layer) => {
       map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
     });
@@ -231,6 +236,8 @@ window.OporaMap = (() => {
     entranceController = null;
     routeController?.abort();
     routeController = null;
+    popup?.remove();
+    popup = null;
     kit().destroyMap?.(map);
     map = null;
     container = null;

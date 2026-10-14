@@ -29,7 +29,7 @@ window.OporaManualCoordinatePicker = (() => {
         map.addControl(new window.maplibregl.NavigationControl(), "top-left");
         const place = (coords) => {
           selected = coords;
-          if (marker) marker.setLngLat(coords); else marker = new window.maplibregl.Marker({ color: "#198754" }).setLngLat(coords).addTo(map);
+          if (marker) marker.setLngLat(coords); else marker = new window.maplibregl.Marker({ element: window.OporaMapKit.pinElement({ type: "object" }), anchor: "center" }).setLngLat(coords).addTo(map);
           modal.querySelector("[data-save-point]").disabled = false;
           const note = modal.querySelector("[data-reverse-status]");
           const useAddress = modal.querySelector("[data-use-address]");

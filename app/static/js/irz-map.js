@@ -163,11 +163,14 @@
           'text-line-height': 1.1, 'text-padding': 2, 'icon-image': ['concat', 'irz-box-', ['get', 'type']],
           'icon-text-fit': 'both', 'symbol-sort-key': ['get', 'priority'], visibility: labels && devices ? 'visible' : 'none'},
         paint: {'text-color': '#111827'}});
+      map.addLayer({id: 'irz-lamp-glow', type: 'circle', source: SOURCE,
+        paint: {'circle-radius': lampRadius + 7, 'circle-color': ['match', ['get', 'status'],
+          'ON', 'rgba(34,197,94,0.28)', 'OFF', 'rgba(156,163,175,0.22)', 'CRITICAL', 'rgba(220,38,38,0.28)', 'rgba(250,204,21,0.32)']}});
       map.addLayer({id: 'irz-lamps', type: 'circle', source: SOURCE,
         layout: {'circle-sort-key': ['-', 10, ['get', 'priority']]},
         paint: {'circle-radius': lampRadius, 'circle-color': ['match', ['get', 'status'],
           'ON', LAMP.ON, 'OFF', LAMP.OFF, 'CRITICAL', LAMP.CRITICAL, LAMP.PROBLEM],
-        'circle-stroke-color': '#ffffff', 'circle-stroke-width': Math.max(1.5, lampRadius / 3.5)}});
+        'circle-stroke-color': '#14213d', 'circle-stroke-width': 2.5}});
     }
     function hits(point, layers) {
       const pad = 4, box = [[point.x - pad, point.y - pad], [point.x + pad, point.y + pad]];
@@ -180,7 +183,7 @@
         map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
       });
       map.on('click', (event) => {
-        const found = [...new Set(hits(event.point, ['irz-lamps', 'irz-boxes']).map((feature) => feature.properties.id))]
+        const found = [...new Set(hits(event.point, ['irz-lamps', 'irz-lamp-glow', 'irz-boxes']).map((feature) => feature.properties.id))]
           .map((id) => byId.get(id)).filter(Boolean);
         if (found.length) {
           openPopup(found);
@@ -256,6 +259,7 @@
     }
     function applyVisibility() {
       if (!loaded) return;
+      map.setLayoutProperty('irz-lamp-glow', 'visibility', devices ? 'visible' : 'none');
       map.setLayoutProperty('irz-lamps', 'visibility', devices ? 'visible' : 'none');
       map.setLayoutProperty('irz-halo', 'visibility', devices ? 'visible' : 'none');
       map.setLayoutProperty('irz-boxes', 'visibility', devices && labels ? 'visible' : 'none');

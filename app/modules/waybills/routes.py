@@ -308,6 +308,7 @@ def map_json(waybill_id: uuid.UUID):
                 "lng": float(stop.longitude),
                 "type": "request" if stop.request_id else "defect",
                 "number": stop.request.number if stop.request else (stop.defect.number if stop.defect else ""),
+                "url": f"/requests/{stop.request_id}" if stop.request_id else (f"/defects/{stop.defect_id}" if stop.defect_id else ""),
             }
         )
     return jsonify({"points": points, "remaining": 0})

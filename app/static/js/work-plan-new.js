@@ -87,7 +87,15 @@ window.OporaWorkPlanNew = {
       if (!mapToggle?.checked || !mapWrap || mapWrap.hidden) return;
       window.OporaOpsMap?.init?.();
       window.OporaOpsMap?.setPoints?.(items.filter((item) => item.lat != null && item.lng != null).map((item) => ({
-        id: item.entity_id, type: item.entity_type, number: item.number, address: item.address, lat: item.lat, lng: item.lng, color: item.entity_type === "defect" ? "red" : "blue", in_plan: true,
+        id: item.entity_id,
+        type: item.entity_type,
+        number: item.number,
+        address: item.address,
+        lat: item.lat,
+        lng: item.lng,
+        status_code: item.status_code || "",
+        in_plan: true,
+        url: item.url || (item.entity_type === "defect" ? `/defects/${item.entity_id}` : item.entity_type === "task" ? `/tasks/${item.entity_id}` : `/requests/${item.entity_id}`),
       })));
     }
 
