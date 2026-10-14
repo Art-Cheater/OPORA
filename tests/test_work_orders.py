@@ -123,8 +123,8 @@ def test_work_orders_access(client):
     assert 'id="opsMap"' in html
     assert "js/ops-map.js" in html
     assert "vendor/leaflet/leaflet.js" not in html
-    assert "Построить маршрут" not in html
-    assert 'id="workRouteBtn"' not in html
+    assert "Построить маршрут" in html
+    assert 'id="workRouteBtn"' in html
     assert "js/ops-map.js" in html
     assert "/work-orders/plans/new" not in html
     _login(client, "executor@test.local")
@@ -157,7 +157,7 @@ def test_routing_service_returns_geojson_or_safe_unavailable(app, monkeypatch):
         assert route["geometry"]["type"] == "LineString"
         assert route["distance_m"] == 12450
         assert route["duration_s"] == 1240
-        app.config["ROUTING_BASE_URL"] = ""
+        app.config.update(ROUTING_PROVIDER="off", ROUTING_BASE_URL="")
         assert RoutingService.route([(58.603, 49.668), (58.605, 49.67)]) is None
 
 
@@ -815,6 +815,10 @@ def test_director_views_another_masters_plan_without_editing(client, app):
     assert "26-911" in html
     assert "Заявка" in html
     assert "js-plan-complete" not in html
+    assert 'id="opsMap"' in html
+    assert 'data-kind="plan"' in html
+    assert 'id="planRouteSummary"' in html
+    assert "может быть неточной" in html
     index = client.get("/work-orders/plans/").get_data(as_text=True)
     assert "Планы работ" in index
     assert plan["number"] in index

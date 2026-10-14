@@ -12,8 +12,10 @@ window.OporaWorkPlanDetail = {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
     const planList = root.querySelector(".plan-detail-list");
     const addPanel = document.getElementById("planAddPanel");
-    // Существующие пункты всегда идут раньше кандидатов и в DOM, и на экране.
-    if (planList && addPanel) planList.after(addPanel);
+    const split = root.querySelector(".plan-page__split");
+    // Форма добавления не должна вставать внутрь колонки со списком.
+    if (addPanel && split) split.after(addPanel);
+    else if (planList && addPanel) planList.after(addPanel);
     const addForm = document.getElementById("planAddSearch");
     const addResults = document.getElementById("planAddResults");
     const addRelatedWrap = document.getElementById("planAddRelatedWrap");

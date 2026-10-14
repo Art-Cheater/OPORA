@@ -5,10 +5,14 @@ window.OporaMap = (() => {
   let container = null;
   let points = [];
   let route = null;
+  let routeNote = "";
+  let routeError = false;
+  let routeKey = "";
   let selected = null;
   let hasFitted = false;
   let fetchController = null;
   let entranceController = null;
+  let routeController = null;
   let entranceTimer = 0;
   const nearbyIds = new Set();
 
@@ -105,16 +109,102 @@ window.OporaMap = (() => {
       });
   }
 
+  function hasRouteGeometry(geometry) {
+    if (!geometry || !Array.isArray(geometry.coordinates)) return false;
+    if (geometry.type === "LineString") return geometry.coordinates.length > 1;
+    if (geometry.type === "MultiLineString") return geometry.coordinates.some((line) => Array.isArray(line) && line.length > 1);
+    return false;
+  }
+
+  function routeStops(rows) {
+    return (rows || []).filter((point) => {
+      if (point.routable === false || point.routable === "false") return false;
+      const lat = Number(point.lat);
+      const lng = Number(point.lng);
+      return Number.isFinite(lat) && Number.isFinite(lng);
+    });
+  }
+
+  function routeCoordinates(geometry) {
+    if (!hasRouteGeometry(geometry)) return [];
+    if (geometry.type === "LineString") return geometry.coordinates;
+    return geometry.coordinates.flat();
+  }
+
+  function formatRoute(body) {
+    const distance = Number(body.distance_m || 0);
+    const duration = Number(body.duration_s || 0);
+    const parts = [];
+    if (distance) parts.push(`${(distance / 1000).toFixed(1).replace(".", ",")} км`);
+    if (duration) parts.push(`${Math.max(1, Math.ceil(duration / 60))} мин`);
+    return parts.length ? `Около ${parts.join(" · ")}` : "Маршрут построен";
+  }
+
+  function updatePlanDistance() {
+    const node = document.getElementById("planRouteSummary");
+    if (!node || container?.dataset.kind !== "plan") return;
+    if (routeError && routeNote) {
+      node.textContent = routeNote;
+      return;
+    }
+    if (hasRouteGeometry(route) && routeNote) {
+      node.textContent = routeNote;
+      return;
+    }
+    if (routeStops(points).length < 2) {
+      node.textContent = "Маршрут не построен: меньше двух точек с координатами.";
+      return;
+    }
+    node.textContent = "Считаем километраж…";
+  }
+
+  function maybeBuildRoute() {
+    const kind = container?.dataset.kind;
+    if (kind !== "plan" && kind !== "route") return;
+    const stops = routeStops(points);
+    const key = stops.map((point) => `${Number(point.lat).toFixed(5)},${Number(point.lng).toFixed(5)}`).join(";");
+    if (key === routeKey) return;
+    routeKey = key;
+    routeController?.abort();
+    route = null;
+    routeNote = "";
+    routeError = false;
+    render();
+    if (stops.length < 2) return;
+    routeController = new AbortController();
+    const current = key;
+    window.OporaMapKit.routing.build(
+      stops.map((point) => ({ lat: Number(point.lat), lon: Number(point.lng), id: point.id })),
+      { signal: routeController.signal },
+    ).then((body) => {
+      if (current !== routeKey || !hasRouteGeometry(body.geometry)) {
+        if (current === routeKey) throw new Error(body.message || "Не удалось построить маршрут.");
+        return;
+      }
+      route = body.geometry;
+      routeNote = formatRoute(body);
+      routeError = false;
+      render({ fit: true });
+    }).catch((error) => {
+      if (error.name === "AbortError" || current !== routeKey) return;
+      route = null;
+      routeNote = error.message || "Не удалось построить маршрут.";
+      routeError = true;
+      render();
+    });
+  }
+
   function render({ fit = false } = {}) {
+    updatePlanDistance();
     if (!map?.isStyleLoaded()) return;
     const rows = decorated(points);
     map.getSource("opora-works")?.setData(kit().collection(rows));
     map.getSource("opora-selected")?.setData(selected ? kit().collection([selected]) : kit().collection([]));
     map.getSource("opora-route")?.setData({
       type: "FeatureCollection",
-      features: route?.type === "LineString" ? [{ type: "Feature", geometry: route, properties: {} }] : [],
+      features: hasRouteGeometry(route) ? [{ type: "Feature", geometry: route, properties: {} }] : [],
     });
-    const coords = kit().collection(rows).features.map((feature) => feature.geometry.coordinates);
+    const coords = kit().collection(rows).features.map((feature) => feature.geometry.coordinates).concat(routeCoordinates(route));
     if ((fit || !hasFitted) && coords.length) {
       if (coords.length === 1) map.jumpTo({ center: coords[0], zoom: 16 });
       else {
@@ -126,9 +216,10 @@ window.OporaMap = (() => {
     const legend = container?.dataset.kind === "workbench"
       ? "Синие — заявки, красные — дефекты, зелёные — в плане, бирюзовые — рядом."
       : "";
-    status(coords.length
-      ? `Отметок на карте: ${coords.length}. ${legend}`.trim()
-      : "Координаты не заданы.");
+    const base = coords.length
+      ? `Отметок на карте: ${kit().collection(rows).features.length}. ${legend}`.trim()
+      : "Координаты не заданы.";
+    status(routeNote ? `${base} ${routeNote}` : base, routeError);
     map.resize();
   }
 
@@ -138,11 +229,16 @@ window.OporaMap = (() => {
     window.clearTimeout(entranceTimer);
     fetchController = null;
     entranceController = null;
+    routeController?.abort();
+    routeController = null;
     kit().destroyMap?.(map);
     map = null;
     container = null;
     points = [];
     route = null;
+    routeNote = "";
+    routeError = false;
+    routeKey = "";
     selected = null;
     hasFitted = false;
   }
@@ -198,6 +294,7 @@ window.OporaMap = (() => {
         })) || [];
         if (selected && !points.some((point) => String(point.id || point.entity_id) === String(selected.id))) selected = null;
         render({ fit: fit || !hasFitted });
+        maybeBuildRoute();
         return data;
       })
       .catch((error) => {
@@ -209,6 +306,7 @@ window.OporaMap = (() => {
     points = rows || [];
     if (selected && !points.some((point) => String(point.id || point.entity_id) === String(selected.id))) selected = null;
     render();
+    maybeBuildRoute();
   }
 
   function setNearby(ids) {
@@ -217,14 +315,28 @@ window.OporaMap = (() => {
     render();
   }
 
-  function setRoute(routePoints, geometry) {
-    route = geometry?.type === "LineString" ? geometry : null;
+  function fitCoordinates(coords) {
+    if (!map?.isStyleLoaded() || coords.length < 2) return;
+    const bounds = coords.reduce((value, coord) => value.extend(coord), new window.maplibregl.LngLatBounds(coords[0], coords[0]));
+    map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });
+  }
+
+  function setRoute(routePoints, geometry, meta) {
+    route = hasRouteGeometry(geometry) ? geometry : null;
+    routeNote = route && meta ? formatRoute(meta) : "";
+    routeError = false;
     render();
+    if (route) fitCoordinates(routeCoordinates(route));
     return (routePoints || []).filter((point) => point.lat != null && point.lng != null).length;
   }
 
   function clearRoute() {
+    routeController?.abort();
+    routeController = null;
     route = null;
+    routeNote = "";
+    routeError = false;
+    routeKey = "";
     render();
   }
 

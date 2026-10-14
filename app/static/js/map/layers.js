@@ -15,6 +15,14 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
     clusterMaxZoom: 14,
     clusterRadius: 48,
   });
+  map.addSource("opora-route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({
+    id: "opora-route-line",
+    type: "line",
+    source: "opora-route",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#c45c26", "line-width": 5, "line-opacity": 0.9 },
+  });
   map.addLayer({
     id: "opora-clusters",
     type: "circle",
@@ -63,13 +71,6 @@ window.OporaMapKit.addWorkLayers = function addWorkLayers(map) {
       "circle-stroke-width": 3,
       "circle-stroke-color": "#111827",
     },
-  });
-  map.addSource("opora-route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  map.addLayer({
-    id: "opora-route-line",
-    type: "line",
-    source: "opora-route",
-    paint: { "line-color": "#c45c26", "line-width": 5, "line-opacity": 0.9 },
   });
   map.addSource("opora-entrances", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({

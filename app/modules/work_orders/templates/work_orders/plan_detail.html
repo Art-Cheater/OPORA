@@ -64,12 +64,6 @@
 
     <p class="plan-page__flash" id="planFlash" aria-live="polite"></p>
 
-    <section class="plan-card plan-card--wide" aria-label="Карта плана">
-        <h2>Карта и маршрут</h2>
-        <div id="opsMap" data-kind="plan" data-src="{{ url_for('work_orders.plan_map_json', plan_id=plan.id) }}"></div>
-        <p id="opsMapStatus" class="plan-empty">Загрузка карты…</p>
-    </section>
-
     {% if can_manage_plans %}
     <section class="plan-card plan-card--wide plan-add" id="planAddPanel" hidden>
         <div class="plan-card__head">
@@ -98,7 +92,15 @@
     </section>
     {% endif %}
 
-    <div class="plan-detail-list">
+    <div class="plan-page__split">
+        <section class="plan-card plan-card--wide plan-route" aria-label="Карта и маршрут">
+            <h2>Маршрут</h2>
+            <p id="planRouteSummary" class="plan-route__km">Считаем километраж…</p>
+            <p class="plan-route__note">Расстояние по дороге между точками плана. Цифра приблизительная и может быть неточной.</p>
+            <div id="opsMap" data-kind="plan" data-src="{{ url_for('work_orders.plan_map_json', plan_id=plan.id) }}"></div>
+            <p id="opsMapStatus" class="plan-empty">Загрузка карты…</p>
+        </section>
+        <div class="plan-detail-list">
         {% for item in works %}
         <article class="plan-work" data-result="{{ item.result }}" data-item-id="{{ item.id }}">
             <div class="plan-work__top">
@@ -129,6 +131,7 @@
             {% endif %}
         </article>
         {% endfor %}
+        </div>
     </div>
 </div>
 

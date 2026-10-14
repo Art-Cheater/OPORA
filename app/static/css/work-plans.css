@@ -304,6 +304,31 @@ a.tracking-row:hover { border-color: var(--opora-primary); }
   background: var(--opora-primary);
 }
 .plan-progress p { margin: 0.45rem 0 0; color: var(--opora-text-muted); }
+.plan-page__split {
+  display: grid;
+  grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.plan-route { position: sticky; top: 0.75rem; }
+.plan-route__km {
+  margin: 0 0 0.2rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.plan-route__note {
+  margin: 0 0 0.75rem;
+  color: var(--opora-text-muted);
+  font-size: 0.85rem;
+}
+.plan-route #opsMap {
+  height: 420px;
+  min-height: 320px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #e7eef2;
+}
 .plan-detail-list { display: flex; flex-direction: column; gap: 0.75rem; }
 .plan-work {
   background: var(--opora-card);
@@ -330,7 +355,10 @@ a.tracking-row:hover { border-color: var(--opora-primary); }
 .plan-work__note { margin: 0.25rem 0 0; color: var(--opora-text-muted); }
 .plan-work__actions { display: flex; justify-content: flex-end; gap: 0.45rem; margin-top: 0.85rem; }
 @media (max-width: 991.98px) {
-  .plan-page__grid { grid-template-columns: 1fr; }
+  .plan-page__grid,
+  .plan-page__split { grid-template-columns: 1fr; }
+  .plan-route { position: static; }
+  .plan-route #opsMap { height: 280px; min-height: 220px; }
   .plan-page__hero--row { flex-direction: column; align-items: flex-start; }
   .plan-page__bar { left: 1rem; right: 1rem; }
   .plan-nearby-toggle { left: 50%; }

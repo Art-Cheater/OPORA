@@ -38,6 +38,20 @@ def _data_files(directory: str) -> tuple[str, str]:
         return "not found", "not found"
 
 
+def _routing_line(config) -> str:
+    provider = str(config.get("ROUTING_PROVIDER") or "").strip().lower()
+    if provider in {"", "off", "none", "disabled"}:
+        return "Disabled / not in current scope"
+    base = str(config.get("ROUTING_BASE_URL") or "").strip().rstrip("/")
+    if provider == "valhalla" and base in {"", "https://router.project-osrm.org"}:
+        base = str(config.get("VALHALLA_BASE_URL") or "").strip()
+    if provider == "osrm" and not base:
+        base = "https://router.project-osrm.org"
+    if provider not in {"osrm", "valhalla"} or not base:
+        return "Disabled / not in current scope"
+    return f"Provider: {provider}"
+
+
 def geo_status_lines(config, *, reachable: bool | None = None) -> list[str]:
     settlements = _count(GeoSettlement)
     streets = _count(GeoStreet)
@@ -82,7 +96,7 @@ def geo_status_lines(config, *, reachable: bool | None = None) -> list[str]:
         f"Secret configured: {'yes' if secret else 'no'}",
         "",
         "ROUTING",
-        "Disabled / not in current scope",
+        _routing_line(config),
         "",
         "GEO DATA",
         f"Host directory: {host_dir}",

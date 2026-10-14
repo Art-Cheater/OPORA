@@ -23,6 +23,7 @@ class RoutingError(Exception):
 
 class RoutingService:
     _cache: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
+    PUBLIC_OSRM_URL = "https://router.project-osrm.org"
 
     @classmethod
     def is_configured(cls) -> bool:
@@ -44,7 +45,9 @@ class RoutingService:
         Прямые линии не используются как fallback: карта сохраняет markers, а UI
         получает понятную RoutingError.
         """
-        normalized = cls._validate_points(points)
+        normalized = cls._collapse_points(cls._validate_points(points))
+        if len(normalized) < 2:
+            raise RoutingError("invalid_points", "Для маршрута нужны минимум две разные точки с координатами.")
         if not cls.is_configured():
             raise RoutingError("routing_not_configured", "Дорожные маршруты пока не настроены. Карта и план работ доступны без маршрута.")
         key = (cls._provider(), profile, *(round(value, 5) for point in normalized for value in point))
@@ -72,7 +75,8 @@ class RoutingService:
 
     @classmethod
     def route_distance(cls, origin: tuple[float, float], destination: tuple[float, float]) -> int | None:
-        if not cls.is_configured():
+        # Публичный демо-сервер не выдерживает пачку запросов «работы рядом».
+        if not cls.is_configured() or cls._is_public_demo():
             return None
         try:
             raw = cls._request_route(cls._validate_points([origin, destination]), geometry=False, profile="car")
@@ -97,15 +101,24 @@ class RoutingService:
     @classmethod
     def _provider(cls) -> str:
         provider = str(current_app.config.get("ROUTING_PROVIDER") or "").strip().lower()
+        if provider in {"off", "none", "disabled"}:
+            return ""
         return provider if provider in {"valhalla", "osrm"} else ""
 
     @classmethod
     def _base_url(cls) -> str:
         # ROUTING_BASE_URL — единый основной контракт; legacy fallback сохранён.
-        base = str(current_app.config.get("ROUTING_BASE_URL") or "").strip()
-        if not base and cls._provider() == "valhalla":
-            base = str(current_app.config.get("VALHALLA_BASE_URL") or "").strip()
-        return base.rstrip("/")
+        provider = cls._provider()
+        base = str(current_app.config.get("ROUTING_BASE_URL") or "").strip().rstrip("/")
+        if provider == "valhalla" and base in {"", cls.PUBLIC_OSRM_URL}:
+            base = str(current_app.config.get("VALHALLA_BASE_URL") or "").strip().rstrip("/")
+        elif provider == "osrm" and not base:
+            base = cls.PUBLIC_OSRM_URL
+        return base
+
+    @classmethod
+    def _is_public_demo(cls) -> bool:
+        return cls._provider() == "osrm" and cls._base_url() == cls.PUBLIC_OSRM_URL
 
     @classmethod
     def _validate_points(cls, points: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -121,6 +134,15 @@ class RoutingService:
                 raise RoutingError("invalid_points", "Координаты маршрута вне допустимого диапазона.")
             result.append((lat, lng))
         return result
+
+    @staticmethod
+    def _collapse_points(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        collapsed: list[tuple[float, float]] = []
+        for lat, lng in points:
+            if collapsed and abs(collapsed[-1][0] - lat) < 1e-5 and abs(collapsed[-1][1] - lng) < 1e-5:
+                continue
+            collapsed.append((lat, lng))
+        return collapsed
 
     @staticmethod
     def _valid_geometry(geometry: object) -> bool:

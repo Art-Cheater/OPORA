@@ -380,6 +380,7 @@ def plan_map_json(plan_id: uuid.UUID):
             "id": item["entity_id"], "type": item["entity_type"], "number": item["number"],
             "address": item.get("address"), "lat": item.get("lat"), "lng": item.get("lng"),
             "status": item.get("status"), "pp": item.get("pp"), "in_plan": True, "color": "green",
+            "routable": item.get("result") != "excluded",
         }
         for item in payload["items"] if item.get("lat") is not None and item.get("lng") is not None
     ]
