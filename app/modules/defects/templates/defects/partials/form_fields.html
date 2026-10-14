@@ -6,7 +6,11 @@
     <div class="col-md-2">{{ form.reported_time.label(class="form-label") }}{{ form.reported_time(class="form-control", type="time", required=(mode == 'create')) }}</div>
     {{ modal_field(form.category_id, col=4, module='defects') }}
     {{ modal_field(form.responsible_id, col=4, module='defects') }}
-    {{ modal_field(form.executor_id, col=4, module='defects') }}
+    <div class="col-md-4">
+        <label class="form-label" for="executor_id">Исполнитель</label>
+        {{ form.executor_id(class="form-select", id="executor_id") }}
+        <div class="form-text">Мастер или телемеханик. Дефект сразу попадёт в его задачи.</div>
+    </div>
     <div class="col-md-4">
         {{ form.due_at.label(class="form-label") }}
         {{ form.due_at(class="form-control", type="datetime-local") }}

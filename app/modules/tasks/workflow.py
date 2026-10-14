@@ -30,5 +30,5 @@ PRIORITY_LABELS = {
     PRIORITY_URGENT: "Срочная",
 }
 
-EXECUTOR_ROLE_CODES = ("master", "telemecanic")
-EXECUTOR_POSITION_CODES = ("master", "telemecanic")
+EXECUTOR_ROLE_CODES = ("master",)
+EXECUTOR_POSITION_CODES = ("master",)

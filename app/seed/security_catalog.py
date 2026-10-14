@@ -267,7 +267,6 @@ POSITIONS = [
     ("deputy_director", "Заместитель директора", 20),
     ("dispatcher", "Диспетчер", 30),
     ("master", "Мастер", 40),
-    ("telemecanic", "Телемеханик", 45),
     ("emergency_team", "Аварийная бригада", 50),
     ("engineer", "Инженер", 60),
     ("electrician", "Электромонтер", 70),

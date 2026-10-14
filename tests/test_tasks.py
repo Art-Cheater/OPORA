@@ -5,12 +5,17 @@ from __future__ import annotations
 import uuid
 
 from app.extensions import db
+from app.models.auth.field_definition import FieldDefinition
+from app.models.auth.position import Position
+from app.models.auth.role import Role
+from app.models.auth.system_module import SystemModule
 from app.models.auth.user import User
 from app.models.communication.notification import Notification
 from app.models.defects.defect_category import DefectCategory
 from app.models.tasks.assigned_task import AssignedTask
 from app.modules.auth.services import AuthService
 from app.modules.work_orders.plan_service import WorkPlanService
+from app.seed.reference_data import ReferenceDataService
 
 
 def _login(client, email: str, password: str = "pass12345"):
@@ -80,11 +85,36 @@ def test_director_assigns_task_with_deadline_and_plan(admin_client, client, app)
     assert denied.status_code == 403
 
 
-def test_defect_executor_becomes_task(admin_client, app):
+def _custom_telemecanic(app) -> str:
     with app.app_context():
-        AuthService.create_user("tele@test.local", "pass12345", "Телемеханик QA", "telemecanic")
+        role = Role(
+            code="uchastok-tm",
+            name="Телемеханик",
+            description="Своя роль участка",
+            is_system=False,
+            is_active=True,
+        )
+        db.session.add(role)
+        db.session.commit()
+        AuthService.create_user("tele@test.local", "pass12345", "Телемеханик QA", "uchastok-tm")
+        return _user_id(app, "tele@test.local")
+
+
+def test_defect_form_lists_master_and_custom_telemecanic(admin_client, app):
+    executor_id = _custom_telemecanic(app)
+    page = admin_client.get("/defects/new")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert 'id="executor_id"' in html
+    assert "Телемеханик QA" in html
+    assert "Мастер QA" in html
+    assert executor_id in html
+
+
+def test_defect_executor_becomes_task(admin_client, app):
+    executor_id = _custom_telemecanic(app)
+    with app.app_context():
         category_id = str(db.session.scalar(db.select(DefectCategory.id).where(DefectCategory.code == "lighting")))
-        executor_id = _user_id(app, "tele@test.local")
     created = admin_client.post(
         "/defects/new",
         data={
@@ -135,3 +165,51 @@ def test_defect_executor_must_be_master_or_telemecanic(admin_client, app):
     )
     assert response.status_code == 200
     assert "телемехан" in response.get_data(as_text=True).lower()
+
+
+def test_seed_retires_system_telemecanic_and_shows_executor(admin_client, app):
+    with app.app_context():
+        db.session.add(
+            Role(
+                code="telemecanic",
+                name="Телемеханик",
+                description="Системная",
+                is_system=True,
+                is_active=True,
+            )
+        )
+        db.session.add(Position(code="telemecanic", name="Телемеханик", sort_order=45, is_active=True))
+        db.session.add(
+            Role(
+                code="tm-custom",
+                name="Телемеханик участка",
+                description="Своя",
+                is_system=False,
+                is_active=True,
+            )
+        )
+        field = db.session.scalar(
+            db.select(FieldDefinition)
+            .join(SystemModule, FieldDefinition.module_id == SystemModule.id)
+            .where(SystemModule.code == "defects", FieldDefinition.code == "executor_id")
+        )
+        assert field is not None
+        field.is_visible = False
+        db.session.commit()
+        ReferenceDataService.sync_security_roles()
+        gone = db.session.scalar(db.select(Role).where(Role.code == "telemecanic", Role.active_filter()))
+        assert gone is None
+        kept = db.session.scalar(db.select(Role).where(Role.code == "tm-custom", Role.active_filter()))
+        assert kept is not None
+        position = db.session.scalar(
+            db.select(Position).where(Position.code == "telemecanic", Position.active_filter())
+        )
+        assert position is None
+        field = db.session.scalar(
+            db.select(FieldDefinition)
+            .join(SystemModule, FieldDefinition.module_id == SystemModule.id)
+            .where(SystemModule.code == "defects", FieldDefinition.code == "executor_id")
+        )
+        assert field is not None and field.is_visible is True
+    page = admin_client.get("/defects/new")
+    assert 'id="executor_id"' in page.get_data(as_text=True)

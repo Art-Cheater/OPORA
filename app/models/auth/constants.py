@@ -6,7 +6,6 @@ ROLE_DIRECTOR = "director"
 ROLE_DISPATCHER = "dispatcher"
 ROLE_MASTER = "master"
 ROLE_EXECUTOR = "executor"
-ROLE_TELEMECHANIC = "telemecanic"
 ROLE_IRZ_DISPLAY = "irz_display"
 
 ROLE_LABELS = {
@@ -15,7 +14,6 @@ ROLE_LABELS = {
     ROLE_DISPATCHER: "Диспетчер",
     ROLE_MASTER: "Мастер",
     ROLE_EXECUTOR: "Исполнитель",
-    ROLE_TELEMECHANIC: "Телемеханик",
     ROLE_IRZ_DISPLAY: "Карта IRZ (экран)",
 }
 

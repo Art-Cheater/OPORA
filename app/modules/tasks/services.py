@@ -151,22 +151,37 @@ class TaskService:
             )
         )
 
+    @staticmethod
+    def _is_telemecanic_label(value: str | None) -> bool:
+        text = (value or "").casefold().replace("ё", "е")
+        return "телемех" in text
+
     @classmethod
     def executors(cls) -> list[User]:
-        """Мастера и телемеханики — по роли или должности."""
-        position_ids = select(Position.id).where(
-            Position.code.in_(EXECUTOR_POSITION_CODES),
-            Position.active_filter(),
-            Position.is_active.is_(True),
-        )
-        role_user_ids = (
-            select(UserRole.user_id)
-            .join(Role, Role.id == UserRole.role_id)
-            .where(
-                Role.code.in_(EXECUTOR_ROLE_CODES),
-                Role.active_filter(),
-                UserRole.active_filter(),
+        """Мастера и сотрудники с ролью или должностью телемеханика.
+
+        Системную роль с кодом telemecanic не используем: телемеханика заводят своей ролью.
+        """
+        positions = list(
+            db.session.scalars(
+                select(Position).where(Position.active_filter(), Position.is_active.is_(True))
             )
+        )
+        position_ids = [
+            item.id
+            for item in positions
+            if item.code in EXECUTOR_POSITION_CODES or cls._is_telemecanic_label(item.name)
+        ]
+        roles = list(db.session.scalars(select(Role).where(Role.active_filter(), Role.is_active.is_(True))))
+        role_ids = [
+            item.id
+            for item in roles
+            if not (item.code == "telemecanic" and item.is_system)
+            and (item.code in EXECUTOR_ROLE_CODES or cls._is_telemecanic_label(item.name))
+        ]
+        role_user_ids = select(UserRole.user_id).where(
+            UserRole.role_id.in_(role_ids or [uuid.UUID(int=0)]),
+            UserRole.active_filter(),
         )
         return list(
             db.session.scalars(
@@ -175,7 +190,10 @@ class TaskService:
                     User.active_filter(),
                     User.is_active.is_(True),
                     User.is_blocked.is_(False),
-                    or_(User.position_id.in_(position_ids), User.id.in_(role_user_ids)),
+                    or_(
+                        User.position_id.in_(position_ids or [uuid.UUID(int=0)]),
+                        User.id.in_(role_user_ids),
+                    ),
                 )
                 .order_by(User.full_name.asc())
             )
