@@ -31,11 +31,11 @@
             <p class="task-hero__text">{{ task.address }}{% if task.pp %} · ПП {{ task.pp }}{% endif %}</p>
             {% endif %}
         </div>
-        <div class="task-timer task-timer--hero" data-due="{{ card.due_iso }}" data-created="{{ card.created_iso }}" data-open="{{ '1' if card.open else '0' }}">
-            <div class="task-timer__ring" style="--progress: 0">
-                <span class="task-timer__value">—</span>
+        <div class="task-timer task-timer--hero" data-due="{{ card.due_iso }}" data-created="{{ card.created_iso }}" data-open="{{ '1' if card.open else '0' }}" data-progress="{{ card.progress }}" data-status="{{ task.status }}">
+            <div class="task-timer__ring" style="--progress: {{ card.progress }}">
+                <span class="task-timer__value">{{ card.progress }}%</span>
             </div>
-            <div class="task-timer__caption"></div>
+            <div class="task-timer__caption">{% if card.indefinite %}бессрочная{% elif card.due_label %}до {{ card.due_label }}{% endif %}</div>
         </div>
     </section>
 
@@ -43,18 +43,23 @@
         <section class="task-panel">
             <h3>Статус</h3>
             <p class="task-card__status" data-status="{{ task.status }}">{{ card.status_label }}</p>
-            {% if can_status and card.open %}
+            {% if task.completion_note %}
+            <div class="task-report">
+                <strong>Отчёт</strong>
+                <p class="mb-0 mt-1">{{ task.completion_note }}</p>
+            </div>
+            {% endif %}
+            {% if can_status and task.status in ("assigned", "viewed") %}
             <form method="post" action="{{ url_for('tasks.change_status', task_id=task.id) }}" class="task-status-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                {% if task.status == "assigned" %}
-                <button class="btn btn-outline-primary" name="status" value="in_progress" type="submit">Взять в работу</button>
-                {% endif %}
-                <button class="btn btn-primary" name="status" value="done" type="submit">Выполнено</button>
+                <button class="btn btn-primary" name="status" value="in_progress" type="submit">Взять в работу</button>
             </form>
+            {% elif can_status and task.status == "in_progress" %}
+            <button class="btn btn-primary mt-3" type="button" data-bs-toggle="modal" data-bs-target="#taskDoneModal">Выполнено</button>
             {% elif can_status and current_user.has_permission("tasks.create") and task.status == "done" %}
-            <form method="post" action="{{ url_for('tasks.change_status', task_id=task.id) }}">
+            <form method="post" action="{{ url_for('tasks.change_status', task_id=task.id) }}" class="mt-3">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn btn-outline-secondary" name="status" value="assigned" type="submit">Вернуть в работу</button>
+                <button class="btn btn-outline-secondary" name="status" value="in_progress" type="submit">Вернуть в работу</button>
             </form>
             {% endif %}
             {% if can_plan %}
@@ -132,6 +137,31 @@
         </section>
     </div>
 </div>
+
+{% if can_status and task.status == "in_progress" %}
+<div class="modal fade" id="taskDoneModal" tabindex="-1" aria-labelledby="taskDoneModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content task-done-form" method="post" action="{{ url_for('tasks.change_status', task_id=task.id) }}" enctype="multipart/form-data">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="taskDoneModalLabel">Закрыть задачу</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="status" value="done">
+                <label class="form-label" for="completion_note">Что сделано</label>
+                <textarea id="completion_note" name="completion_note" rows="4" placeholder="Коротко: что проверили и чем закончили"></textarea>
+                <label class="form-label mt-3" for="completion_files">Фото и файлы</label>
+                <input id="completion_files" class="form-control" type="file" name="files" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.zip">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="submit" class="btn btn-primary">Закрыть задачу</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

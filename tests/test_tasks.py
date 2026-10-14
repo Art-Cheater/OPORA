@@ -100,6 +100,77 @@ def _custom_telemecanic(app) -> str:
         return _user_id(app, "tele@test.local")
 
 
+def test_task_opens_as_viewed_then_report_reaches_admin(admin_client, client, app):
+    master_id = _user_id(app, "master@test.local")
+    created = admin_client.post(
+        "/tasks/new",
+        data={
+            "title": "Бессрочная проверка шкафа",
+            "description": "Без даты",
+            "assignee_id": master_id,
+            "priority": "normal",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 302, created.get_data(as_text=True)[:400]
+    location = created.headers["Location"]
+    desk = admin_client.get("/tasks/")
+    desk_html = desk.get_data(as_text=True)
+    assert "Отправлена" in desk_html
+    assert "0%" in desk_html
+    assert "бессрочная" in desk_html.lower()
+    assert admin_client.get("/tasks/api/open-count").get_json()["total"] == 1
+    with app.app_context():
+        note = db.session.scalar(
+            db.select(Notification).where(Notification.title == "Вам поставлена задача")
+        )
+        assert note is not None
+        assert "бессроч" in note.message.lower()
+
+    admin_card = admin_client.get(location)
+    assert "Отправлена" in admin_card.get_data(as_text=True)
+
+    _login(client, "master@test.local")
+    opened = client.get(location)
+    opened_html = opened.get_data(as_text=True)
+    assert "Просмотрено" in opened_html
+    assert "33%" in opened_html
+    assert "Взять в работу" in opened_html
+    taken = client.post(f"{location}/status", data={"status": "in_progress"}, follow_redirects=True)
+    taken_html = taken.get_data(as_text=True)
+    assert "В работе" in taken_html
+    assert "66%" in taken_html
+    assert "taskDoneModal" in taken_html
+    closed = client.post(
+        f"{location}/status",
+        data={"status": "done", "completion_note": "Шкаф в порядке"},
+        follow_redirects=True,
+    )
+    closed_html = closed.get_data(as_text=True)
+    assert "Шкаф в порядке" in closed_html
+    assert "100%" in closed_html
+    with app.app_context():
+        admin = db.session.scalar(db.select(User).where(User.email == "admin@opora.ru"))
+        report = db.session.scalar(
+            db.select(Notification).where(
+                Notification.user_id == admin.id,
+                Notification.title == "Задача выполнена",
+            )
+        )
+        assert report is not None
+        assert "Шкаф в порядке" in report.message
+
+    _login(client, "admin@opora.ru", "admin123")
+    report_page = client.get("/reports/works", query_string={"status": "done", "assignee_id": master_id})
+    report_html = report_page.get_data(as_text=True)
+    assert report_page.status_code == 200
+    assert "Отчёты по работам" in report_html
+    assert "Бессрочная проверка шкафа" in report_html
+    assert "Шкаф в порядке" in report_html
+    assert "Бессрочная" in report_html
+    assert client.get("/tasks/api/open-count").get_json()["total"] == 0
+
+
 def test_defect_form_lists_master_and_custom_telemecanic(admin_client, app):
     executor_id = _custom_telemecanic(app)
     page = admin_client.get("/defects/new")

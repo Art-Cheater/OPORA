@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initSidebar();
     initSearchShortcut();
     initMessengerUnreadBadge();
+    initTasksOpenBadge();
     initNotificationsBell();
     initOporaTourLazy();
 });
@@ -1186,6 +1187,42 @@ function initNotificationsBell() {
 
     window.setTimeout(refresh, 1200);
     window.setInterval(refresh, 45000);
+}
+
+function initTasksOpenBadge() {
+    const badge = document.getElementById("tasksOpenBadge");
+    if (!badge) return;
+    const abort = new AbortController();
+    window.addEventListener("pagehide", () => abort.abort(), { once: true });
+
+    async function refresh() {
+        try {
+            const res = await fetch("/tasks/api/open-count", {
+                credentials: "same-origin",
+                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                cache: "no-store",
+                signal: abort.signal,
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            const total = Number(data.total || 0);
+            if (total > 0) {
+                badge.textContent = total > 99 ? "99+" : String(total);
+                badge.classList.remove("d-none");
+            } else {
+                badge.classList.add("d-none");
+            }
+        } catch {
+            /* ignore abort / network */
+        }
+    }
+
+    document.addEventListener("opora:navigated", refresh);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") refresh();
+    });
+    window.setTimeout(refresh, 800);
+    window.setInterval(refresh, 20000);
 }
 
 function initMessengerUnreadBadge() {

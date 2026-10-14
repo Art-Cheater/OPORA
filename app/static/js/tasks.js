@@ -28,35 +28,30 @@ window.OporaTasks = {
       const ring = node.querySelector(".task-timer__ring");
       const dueRaw = node.dataset.due || "";
       const open = node.dataset.open === "1";
+      const status = node.dataset.status || "";
+      const progress = String(node.dataset.progress || "0");
+      if (ring) ring.style.setProperty("--progress", progress);
+      if (value) value.textContent = progress + "%";
       if (!dueRaw) {
-        node.dataset.state = open ? "none" : "done";
-        if (value) value.textContent = open ? "без срока" : "закрыта";
-        if (caption) caption.textContent = "";
-        if (ring) ring.style.setProperty("--progress", "0");
+        node.dataset.state = status === "done" ? "done" : "ok";
+        if (caption) caption.textContent = status === "done" ? "выполнена" : "бессрочная";
         return;
       }
       const due = new Date(dueRaw).getTime();
-      const created = new Date(node.dataset.created || dueRaw).getTime();
       const now = Date.now();
       const left = due - now;
-      const span = Math.max(due - created, 1);
-      const progress = Math.max(0, Math.min(100, ((now - created) / span) * 100));
-      if (ring) ring.style.setProperty("--progress", String(left < 0 ? 100 : progress));
       if (!open) {
-        node.dataset.state = "done";
-        if (value) value.textContent = "закрыта";
-        if (caption) caption.textContent = this._when(due);
+        node.dataset.state = status === "done" ? "done" : "ok";
+        if (caption) caption.textContent = status === "done" ? "выполнена · " + this._when(due) : this._when(due);
         return;
       }
       if (left < 0) {
         node.dataset.state = "overdue";
-        if (value) value.textContent = this._clock(-left);
-        if (caption) caption.textContent = "просрочено";
+        if (caption) caption.textContent = "просрочено " + this._clock(-left);
         return;
       }
       node.dataset.state = left < 24 * 3600 * 1000 ? "soon" : "ok";
-      if (value) value.textContent = this._clock(left);
-      if (caption) caption.textContent = "до " + this._when(due);
+      if (caption) caption.textContent = "до " + this._when(due) + " · " + this._clock(left);
     });
   },
   _clock(ms) {

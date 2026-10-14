@@ -59,6 +59,8 @@ class AssignedTask(BaseModel):
     district: Mapped[str | None] = mapped_column(String(255), nullable=True)
     pp: Mapped[str | None] = mapped_column(String(255), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completion_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     defect_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("defects.id", ondelete="SET NULL"),

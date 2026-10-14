@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from flask import abort, flash, redirect, render_template, request, send_file, url_for
+from flask import abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
 from app.core.decorators import permission_required
@@ -66,6 +66,13 @@ def index():
     )
 
 
+@tasks_bp.route("/api/open-count")
+@login_required
+@permission_required("tasks.view")
+def open_count():
+    return jsonify({"total": TaskService.open_count_for(current_user)})
+
+
 @tasks_bp.route("/lookup.json")
 @login_required
 @permission_required("tasks.create")
@@ -107,6 +114,7 @@ def detail(task_id: uuid.UUID):
     task = TaskService.get(task_id)
     if task is None or not TaskService.can_view(current_user, task):
         abort(404)
+    task = TaskService.mark_viewed(task, current_user)
     files = TaskService.attachments(task.id)
     return render_template(
         "tasks/detail.html",
@@ -117,7 +125,7 @@ def detail(task_id: uuid.UUID):
         files=files,
         plans=TaskService.plan_links(task),
         can_status=task.assignee_id == current_user.id or current_user.has_permission("tasks.status_change"),
-        can_plan=current_user.has_permission("waybills.edit") and task.status in {"assigned", "in_progress"},
+        can_plan=current_user.has_permission("waybills.edit") and task.status in {"assigned", "viewed", "in_progress"},
         can_files=current_user.has_permission("tasks.file_upload") or task.assignee_id == current_user.id or current_user.has_permission("tasks.create"),
         can_link=current_user.has_permission("tasks.create"),
         statuses=STATUS_LABELS,
@@ -133,11 +141,20 @@ def change_status(task_id: uuid.UUID):
     if task is None or not TaskService.can_view(current_user, task):
         abort(404)
     try:
-        TaskService.change_status(task, (request.form.get("status") or "").strip(), current_user)
+        TaskService.change_status(
+            task,
+            (request.form.get("status") or "").strip(),
+            current_user,
+            note=request.form.get("completion_note") or "",
+            files=request.files.getlist("files"),
+        )
     except ValidationError as exc:
         flash(str(exc), "danger")
     else:
-        flash("Статус задачи обновлён.", "success")
+        if (request.form.get("status") or "").strip() == "done":
+            flash("Задача выполнена. Отчёт отправлен директору и администратору.", "success")
+        else:
+            flash("Статус задачи обновлён.", "success")
     return redirect(url_for("tasks.detail", task_id=task.id))
 
 

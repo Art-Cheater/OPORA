@@ -9,4 +9,8 @@
        class="btn btn-sm {% if request.endpoint == 'reports.objects' %}btn-primary{% else %}btn-outline-primary{% endif %}">
         Объекты
     </a>
+    <a href="{{ url_for('reports.works') }}"
+       class="btn btn-sm {% if request.endpoint == 'reports.works' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+        Отчёты по работам
+    </a>
 </div>

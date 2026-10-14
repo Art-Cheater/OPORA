@@ -42,6 +42,7 @@
                 <label class="task-field">
                     <span>Срок</span>
                     <input type="datetime-local" name="due_at">
+                    <small>Пусто — задача бессрочная</small>
                 </label>
                 <label class="task-field">
                     <span>Важность</span>
@@ -117,11 +118,11 @@
                 </ul>
                 {% endif %}
             </a>
-            <div class="task-timer" data-due="{{ card.due_iso }}" data-created="{{ card.created_iso }}" data-open="{{ '1' if card.open else '0' }}">
-                <div class="task-timer__ring" style="--progress: 0">
-                    <span class="task-timer__value">—</span>
+            <div class="task-timer" data-due="{{ card.due_iso }}" data-created="{{ card.created_iso }}" data-open="{{ '1' if card.open else '0' }}" data-progress="{{ card.progress }}" data-status="{{ task.status }}">
+                <div class="task-timer__ring" style="--progress: {{ card.progress }}">
+                    <span class="task-timer__value">{{ card.progress }}%</span>
                 </div>
-                <div class="task-timer__caption"></div>
+                <div class="task-timer__caption">{% if card.indefinite %}бессрочная{% elif card.due_label %}до {{ card.due_label }}{% endif %}</div>
             </div>
         </article>
         {% endfor %}

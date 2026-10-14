@@ -48,6 +48,8 @@ from app.modules.tasks.workflow import (
     STATUS_ASSIGNED,
     STATUS_CANCELLED,
     STATUS_DONE,
+    STATUS_PROGRESS,
+    STATUS_VIEWED,
     STATUS_IN_PROGRESS,
     STATUS_LABELS,
 )
@@ -339,10 +341,10 @@ class TaskService:
             task.completed_at = task.completed_at or utcnow()
         elif status_code == "cancelled":
             task.status = STATUS_CANCELLED
-        elif status_code == "in_progress" and task.status == STATUS_ASSIGNED:
+        elif status_code == "in_progress" and task.status in {STATUS_ASSIGNED, STATUS_VIEWED}:
             task.status = STATUS_IN_PROGRESS
         elif status_code == "open" and task.status == STATUS_IN_PROGRESS:
-            task.status = STATUS_ASSIGNED
+            task.status = STATUS_VIEWED
         task.updated_by = user_id
 
     @classmethod
@@ -355,18 +357,40 @@ class TaskService:
         )
 
     @classmethod
-    def change_status(cls, task: AssignedTask, status: str, user: User) -> AssignedTask:
+    def change_status(
+        cls,
+        task: AssignedTask,
+        status: str,
+        user: User,
+        *,
+        note: str = "",
+        files: list[FileStorage] | None = None,
+    ) -> AssignedTask:
         if status not in STATUS_LABELS:
             raise ValidationError("Неизвестный статус задачи.")
         if task.assignee_id != user.id and not user.has_permission("tasks.status_change") and not user.has_permission("tasks.edit"):
             raise ValidationError("Менять статус может исполнитель или руководитель.")
         if status == task.status:
             return task
+        allowed = {
+            STATUS_ASSIGNED: {STATUS_VIEWED, STATUS_IN_PROGRESS},
+            STATUS_VIEWED: {STATUS_IN_PROGRESS},
+            STATUS_IN_PROGRESS: {STATUS_DONE},
+            STATUS_DONE: {STATUS_IN_PROGRESS},
+            STATUS_CANCELLED: {STATUS_ASSIGNED},
+        }
+        if status not in allowed.get(task.status, set()):
+            raise ValidationError("Такой переход статуса для задачи недоступен.")
         task.status = status
         task.updated_by = user.id
         if status == STATUS_DONE:
             task.completed_at = utcnow()
-        elif status != STATUS_DONE:
+            task.completion_note = (note or "").strip()
+            cls._store_files(task, files or [], user.id)
+            cls._notify_completed(task, user.id)
+        elif status == STATUS_VIEWED:
+            task.viewed_at = task.viewed_at or utcnow()
+        else:
             task.completed_at = None
         if task.defect_id and status == STATUS_DONE:
             from app.modules.defects.services import DefectService
@@ -503,11 +527,62 @@ class TaskService:
             "priority_label": PRIORITY_LABELS.get(task.priority, task.priority),
             "urgent": task.priority == PRIORITY_URGENT,
             "open": task.status in OPEN_TASK_STATUSES,
+            "progress": STATUS_PROGRESS.get(task.status, 0),
+            "indefinite": task.due_at is None,
         }
 
     @classmethod
+    def mark_viewed(cls, task: AssignedTask, user: User) -> AssignedTask:
+        """Исполнитель открыл карточку: «отправлена» становится «просмотрено»."""
+        if task.assignee_id != user.id or task.status != STATUS_ASSIGNED:
+            return task
+        task.status = STATUS_VIEWED
+        task.viewed_at = utcnow()
+        task.updated_by = user.id
+        db.session.commit()
+        return task
+
+    @classmethod
+    def open_count_for(cls, user: User) -> int:
+        stmt = select(db.func.count()).select_from(AssignedTask).where(
+            AssignedTask.active_filter(),
+            AssignedTask.status.in_(OPEN_TASK_STATUSES),
+        )
+        if not cls.sees_all(user):
+            stmt = stmt.where(AssignedTask.assignee_id == user.id)
+        return int(db.session.scalar(stmt) or 0)
+
+    @classmethod
+    def work_report(
+        cls,
+        *,
+        assignee_id: uuid.UUID | None = None,
+        source: str = "",
+        status: str = "",
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+    ) -> list[AssignedTask]:
+        stmt = (
+            select(AssignedTask)
+            .options(joinedload(AssignedTask.assignee), joinedload(AssignedTask.author))
+            .where(AssignedTask.active_filter())
+        )
+        if assignee_id is not None:
+            stmt = stmt.where(AssignedTask.assignee_id == assignee_id)
+        if source in {SOURCE_DIRECTOR, SOURCE_DEFECT}:
+            stmt = stmt.where(AssignedTask.source == source)
+        if status in STATUS_LABELS:
+            stmt = stmt.where(AssignedTask.status == status)
+        if created_from is not None:
+            stmt = stmt.where(AssignedTask.created_at >= created_from)
+        if created_to is not None:
+            stmt = stmt.where(AssignedTask.created_at <= created_to)
+        stmt = stmt.order_by(AssignedTask.created_at.desc()).limit(500)
+        return list(db.session.scalars(stmt).unique())
+
+    @classmethod
     def mark_in_progress_in_session(cls, task: AssignedTask, user_id: uuid.UUID) -> None:
-        if task.status == STATUS_ASSIGNED:
+        if task.status in {STATUS_ASSIGNED, STATUS_VIEWED}:
             task.status = STATUS_IN_PROGRESS
             task.updated_by = user_id
 
@@ -516,6 +591,9 @@ class TaskService:
         task.status = STATUS_DONE
         task.completed_at = utcnow()
         task.updated_by = user_id
+        if not (task.completion_note or "").strip():
+            task.completion_note = "Закрыта из плана работ."
+        cls._notify_completed(task, user_id)
 
     @classmethod
     def restore_in_session(cls, task: AssignedTask, user_id: uuid.UUID, previous: str | None) -> None:
@@ -528,7 +606,10 @@ class TaskService:
 
     @classmethod
     def _notify_assigned(cls, task: AssignedTask, actor_id: uuid.UUID) -> None:
-        due = f" Срок: {format_local_dt(task.due_at)}." if task.due_at else ""
+        if task.due_at:
+            due = f" Срок: {format_local_dt(task.due_at)}."
+        else:
+            due = " Срок не задан: задача бессрочная."
         db.session.add(
             Notification(
                 user_id=task.assignee_id,
@@ -542,6 +623,52 @@ class TaskService:
                 updated_by=actor_id,
             )
         )
+
+    @classmethod
+    def _notify_completed(cls, task: AssignedTask, actor_id: uuid.UUID) -> None:
+        from app.models.auth.constants import ROLE_ADMIN, ROLE_DIRECTOR
+
+        recipient_ids = set(
+            db.session.scalars(
+                select(UserRole.user_id)
+                .join(Role, Role.id == UserRole.role_id)
+                .join(User, User.id == UserRole.user_id)
+                .where(
+                    Role.code.in_((ROLE_ADMIN, ROLE_DIRECTOR)),
+                    Role.active_filter(),
+                    UserRole.active_filter(),
+                    User.active_filter(),
+                    User.is_active.is_(True),
+                )
+            )
+        )
+        if task.author_id:
+            recipient_ids.add(task.author_id)
+        recipient_ids.discard(actor_id)
+        if not recipient_ids:
+            return
+        assignee = task.assignee.full_name if task.assignee else "исполнитель"
+        due = format_local_dt(task.due_at) if task.due_at else "бессрочная"
+        note = (task.completion_note or "").strip() or "Без описания."
+        message = (
+            f"{task.number}. {task.title}. Исполнитель: {assignee}. "
+            f"Срок: {due}. Отчёт: {note}"
+        )
+        link = url_for("tasks.detail", task_id=task.id)
+        for user_id in recipient_ids:
+            db.session.add(
+                Notification(
+                    user_id=user_id,
+                    title="Задача выполнена",
+                    message=message,
+                    type=NotificationType.SUCCESS.value,
+                    entity_type=EntityType.ASSIGNED_TASK.value,
+                    entity_id=task.id,
+                    link=link,
+                    created_by=actor_id,
+                    updated_by=actor_id,
+                )
+            )
 
     @classmethod
     def _store_files(cls, task: AssignedTask, files: list[FileStorage], user_id: uuid.UUID) -> None:
