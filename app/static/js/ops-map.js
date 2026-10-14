@@ -42,11 +42,9 @@ window.OporaMap = (() => {
 
   function bindInteractions(lib) {
     map.on("click", "opora-clusters", (event) => {
-      const feature = map.queryRenderedFeatures(event.point, { layers: ["opora-clusters"] })[0];
-      if (!feature) return;
-      map.getSource("opora-works").getClusterExpansionZoom(feature.properties.cluster_id, (error, zoom) => {
-        if (!error) map.easeTo({ center: feature.geometry.coordinates, zoom });
-      });
+      const feature = event.features?.[0];
+      if (!feature?.properties?.cluster_id) return;
+      kit().openCluster(map, "opora-works", "opora", feature);
     });
     let openingPoint = false;
     const openPoint = (event) => {
@@ -62,7 +60,7 @@ window.OporaMap = (() => {
       container.dispatchEvent(new CustomEvent("opora:select-work", { bubbles: true, detail: { point } }));
     };
     map.on("click", "opora-points", openPoint);
-    map.on("click", "opora-point-halo", openPoint);
+    map.on("click", "opora-spider-points", openPoint);
     map.on("click", "opora-entrances", (event) => {
       const feature = event.features?.[0];
       if (!feature) return;
@@ -74,7 +72,7 @@ window.OporaMap = (() => {
       const named = props.name ? `<div class="opora-pin__addr">${esc(props.name)}</div>` : "";
       showPopup(lib, feature.geometry.coordinates, `<div class="opora-pin"><div class="opora-pin__head"><strong>Подъезд</strong></div><div class="opora-pin__addr">Дом: ${esc(house || "—")}</div><div class="opora-pin__addr">Подъезд: ${entrance}</div>${kind}${named}</div>`);
     });
-    ["opora-clusters", "opora-cluster-halo", "opora-points", "opora-point-halo", "opora-entrances"].forEach((layer) => {
+    ["opora-clusters", "opora-points", "opora-spider-points", "opora-entrances"].forEach((layer) => {
       map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
       map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
     });
@@ -203,6 +201,7 @@ window.OporaMap = (() => {
     updatePlanDistance();
     if (!map?.isStyleLoaded()) return;
     const rows = decorated(points);
+    kit().clearSpider?.(map, "opora");
     map.getSource("opora-works")?.setData(kit().collection(rows));
     map.getSource("opora-selected")?.setData(selected ? kit().collection([selected]) : kit().collection([]));
     map.getSource("opora-route")?.setData({
@@ -219,7 +218,7 @@ window.OporaMap = (() => {
       hasFitted = true;
     }
     const legend = container?.dataset.kind === "workbench"
-      ? "Синие — заявки, красные — дефекты, зелёные — в плане, бирюзовые — рядом."
+      ? "Жёлтые — заявки, красные — дефекты, синие — в плане, зелёные — выполненные. Кружок с цифрой приближает эти точки."
       : "";
     const base = coords.length
       ? `Отметок на карте: ${kit().collection(rows).features.length}. ${legend}`.trim()

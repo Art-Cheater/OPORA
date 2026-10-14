@@ -32,23 +32,19 @@ window.OporaAgreementMap = {
     };
     const paint = (data) => {
       if (!this._map?.getSource("agreements")) return;
-      const placed = new Map();
       const features = [];
       (data.points || []).forEach((point) => {
         const lat = Number(point.lat);
         const lng = Number(point.lng);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-        const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-        const n = placed.get(key) || 0;
-        placed.set(key, n + 1);
-        const angle = n * 0.9;
-        const dist = 0.0002 * n;
+        const style = window.OporaMapKit.markerStyle({ ...point, type: "agreement", color: colorFor(point.customer) });
         features.push({
           type: "Feature",
-          geometry: { type: "Point", coordinates: [lng + Math.sin(angle) * dist, lat + Math.cos(angle) * dist] },
-          properties: { ...point, color: colorFor(point.customer) },
+          geometry: { type: "Point", coordinates: [lng, lat] },
+          properties: { ...point, type: "agreement", color: style.color, stroke: style.stroke, halo: style.halo, pin: style.kind },
         });
       });
+      window.OporaMapKit.clearSpider(this._map, "agreements");
       this._map.getSource("agreements").setData({ type: "FeatureCollection", features });
       if (features.length === 1) this._map.jumpTo({ center: features[0].geometry.coordinates, zoom: 15 });
       else if (features.length > 1) {
@@ -91,24 +87,15 @@ window.OporaAgreementMap = {
         return;
       }
       this._map = map;
-      map.addSource("agreements", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      map.addLayer({
-        id: "agreements-halo",
-        type: "circle",
-        source: "agreements",
-        paint: { "circle-radius": 15, "circle-color": "rgba(255, 184, 28, 0.28)" },
+      map.addSource("agreements", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+        cluster: true,
+        clusterMaxZoom: 16,
+        clusterRadius: 48,
+        clusterProperties: { alarm: ["+", ["case", ["==", ["get", "pin"], "alarm"], 1, 0]] },
       });
-      map.addLayer({
-        id: "agreements-points",
-        type: "circle",
-        source: "agreements",
-        paint: {
-          "circle-radius": 8,
-          "circle-color": ["get", "color"],
-          "circle-stroke-width": 3,
-          "circle-stroke-color": "#14213d",
-        },
-      });
+      window.OporaMapKit.addClusterLayers(map, "agreements", "agreements");
       let card = null;
       let opening = false;
       const openAgreement = (event) => {
@@ -123,12 +110,16 @@ window.OporaAgreementMap = {
           .setHTML(popupHtml(feature.properties))
           .addTo(map);
       };
+      map.on("click", "agreements-clusters", (event) => {
+        const feature = event.features?.[0];
+        if (feature?.properties?.cluster_id) window.OporaMapKit.openCluster(map, "agreements", "agreements", feature);
+      });
       map.on("click", "agreements-points", openAgreement);
-      map.on("click", "agreements-halo", openAgreement);
-      map.on("mouseenter", "agreements-points", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseenter", "agreements-halo", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "agreements-points", () => { map.getCanvas().style.cursor = ""; });
-      map.on("mouseleave", "agreements-halo", () => { map.getCanvas().style.cursor = ""; });
+      map.on("click", "agreements-spider-points", openAgreement);
+      ["agreements-clusters", "agreements-points", "agreements-spider-points"].forEach((layer) => {
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+      });
       load();
     }).catch(() => setStatus("Карта недоступна: не удалось загрузить MapLibre."));
   },

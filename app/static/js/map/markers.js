@@ -12,7 +12,7 @@ window.OporaMapKit.markerStyle = function markerStyle(point) {
     return { kind: "ticket", color: custom, stroke: "#14213d", halo: "rgba(255,184,28,0.28)" };
   }
   if (code === "cancelled" || result === "excluded") {
-    return { kind: "done", color: "#8d96a3", stroke: "#ffffff", halo: "rgba(141,150,163,0.22)" };
+    return { kind: "muted", color: "#8d96a3", stroke: "#ffffff", halo: "rgba(141,150,163,0.22)" };
   }
   if (code === "completed" || code === "fixed" || result === "completed") {
     return { kind: "done", color: "#2a9d6f", stroke: "#ffffff", halo: "rgba(42,157,111,0.22)" };
