@@ -53,7 +53,7 @@
                 <div class="d-flex flex-wrap justify-content-between gap-2">
                     <div class="fw-medium">{{ item.title }}</div>
                     {% if item.created_at %}
-                    <small class="text-muted">{{ item.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                    <small class="text-muted">{{ item.created_at|local_dt }}</small>
                     {% endif %}
                 </div>
                 <div class="text-muted small mt-1">

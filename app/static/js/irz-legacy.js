@@ -15,7 +15,7 @@
         let selectedImei = null, rawMode = false, stopped = false, timer = null, started = false;
 
         const escapeText = (value) => { const span = document.createElement('span'); span.textContent = value ?? ''; return span.innerHTML; };
-        const formatTime = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('ru-RU', { hour12: false }); };
+        const formatTime = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('ru-RU', { hour12: false, timeZone: 'Europe/Moscow' }); };
 
         function updateState(online) {
             const enabled = canSend && online && Boolean(selectedImei);
@@ -61,7 +61,7 @@
                 const [deviceResponse, logResponse, experimentResponse] = await Promise.all([fetch(root.dataset.devicesUrl, { cache: 'no-store' }), fetch(logsUrl, { cache: 'no-store' }), fetch(experimentsUrl, { cache: 'no-store' })]);
                 const devicePayload = await deviceResponse.json(); const online = deviceResponse.ok && devicePayload.status === 'online';
                 gatewayNode.textContent = online ? 'ONLINE' : 'OFFLINE'; gatewayNode.className = `badge ${online ? 'text-bg-success' : 'text-bg-danger'}`;
-                renderDevices(devicePayload.devices || [], online); if (logResponse.ok) renderLogs(await logResponse.json()); if (experimentResponse.ok) renderExperiments(await experimentResponse.json()); q('[data-irz-updated]').textContent = `Обновлено ${new Date().toLocaleTimeString('ru-RU')}`;
+                renderDevices(devicePayload.devices || [], online); if (logResponse.ok) renderLogs(await logResponse.json()); if (experimentResponse.ok) renderExperiments(await experimentResponse.json()); q('[data-irz-updated]').textContent = `Обновлено ${new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' })}`;
             } catch (error) { gatewayNode.textContent = 'OFFLINE'; gatewayNode.className = 'badge text-bg-danger'; renderDevices([], false); q('[data-irz-message]').textContent = error.message; }
             finally { if (!stopped) timer = window.setTimeout(refresh, pollMs); }
         }

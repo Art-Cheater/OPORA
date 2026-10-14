@@ -79,7 +79,7 @@
                             {% if current_user.has_permission('requests.delete') %}
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ req.id }}">Удалить</button>
+                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ req.id }}">{% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
                             </li>
                             {% endif %}
                         </ul>

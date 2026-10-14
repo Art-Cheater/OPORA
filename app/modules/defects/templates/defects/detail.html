@@ -16,6 +16,12 @@
 {% if current_user.has_permission('defects.edit') %}
 <a href="{{ url_for('defects.edit', defect_id=item.id) }}" class="btn btn-outline-primary"><i class="bi bi-pencil-square"></i> Редактировать</a>
 {% endif %}
+{% if current_user.is_admin or current_user.has_permission('defects.delete') %}
+<form method="post" action="{{ url_for('defects.delete', defect_id=item.id) }}" class="d-inline" onsubmit="return confirm('{{ 'Удалить дефект полностью? Восстановить его будет нельзя.' if current_user.is_admin else 'Удалить дефект?' }}');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> {% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
+</form>
+{% endif %}
 {% endcall %}
 {% endblock %}
 
@@ -88,7 +94,7 @@
                 </form>
                 {% endif %}
                 {% for c in comments %}
-                <div class="border-bottom py-2"><div class="small text-muted">{{ c.created_at.strftime('%d.%m.%Y %H:%M') }}</div>{{ c.body }}</div>
+                <div class="border-bottom py-2"><div class="small text-muted">{{ c.created_at|local_dt }}</div>{{ c.body }}</div>
                 {% else %}
                 <p class="text-muted mb-0">Комментариев нет.</p>
                 {% endfor %}
@@ -145,7 +151,7 @@
             <div class="card-body">
                 {% for h in history %}
                 <div class="small border-bottom py-2">
-                    <div class="text-muted">{{ h.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ h.action }}</div>
+                    <div class="text-muted">{{ h.created_at|local_dt }} · {{ h.action }}</div>
                     <div>{{ h.comment or "" }}</div>
                 </div>
                 {% else %}

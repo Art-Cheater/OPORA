@@ -769,6 +769,7 @@ def create():
                     form=form,
                     form_action=url_for("requests.create"),
                     mode="create",
+                    error_message=str(exc),
                     **_cf_form(),
                 )
                 return ajax_error(str(exc), html=html)
@@ -783,19 +784,21 @@ def create():
                     form=form,
                     form_action=url_for("requests.create"),
                     mode="create",
+                    error_message=message,
                     **_cf_form(),
                 )
                 return ajax_error(message, html=html)
             flash(message, "danger")
     elif is_ajax() and request.method == "POST":
-        html = render_template(
+        message = form_errors_message(form)
+        return ajax_error(message, html=render_template(
             "requests/partials/form_modal.html",
             form=form,
             form_action=url_for("requests.create"),
             mode="create",
+            error_message=message,
             **_cf_form(),
-        )
-        return ajax_error(form_errors_message(form), html=html)
+        ))
 
     if is_ajax():
         return render_template(
@@ -1062,12 +1065,26 @@ def edit(request_id: uuid.UUID):
 def delete(request_id: uuid.UUID):
     req = RequestRepository.get_by_id(request_id)
     if req is None:
-        return ajax_error("Заявка не найдена.", status=404)
+        if is_ajax():
+            return ajax_error("Заявка не найдена.", status=404)
+        flash("Заявка не найдена.", "danger")
+        return redirect(url_for("requests.index"))
     try:
-        RequestService.delete_request(req, current_user.id)
-        return ajax_ok("Заявка удалена.")
+        if current_user.is_admin:
+            RequestService.purge_request(req, current_user.id)
+            message = "Заявка удалена полностью."
+        else:
+            RequestService.delete_request(req, current_user.id)
+            message = "Заявка удалена."
     except ValidationError as exc:
-        return ajax_error(str(exc))
+        if is_ajax():
+            return ajax_error(str(exc))
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=request_id))
+    if is_ajax():
+        return ajax_ok(message)
+    flash(message, "success")
+    return redirect(url_for("requests.index"))
 
 
 @requests_bp.route("/<uuid:request_id>/emergency-departed", methods=["POST"])

@@ -12,7 +12,7 @@
     function formatDate(value) {
         if (!value) return '—';
         const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('ru-RU');
+        return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
     }
 
     function commandMessage(active, latest) {

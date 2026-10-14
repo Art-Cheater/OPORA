@@ -340,6 +340,74 @@ class DefectService:
         db.session.commit()
 
     @classmethod
+    def purge(cls, item: Defect, user_id: uuid.UUID) -> None:
+        """Полностью убирает дефект, его задачу и строки планов. Только для администратора."""
+        from sqlalchemy import delete, or_
+
+        from app.models.communication.comment import Comment
+        from app.models.communication.notification import Notification
+        from app.models.defects.defect_history import DefectHistory
+        from app.models.files.attachment import Attachment
+        from app.models.maps.work_map_point import WorkMapPoint
+        from app.models.tasks.assigned_task import AssignedTask, AssignedTaskLink
+        from app.models.waybills.waybill_stop import WaybillStop
+        from app.models.work_plans.work_plan_item import WorkPlanItem
+
+        number = item.number
+        defect_id = item.id
+        task_ids = list(
+            db.session.scalars(db.select(AssignedTask.id).where(AssignedTask.defect_id == defect_id))
+        )
+        db.session.execute(
+            delete(WorkPlanItem).where(
+                or_(
+                    WorkPlanItem.defect_id == defect_id,
+                    WorkPlanItem.task_id.in_(task_ids or [uuid.UUID(int=0)]),
+                )
+            )
+        )
+        db.session.execute(delete(WaybillStop).where(WaybillStop.defect_id == defect_id))
+        db.session.execute(delete(WorkMapPoint).where(WorkMapPoint.entity_type == "defect", WorkMapPoint.entity_id == defect_id))
+        db.session.execute(
+            delete(Comment).where(Comment.entity_type == EntityType.DEFECT.value, Comment.entity_id == defect_id)
+        )
+        db.session.execute(
+            delete(Attachment).where(Attachment.entity_type == EntityType.DEFECT.value, Attachment.entity_id == defect_id)
+        )
+        db.session.execute(
+            delete(Notification).where(
+                Notification.entity_type == EntityType.DEFECT.value,
+                Notification.entity_id == defect_id,
+            )
+        )
+        if task_ids:
+            db.session.execute(delete(AssignedTaskLink).where(AssignedTaskLink.task_id.in_(task_ids)))
+            db.session.execute(
+                delete(Attachment).where(
+                    Attachment.entity_type == EntityType.ASSIGNED_TASK.value,
+                    Attachment.entity_id.in_(task_ids),
+                )
+            )
+            db.session.execute(
+                delete(Notification).where(
+                    Notification.entity_type == EntityType.ASSIGNED_TASK.value,
+                    Notification.entity_id.in_(task_ids),
+                )
+            )
+            db.session.execute(delete(AssignedTask).where(AssignedTask.id.in_(task_ids)))
+        db.session.execute(
+            delete(AssignedTaskLink).where(
+                AssignedTaskLink.entity_type == "defect",
+                AssignedTaskLink.entity_id == defect_id,
+            )
+        )
+        db.session.execute(delete(DefectHistory).where(DefectHistory.defect_id == defect_id))
+        db.session.expunge(item)
+        db.session.execute(delete(Defect).where(Defect.id == defect_id))
+        cls._log_audit(user_id, AuditAction.DELETE.value, defect_id, f"Дефект {number} удалён полностью")
+        db.session.commit()
+
+    @classmethod
     def add_comment(cls, item: Defect, body: str, user_id: uuid.UUID) -> Comment:
         comment = Comment(
             author_id=user_id,

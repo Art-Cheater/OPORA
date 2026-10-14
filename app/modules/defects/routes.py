@@ -6,7 +6,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask import current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
 from app.core.address import load_address_selection_token
@@ -136,6 +136,24 @@ def _prepare_form(form: DefectForm) -> None:
     form.status_code.choices = [(s.code, s.name) for s in DefectRepository.get_statuses()]
 
 
+def _defect_save_error(form: DefectForm, action: str, mode: str, message: str, item: Defect | None = None):
+    """Показывает причину, почему дефект не сохранился."""
+    if is_ajax():
+        return ajax_error(
+            message,
+            html=render_template(
+                "defects/partials/form_modal.html",
+                form=form,
+                form_action=action,
+                mode=mode,
+                item=item,
+                error_message=message,
+            ),
+        )
+    flash(message, "danger")
+    return render_template("defects/form.html", form=form, mode=mode, item=item, error_message=message)
+
+
 def _prepare_filter(form: DefectFilterForm) -> None:
     form.status_id.choices = [("", "Все статусы")] + [(str(s.id), s.name) for s in DefectRepository.get_statuses()]
     form.category_id.choices = [("", "Все категории")] + [(str(c.id), c.name) for c in DefectRepository.get_categories()]
@@ -226,10 +244,23 @@ def create():
             flash("Дефект создан.", "success")
             return redirect(url_for("defects.detail", defect_id=item.id))
         except ValidationError as exc:
-            flash(str(exc), "danger")
+            return _defect_save_error(form, url_for("defects.create"), "create", str(exc))
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Не удалось создать дефект")
+            return _defect_save_error(
+                form,
+                url_for("defects.create"),
+                "create",
+                "Не удалось сохранить дефект. Проверьте номер, дату, время, категорию и адрес.",
+            )
     elif is_ajax() and request.method == "POST":
         return ajax_error(form_errors_message(form), html=render_template(
-            "defects/partials/form_modal.html", form=form, form_action=url_for("defects.create"), mode="create"
+            "defects/partials/form_modal.html",
+            form=form,
+            form_action=url_for("defects.create"),
+            mode="create",
+            error_message=form_errors_message(form),
         ))
     if is_ajax():
         return render_template("defects/partials/form_modal.html", form=form, form_action=url_for("defects.create"), mode="create")
@@ -338,10 +369,41 @@ def edit(defect_id: uuid.UUID):
                     comment="Статус изменён при редактировании дефекта",
                     enforce_transition=False,
                 )
+            if is_ajax():
+                return ajax_ok("Дефект обновлён.", id=str(item.id))
             flash("Дефект обновлён.", "success")
             return redirect(url_for("defects.detail", defect_id=item.id))
         except ValidationError as exc:
-            flash(str(exc), "danger")
+            return _defect_save_error(
+                form,
+                url_for("defects.edit", defect_id=item.id),
+                "edit",
+                str(exc),
+                item,
+            )
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Не удалось обновить дефект")
+            return _defect_save_error(
+                form,
+                url_for("defects.edit", defect_id=item.id),
+                "edit",
+                "Не удалось сохранить дефект. Проверьте номер, дату, время, категорию и адрес.",
+                item,
+            )
+    elif is_ajax() and request.method == "POST":
+        message = form_errors_message(form)
+        return ajax_error(
+            message,
+            html=render_template(
+                "defects/partials/form_modal.html",
+                form=form,
+                form_action=url_for("defects.edit", defect_id=item.id),
+                mode="edit",
+                item=item,
+                error_message=message,
+            ),
+        )
     if is_ajax():
         return render_template(
             "defects/partials/form_modal.html",
@@ -360,10 +422,21 @@ def delete(defect_id: uuid.UUID):
     if item is None:
         flash("Дефект не найден.", "danger")
         return redirect(url_for("defects.index"))
-    DefectService.delete(item, current_user.id)
-    flash("Дефект удалён.", "success")
+    try:
+        if current_user.is_admin:
+            DefectService.purge(item, current_user.id)
+            message = "Дефект удалён полностью."
+        else:
+            DefectService.delete(item, current_user.id)
+            message = "Дефект удалён."
+    except ValidationError as exc:
+        if is_ajax():
+            return ajax_error(str(exc))
+        flash(str(exc), "danger")
+        return redirect(url_for("defects.detail", defect_id=item.id))
+    flash(message, "success")
     if is_ajax():
-        return ajax_ok("Дефект удалён.")
+        return ajax_ok(message)
     return redirect(url_for("defects.index"))
 
 

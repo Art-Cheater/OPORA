@@ -1,6 +1,6 @@
 {% extends "layouts/app.html" %}
 
-{% block title %}Мои планы — {{ app_name }}{% endblock %}
+{% block title %}{% if sees_all_plans %}Планы работ{% else %}Мои планы{% endif %} — {{ app_name }}{% endblock %}
 
 {% block extra_css %}
 {{ super() }}
@@ -15,7 +15,7 @@
     <header class="plan-page__hero plan-page__hero--row">
         <div>
             <p class="plan-page__eyebrow">Журнал мастера</p>
-            <h1>Мои планы</h1>
+            <h1>{% if sees_all_plans %}Планы работ{% else %}Мои планы{% endif %}</h1>
         </div>
         {% if can_track_plans %}
         <a class="plan-btn plan-btn--ghost" href="{{ url_for('work_orders.tracking') }}">Отслеживание работы</a>

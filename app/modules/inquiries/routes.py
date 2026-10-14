@@ -19,7 +19,7 @@ from app.models.auth.constants import (
     PERM_INQUIRIES_VIEW,
     PERM_MESSENGER_USE,
 )
-from app.models.base import utcnow
+from app.models.base import format_local_dt, utcnow
 from app.modules.inquiries.access import can_access_inquiry, manages_mailbox
 from app.modules.inquiries.blueprint import inquiries_bp
 from app.modules.inquiries.forms import InquiryFilterForm
@@ -62,7 +62,7 @@ def _file_items(inquiry) -> list[dict]:
                     inquiry_id=inquiry.id,
                     file_id=file.id,
                 ),
-                "created_at": file.created_at.strftime("%d.%m.%Y %H:%M") if file.created_at else "",
+                "created_at": format_local_dt(file.created_at) if file.created_at else "",
             }
         )
     return items

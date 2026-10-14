@@ -23,7 +23,7 @@
             {% set code = item.status.code if item.status else '' %}
             <tr data-opora-id="{{ item.id }}" class="{{ table_row_tone('new' if code == 'open' else ('brigade' if code == 'in_progress' else ('done' if code == 'fixed' else 'cancelled'))) }}">
                 <td class="fw-semibold">{{ item.number }}</td>
-                <td class="text-muted text-nowrap">{% if item.reported_date %}{{ item.reported_date.strftime('%d.%m.%Y') }}{% if item.reported_time %} {{ item.reported_time.strftime('%H:%M') }}{% endif %}{% else %}{{ item.created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</td>
+                <td class="text-muted text-nowrap">{% if item.reported_date %}{{ item.reported_date.strftime('%d.%m.%Y') }}{% if item.reported_time %} {{ item.reported_time.strftime('%H:%M') }}{% endif %}{% else %}{{ item.created_at|local_dt }}{% endif %}</td>
                 <td>
                     <div class="fw-medium">{{ item.address }}</div>
                     {% if item.pp %}<div class="small text-muted">ПП {{ item.pp }}</div>{% endif %}
@@ -64,7 +64,7 @@
                             {% if current_user.has_permission('defects.delete') %}
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ item.id }}">Удалить</button>
+                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ item.id }}">{% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
                             </li>
                             {% endif %}
                         </ul>

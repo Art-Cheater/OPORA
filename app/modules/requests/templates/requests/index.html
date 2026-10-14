@@ -123,7 +123,7 @@
      data-page-link-class="request-page-link"
      data-create-title="Новая заявка"
      data-edit-title="Редактирование заявки"
-     data-delete-message="Вы уверены, что хотите удалить эту заявку?"
+     data-delete-message="{% if current_user.is_admin %}Удалить заявку полностью? Она исчезнет из списков и планов, восстановить её будет нельзя.{% else %}Вы уверены, что хотите удалить эту заявку?{% endif %}"
      data-view-mode="page"
      data-load-on-start="true"
      data-sync-url="true"

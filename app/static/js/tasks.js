@@ -12,6 +12,15 @@ window.OporaTasks = {
     this._paintTimers(root);
     if (this._timer) window.clearInterval(this._timer);
     this._timer = window.setInterval(() => this._paintTimers(root), 1000);
+    const compose = root.querySelector("[data-task-compose]");
+    document.querySelector("[data-task-compose-open]")?.addEventListener("click", () => {
+      if (!compose) return;
+      compose.hidden = false;
+      compose.querySelector("input, textarea, select")?.focus();
+    });
+    compose?.querySelector("[data-task-compose-close]")?.addEventListener("click", () => {
+      compose.hidden = true;
+    });
     root.querySelectorAll("[data-link-box]").forEach((box) => this._bindLinks(root, box));
     root.querySelectorAll("[data-task-files]").forEach((input) => {
       input.addEventListener("change", () => {
@@ -67,7 +76,13 @@ window.OporaTasks = {
     return hh + ":" + mm + ":" + ss;
   },
   _when(stamp) {
-    return new Date(stamp).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return new Date(stamp).toLocaleString("ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Moscow",
+    });
   },
   _bindLinks(root, box) {
     const query = box.querySelector("[data-link-query]");

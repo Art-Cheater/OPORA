@@ -7,6 +7,7 @@ from decimal import Decimal
 from app.extensions import db
 from app.models.audit.audit_log import AuditLog
 from app.models.defects.defect import Defect
+from app.models.requests.request import Request
 from app.models.defects.defect_category import DefectCategory
 from app.models.defects.defect_status import DefectStatus
 from app.models.enums import EntityType
@@ -236,3 +237,77 @@ def test_executor_cannot_create_defect_without_required_reported_at(client):
         follow_redirects=False,
     )
     assert created.status_code == 200
+
+
+def test_defect_ajax_save_explains_the_reason(admin_client, app):
+    category_id = _category_id(app)
+    response = admin_client.post(
+        "/defects/new",
+        data={
+            "number": "DF-ERR-1",
+            "description": "",
+            "category_id": category_id,
+            "address": "ул. Ленина, 1",
+            "reported_date": "2026-10-14",
+            "reported_time": "10:00",
+            "submit": "Сохранить",
+        },
+        headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"},
+    )
+    assert response.status_code == 400
+    body = response.get_json()
+    assert body["success"] is False
+    assert "Описание" in body["message"]
+    assert "заполните поле" in body["message"]
+
+
+def test_admin_purges_defect_and_request(admin_client, app):
+    category_id = _category_id(app)
+    created = admin_client.post(
+        "/defects/new",
+        data={
+            "number": "DF-PURGE-1",
+            "description": "Удалить совсем",
+            "category_id": category_id,
+            "address": "ул. Ленина, 3",
+            "reported_date": "2026-10-14",
+            "reported_time": "11:00",
+            "submit": "Сохранить",
+        },
+        follow_redirects=False,
+    )
+    defect_id = created.headers["Location"].rstrip("/").split("/")[-1]
+    removed = admin_client.post(
+        f"/defects/{defect_id}/delete",
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert removed.status_code == 200
+    assert "полностью" in removed.get_json()["message"]
+    with app.app_context():
+        assert db.session.get(Defect, defect_id) is None
+
+    request_created = admin_client.post(
+        "/requests/new",
+        data={
+            "number": "O-PURGE-1",
+            "address": "ул. Ленина, 4",
+            "district": "leninsky",
+            "pp": "ПП-1",
+            "received_at": "2026-10-14T10:00",
+            "dispatcher_name": "Иванова А.С.",
+            "applicant_name": "Тест",
+            "priority": "medium",
+            "submit": "Сохранить",
+        },
+        follow_redirects=False,
+    )
+    assert request_created.status_code == 302, request_created.get_data(as_text=True)[:500]
+    request_id = request_created.headers["Location"].rstrip("/").split("/")[-1]
+    removed_request = admin_client.post(
+        f"/requests/{request_id}/delete",
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert removed_request.status_code == 200
+    assert "полностью" in removed_request.get_json()["message"]
+    with app.app_context():
+        assert db.session.get(Request, request_id) is None

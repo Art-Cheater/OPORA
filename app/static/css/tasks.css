@@ -7,6 +7,8 @@
     box-shadow: var(--opora-shadow-hover);
 }
 .task-compose { padding: 1.25rem 1.35rem 1.4rem; }
+.task-compose[hidden] { display: none !important; }
+.task-compose__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .task-compose__eyebrow, .task-card__who {
     margin: 0;
     color: var(--opora-text-muted, #8a7560);

@@ -22,7 +22,7 @@
       const value = Number(v) / divisor;
       return Number.isFinite(value) ? value.toLocaleString('ru-RU', {maximumFractionDigits: digits}) : '—';
     };
-    const time = (v) => v ? new Date(v).toLocaleString('ru-RU') : '—';
+    const time = (v) => v ? new Date(v).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) : '—';
     const esc = (v) => fmt(v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     async function api(path, options = {}) {
       const response = await fetch(path, {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json','Content-Type':'application/json','X-CSRFToken':csrf}, ...options});
@@ -113,11 +113,18 @@
       const button = q('[data-directory-reapply]');
       if (button) button.disabled = busy || !state.current_serial;
     }
-    const pad = (value) => String(value).padStart(2, '0');
     function stamp(value) {
       if (!value) return '—';
       const d = new Date(value);
-      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      if (Number.isNaN(d.getTime())) return '—';
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Moscow',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+      }).formatToParts(d);
+      const part = (type) => parts.find((item) => item.type === type)?.value || '00';
+      const hour = part('hour') === '24' ? '00' : part('hour');
+      return `${part('day')}.${part('month')}.${part('year')} ${hour}:${part('minute')}:${part('second')}`;
     }
     function silence(seconds) {
       const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);

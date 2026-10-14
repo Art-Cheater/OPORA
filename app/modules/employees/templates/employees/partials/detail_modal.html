@@ -49,13 +49,13 @@
     <div class="col-md-6">
         <div class="opora-detail-field">
             <div class="opora-detail-field__label">Последний вход</div>
-            <div>{{ employee.last_login_at.strftime('%d.%m.%Y %H:%M') if employee.last_login_at else "—" }}</div>
+            <div>{{ employee.last_login_at|local_dt if employee.last_login_at else "—" }}</div>
         </div>
     </div>
     <div class="col-md-6">
         <div class="opora-detail-field">
             <div class="opora-detail-field__label">Создан</div>
-            <div>{{ employee.created_at.strftime('%d.%m.%Y %H:%M') }}</div>
+            <div>{{ employee.created_at|local_dt }}</div>
         </div>
     </div>
     {{ custom_fields_detail(custom_field_details) }}

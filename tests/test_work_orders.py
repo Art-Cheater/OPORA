@@ -786,9 +786,47 @@ def test_director_tracking_filters_plans(client, app):
     assert 'name="district"' in html
     assert "Нагрузка по мастерам" in html
     assert "Работы по районам" in html
+    assert f'/work-orders/plans/{created.get_json()["plan"]["id"]}' in html
 
     _login(client, "master@test.local")
     assert client.get("/work-orders/tracking/").status_code == 403
+
+
+def test_director_views_another_masters_plan_without_editing(client, app):
+    from app.modules.auth.services import AuthService
+
+    request_id, _, _, _, _ = _seed_work(app, suffix="91")
+    _login(client, "master@test.local")
+    created = client.post(
+        "/work-orders/plans/",
+        json={"items": [{"entity_type": "request", "entity_id": request_id}]},
+    )
+    assert created.status_code == 200
+    plan = created.get_json()["plan"]
+    plan_id = plan["id"]
+
+    with app.app_context():
+        AuthService.create_user("director-plans@test.local", "pass12345", "Директор планы", "director")
+
+    _login(client, "director-plans@test.local")
+    page = client.get(f"/work-orders/plans/{plan_id}")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "26-911" in html
+    assert "Заявка" in html
+    assert "js-plan-complete" not in html
+    index = client.get("/work-orders/plans/").get_data(as_text=True)
+    assert "Планы работ" in index
+    assert plan["number"] in index
+    denied = client.post(
+        f"/work-orders/plans/{plan_id}/items/{plan_id}/complete",
+        json={},
+    )
+    assert denied.status_code == 400
+    assert "только свои" in denied.get_json()["message"]
+
+    _login(client, "dispatcher@test.local")
+    assert client.get(f"/work-orders/plans/{plan_id}").status_code == 403
 
 
 def test_request_detail_shows_only_active_master_plan(client, app):

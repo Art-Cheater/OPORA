@@ -317,6 +317,7 @@ SPECIAL_PERMISSIONS = [
     ("users", "block", "Блокировка пользователей"),
     ("requests", "approve", "Одобрение заявок"),
     ("requests", "dispatch", "Диспетчеризация заявок"),
+    ("waybills", "view_others", "Просмотр чужих планов работ"),
     ("eis", "view", "Просмотр импорта ЕИС"),
     ("eis", "run", "Запуск импорта ЕИС"),
     ("inquiries", "sync", "Забор писем с почты"),

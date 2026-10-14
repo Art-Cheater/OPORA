@@ -14,8 +14,9 @@ from werkzeug.datastructures import FileStorage
 
 from app.core.exceptions import NotFoundError, ValidationError
 from app.extensions import db
+from app.models.auth.constants import PERM_WAYBILLS_VIEW_OTHERS
 from app.models.auth.user import User
-from app.models.base import utcnow
+from app.models.base import format_local_dt, utcnow
 from app.models.defects.defect import Defect
 from app.models.defects.defect_status import DefectStatus
 from app.models.enums import EntityType
@@ -81,8 +82,11 @@ class WorkPlanService:
     def _fmt_dt(value) -> str:
         if value is None:
             return ""
+        if isinstance(value, datetime):
+            text = format_local_dt(value)
+            return "" if text == "—" else text
         try:
-            return value.strftime("%d.%m.%Y %H:%M")
+            return value.strftime("%d.%m.%Y")
         except (AttributeError, TypeError, ValueError):
             return str(value)
 
@@ -90,10 +94,17 @@ class WorkPlanService:
     def _fmt_date(value) -> str:
         if value is None:
             return ""
+        if isinstance(value, datetime):
+            text = format_local_dt(value, "%d.%m.%Y")
+            return "" if text == "—" else text
         try:
             return value.strftime("%d.%m.%Y")
         except (AttributeError, TypeError, ValueError):
             return str(value)
+
+    @staticmethod
+    def can_view_others(user: User) -> bool:
+        return bool(user.is_admin or user.has_permission(PERM_WAYBILLS_VIEW_OTHERS))
 
     @classmethod
     def _log(
@@ -131,7 +142,7 @@ class WorkPlanService:
         db.session.commit()
 
     @classmethod
-    def get_owned(cls, plan_id: uuid.UUID, user: User) -> WorkPlan:
+    def _load(cls, plan_id: uuid.UUID) -> WorkPlan:
         plan = db.session.scalar(
             select(WorkPlan)
             .options(
@@ -139,6 +150,7 @@ class WorkPlanService:
                 selectinload(WorkPlan.items).joinedload(WorkPlanItem.request).joinedload(Request.status),
                 selectinload(WorkPlan.items).joinedload(WorkPlanItem.request).joinedload(Request.journal),
                 selectinload(WorkPlan.items).joinedload(WorkPlanItem.defect).joinedload(Defect.status),
+                selectinload(WorkPlan.items).joinedload(WorkPlanItem.task),
                 selectinload(WorkPlan.items).joinedload(WorkPlanItem.completed_by_user),
                 selectinload(WorkPlan.items).joinedload(WorkPlanItem.excluded_by_user),
                 selectinload(WorkPlan.history).joinedload(WorkPlanHistory.changed_by_user),
@@ -147,7 +159,20 @@ class WorkPlanService:
         )
         if plan is None:
             raise NotFoundError("План работ не найден.")
+        return plan
+
+    @classmethod
+    def get_owned(cls, plan_id: uuid.UUID, user: User) -> WorkPlan:
+        plan = cls._load(plan_id)
         if plan.master_id != user.id:
+            raise ValidationError("Можно открывать только свои планы работ.")
+        return plan
+
+    @classmethod
+    def get_readable(cls, plan_id: uuid.UUID, user: User) -> WorkPlan:
+        """Свой план либо чужой, если в роли есть просмотр чужих планов."""
+        plan = cls._load(plan_id)
+        if plan.master_id != user.id and not cls.can_view_others(user):
             raise ValidationError("Можно открывать только свои планы работ.")
         return plan
 
@@ -182,7 +207,7 @@ class WorkPlanService:
 
     @classmethod
     def next_number(cls) -> str:
-        year = datetime.now().year
+        year = datetime.now(ZoneInfo("Europe/Moscow")).year
         token = f"ПР-{year}-"
         pattern = re.compile(rf"^{re.escape(token)}(\d+)$")
         numbers = db.session.scalars(select(WorkPlan.number).where(WorkPlan.number.like(f"{token}%"))).all()
@@ -756,7 +781,10 @@ class WorkPlanService:
         return cls.get_owned(plan.id, user)
 
     @classmethod
-    def my_plans(cls, user: User) -> list[dict]:
+    def my_plans(cls, user: User, *, include_others: bool = False) -> list[dict]:
+        filters = [WorkPlan.active_filter(), WorkPlan.status != PLAN_DRAFT]
+        if not include_others:
+            filters.append(WorkPlan.master_id == user.id)
         plans = list(
             db.session.scalars(
                 select(WorkPlan)
@@ -764,11 +792,7 @@ class WorkPlanService:
                     joinedload(WorkPlan.master),
                     selectinload(WorkPlan.items),
                 )
-                .where(
-                    WorkPlan.master_id == user.id,
-                    WorkPlan.active_filter(),
-                    WorkPlan.status != PLAN_DRAFT,
-                )
+                .where(*filters)
                 .order_by(
                     case(
                         (WorkPlan.status == PLAN_DRAFT, 0),

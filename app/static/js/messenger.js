@@ -69,19 +69,31 @@
     return fetch(url, { ...options, headers });
   }
 
+  const moscowZone = "Europe/Moscow";
+
+  function moscowDay(date) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: moscowZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  }
+
   function formatTime(iso) {
     if (!iso) return "";
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
     const now = new Date();
-    const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-    if (d.toDateString() === now.toDateString()) {
+    const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: moscowZone });
+    if (moscowDay(d) === moscowDay(now)) {
       return time;
     }
     const date = d.toLocaleDateString("ru-RU", {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
+      timeZone: moscowZone,
     });
     return `${date} ${time}`;
   }
@@ -93,13 +105,12 @@
     const d = new Date(user.last_seen_at);
     if (Number.isNaN(d.getTime())) return "офлайн";
     const now = new Date();
-    const sameDay = d.toDateString() === now.toDateString();
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    const sameDay = moscowDay(d) === moscowDay(now);
+    const yesterday = new Date(now.getTime() - 86400000);
+    const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: moscowZone });
     if (sameDay) return `был(а) в ${time}`;
-    if (d.toDateString() === yesterday.toDateString()) return `был(а) вчера в ${time}`;
-    const date = d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+    if (moscowDay(d) === moscowDay(yesterday)) return `был(а) вчера в ${time}`;
+    const date = d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", timeZone: moscowZone });
     return `был(а) ${date} в ${time}`;
   }
 

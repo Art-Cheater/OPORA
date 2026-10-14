@@ -91,7 +91,7 @@
     {% if plans %}
     <section class="tracking-list" aria-label="Планы работ">
         {% for item in plans %}
-        <article class="tracking-row">
+        <a class="tracking-row" href="{{ url_for('work_orders.plan_page', plan_id=item.id) }}">
             <div>
                 <strong>{{ item.number }}</strong>
                 <div class="tracking-row__meta">{{ item.created_at }}</div>
@@ -105,7 +105,7 @@
                 <div class="tracking-row__bar"><span style="width: {{ item.progress_percent }}%"></span></div>
                 <p>{{ item.done }} выполнено · {{ item.excluded }} исключено · {{ item.remaining }} осталось</p>
             </div>
-        </article>
+        </a>
         {% endfor %}
     </section>
     {% else %}

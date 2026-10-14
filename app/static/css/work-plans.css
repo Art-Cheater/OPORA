@@ -261,6 +261,8 @@ body:has(#planCreate) .app-content {
 .tracking-stat span { display: block; color: var(--opora-text-muted); font-size: 0.82rem; }
 .tracking-stat strong { display: block; margin-top: 0.2rem; font-size: 1.65rem; }
 .tracking-list { display: flex; flex-direction: column; gap: 0.65rem; }
+a.tracking-row { color: inherit; text-decoration: none; }
+a.tracking-row:hover { border-color: var(--opora-primary); }
 .tracking-row {
   display: grid;
   grid-template-columns: minmax(9rem, 0.8fr) minmax(12rem, 1.2fr) minmax(9rem, 0.8fr) minmax(13rem, 1fr);

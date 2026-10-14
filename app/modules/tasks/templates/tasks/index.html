@@ -10,18 +10,24 @@
 
 {% block page_header %}
 {% call page_header(page_title, "Срок, исполнитель и всё, что нужно для работы", "list-check") %}
+{% if can_create %}
+<button type="button" class="btn btn-primary" data-task-compose-open>
+    <i class="bi bi-plus-lg"></i> Создать задачу
+</button>
+{% endif %}
 {% endcall %}
 {% endblock %}
 
 {% block content %}
 <div id="taskDesk" class="task-desk" data-lookup-url="{{ url_for('tasks.lookup') }}">
     {% if can_create %}
-    <section class="task-compose">
+    <section class="task-compose" data-task-compose hidden>
         <header class="task-compose__head">
             <div>
                 <p class="task-compose__eyebrow">Новое поручение</p>
                 <h2>Поставить задачу сотруднику</h2>
             </div>
+            <button type="button" class="btn btn-outline-secondary" data-task-compose-close>Закрыть</button>
         </header>
         <form method="post" action="{{ url_for('tasks.create') }}" enctype="multipart/form-data" class="task-compose__form" data-task-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

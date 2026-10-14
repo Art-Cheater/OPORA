@@ -11,6 +11,7 @@ from flask_login import current_user, login_required
 from app.core.decorators import permission_required
 from app.core.exceptions import NotFoundError, ValidationError
 from app.core.upload_utils import collect_upload_files, resolve_download_filename
+from app.models.base import format_local_dt
 from app.models.auth.constants import PERM_DOCUMENTS_USE
 from app.modules.documents.blueprint import documents_bp
 from app.modules.documents.forms import (
@@ -33,7 +34,7 @@ def _file_items(user_id: uuid.UUID) -> list[dict]:
                 "download_url": url_for("documents.download", file_id=file.id),
                 "delete_url": url_for("documents.delete", file_id=file.id),
                 "can_delete": True,
-                "created_at": file.created_at.strftime("%d.%m.%Y %H:%M") if file.created_at else "",
+                "created_at": format_local_dt(file.created_at) if file.created_at else "",
             }
         )
     return items

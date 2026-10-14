@@ -13,6 +13,7 @@ from sqlalchemy.orm import joinedload, load_only, selectinload
 
 from app.core.nearby import NearbyHit, NearbySearchService
 from app.extensions import db
+from app.models.base import format_local_dt
 from app.models.auth.constants import (
     PERM_DEFECTS_EDIT,
     PERM_DEFECTS_STATUS_CHANGE,
@@ -676,8 +677,11 @@ class WorkOrderService:
     def _fmt_dt(value) -> str:
         if value is None:
             return ""
+        if isinstance(value, datetime):
+            text = format_local_dt(value)
+            return "" if text == "—" else text
         try:
-            return value.strftime("%d.%m.%Y %H:%M")
+            return value.strftime("%d.%m.%Y")
         except (AttributeError, TypeError, ValueError):
             return str(value)
 

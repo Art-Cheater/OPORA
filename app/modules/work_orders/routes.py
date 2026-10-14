@@ -252,11 +252,13 @@ def complete_defect(defect_id: uuid.UUID):
 @login_required
 @permission_required(PERM_WAYBILLS_VIEW)
 def plans_index():
+    sees_all_plans = WorkPlanService.can_view_others(current_user)
     return render_template(
         "work_orders/plans_index.html",
-        plans=WorkPlanService.my_plans(current_user),
+        plans=WorkPlanService.my_plans(current_user, include_others=sees_all_plans),
         can_manage_plans=current_user.has_permission(PERM_WAYBILLS_EDIT),
         can_track_plans=_can_track_plans(),
+        sees_all_plans=sees_all_plans,
     )
 
 
@@ -330,7 +332,12 @@ def plans_create():
 @login_required
 @permission_required(PERM_WAYBILLS_VIEW)
 def plans_json():
-    return jsonify({"plans": WorkPlanService.my_plans(current_user)})
+    return jsonify({
+        "plans": WorkPlanService.my_plans(
+            current_user,
+            include_others=WorkPlanService.can_view_others(current_user),
+        )
+    })
 
 
 @work_orders_bp.route("/plans/draft", methods=["POST"])
@@ -348,7 +355,7 @@ def plans_draft():
 @permission_required(PERM_WAYBILLS_VIEW)
 def plan_detail_json(plan_id: uuid.UUID):
     try:
-        plan = WorkPlanService.get_owned(plan_id, current_user)
+        plan = WorkPlanService.get_readable(plan_id, current_user)
         return jsonify(WorkPlanService.serialize_plan(plan, current_user))
     except NotFoundError as exc:
         return ajax_error(str(exc), status=404)
@@ -362,7 +369,7 @@ def plan_detail_json(plan_id: uuid.UUID):
 def plan_map_json(plan_id: uuid.UUID):
     """Точки сохранённого плана в совместимом map JSON."""
     try:
-        plan = WorkPlanService.get_owned(plan_id, current_user)
+        plan = WorkPlanService.get_readable(plan_id, current_user)
     except NotFoundError as exc:
         return ajax_error(str(exc), status=404)
     except ValidationError as exc:
@@ -386,16 +393,17 @@ def plan_page(plan_id: uuid.UUID):
     from app.modules.requests.districts import district_choices
 
     try:
-        plan = WorkPlanService.get_owned(plan_id, current_user)
+        plan = WorkPlanService.get_readable(plan_id, current_user)
     except NotFoundError:
         abort(404)
     except ValidationError:
         abort(403)
+    owns_plan = plan.master_id == current_user.id
     payload = WorkPlanService.serialize_plan(plan, current_user)
     order_blank = OrderBlankService.for_plan(plan.id)
     percent = int(round((payload["done"] + payload["excluded"]) * 100 / payload["total"])) if payload["total"] else 0
     report_recipients = []
-    can_use_report = current_user.has_permission(PERM_MESSENGER_USE)
+    can_use_report = owns_plan and current_user.has_permission(PERM_MESSENGER_USE)
     if can_use_report:
         from app.modules.messenger.repositories import MessengerRepository
 
@@ -410,8 +418,8 @@ def plan_page(plan_id: uuid.UUID):
         works=payload["items"],
         percent=percent,
         exclude_reasons=EXCLUDE_REASONS,
-        can_manage_plans=current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] == "in_progress",
-        can_create_order=current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] in {"in_progress", "completed"},
+        can_manage_plans=owns_plan and current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] == "in_progress",
+        can_create_order=owns_plan and current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] in {"in_progress", "completed"},
         can_use_report=can_use_report,
         order_blank=order_blank,
         order_fields=OrderBlankService.fields_of(order_blank),
@@ -673,7 +681,12 @@ def download_exclusion_attachment(item_id: uuid.UUID, attachment_id: uuid.UUID):
     item = db.session.get(WorkPlanItem, item_id)
     if item is None or item.deleted_at is not None:
         abort(404)
-    WorkPlanService.get_owned(item.plan_id, current_user)
+    try:
+        WorkPlanService.get_readable(item.plan_id, current_user)
+    except NotFoundError:
+        abort(404)
+    except ValidationError:
+        abort(403)
     attachment = db.session.get(Attachment, attachment_id)
     if (
         attachment is None

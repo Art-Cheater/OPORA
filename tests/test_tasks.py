@@ -54,6 +54,8 @@ def test_director_assigns_task_with_deadline_and_plan(admin_client, client, app)
     assert desk.status_code == 200
     assert "Постановка задач" in html
     assert "Проверить шкаф на Ленина" in html
+    assert "Создать задачу" in html
+    assert "data-task-compose hidden" in html
     assert "task-timer" in html
 
     with app.app_context():

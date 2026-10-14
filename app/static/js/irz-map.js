@@ -15,7 +15,7 @@
   const normalize = (v) => String(v ?? '').toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').trim();
   const number = (v, digits = 1) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)))
     ? '—' : Number(v).toLocaleString('ru-RU', {maximumFractionDigits: digits});
-  const clock = (iso) => iso ? new Date(iso).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'}) : '—';
+  const clock = (iso) => iso ? new Date(iso).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow'}) : '—';
 
   function ago(iso) {
     if (!iso) return 'нет данных';
@@ -23,7 +23,7 @@
     if (seconds < 60) return 'только что';
     if (seconds < 3600) return `${Math.floor(seconds / 60)} мин назад`;
     if (seconds < 86400) return `${Math.floor(seconds / 3600)} ч назад`;
-    return new Date(iso).toLocaleDateString('ru-RU');
+    return new Date(iso).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' });
   }
   function silence(seconds) {
     const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
