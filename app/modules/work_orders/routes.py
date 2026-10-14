@@ -384,7 +384,20 @@ def plan_map_json(plan_id: uuid.UUID):
         }
         for item in payload["items"] if item.get("lat") is not None and item.get("lng") is not None
     ]
-    return jsonify({"points": points, "without_coordinates": payload["total"] - len(points)})
+    body = {"points": points, "without_coordinates": payload["total"] - len(points)}
+    routable = [point for point in points if point.get("routable") is not False]
+    if len(routable) >= 2:
+        from app.core.routing import RoutingError, RoutingService
+
+        try:
+            route = RoutingService.build_route([(point["lat"], point["lng"]) for point in routable])
+        except RoutingError as exc:
+            body["route_error"] = exc.message
+        else:
+            body["geometry"] = route["geometry"]
+            body["distance_m"] = route["distance_m"]
+            body["duration_s"] = route["duration_s"]
+    return jsonify(body)
 
 
 @work_orders_bp.route("/plans/<uuid:plan_id>")

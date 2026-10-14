@@ -293,8 +293,21 @@ window.OporaMap = (() => {
           lat: feature.geometry.coordinates[1],
         })) || [];
         if (selected && !points.some((point) => String(point.id || point.entity_id) === String(selected.id))) selected = null;
-        render({ fit: fit || !hasFitted });
-        maybeBuildRoute();
+        const supplied = hasRouteGeometry(data.geometry) || Boolean(data.route_error);
+        if (hasRouteGeometry(data.geometry)) {
+          route = data.geometry;
+          routeNote = formatRoute(data);
+          routeError = false;
+          routeKey = "server";
+        } else if (data.route_error) {
+          route = null;
+          routeNote = data.route_error;
+          routeError = true;
+          routeKey = "server";
+        }
+        render({ fit: fit || !hasFitted || supplied });
+        map?.resize();
+        if (!supplied) maybeBuildRoute();
         return data;
       })
       .catch((error) => {

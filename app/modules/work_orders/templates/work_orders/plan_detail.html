@@ -97,7 +97,9 @@
             <h2>Маршрут</h2>
             <p id="planRouteSummary" class="plan-route__km">Считаем километраж…</p>
             <p class="plan-route__note">Расстояние по дороге между точками плана. Цифра приблизительная и может быть неточной.</p>
-            <div id="opsMap" data-kind="plan" data-src="{{ url_for('work_orders.plan_map_json', plan_id=plan.id) }}"></div>
+            <div class="plan-route__frame" style="position:relative;height:420px;min-height:320px;">
+                <div id="opsMap" data-kind="plan" data-src="{{ url_for('work_orders.plan_map_json', plan_id=plan.id) }}" style="position:absolute;inset:0;width:100%;height:100%;"></div>
+            </div>
             <p id="opsMapStatus" class="plan-empty">Загрузка карты…</p>
         </section>
         <div class="plan-detail-list">
