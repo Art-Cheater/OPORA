@@ -211,5 +211,48 @@
     async function tick(){try{if(!busy)await reload();}catch(err){message(`Мониторинг недоступен: ${err.message}`,'danger');}finally{if(!stopped)timer=setTimeout(tick,10000);}}
     window.addEventListener('opora:before-navigate',()=>{stopped=true;clearTimeout(timer);},{once:true}); tick();
   }
-  document.addEventListener('DOMContentLoaded',boot); window.addEventListener('opora:navigated',boot);
+
+  function bootDeviceTabs() {
+    const root = document.querySelector('[data-irz-device-tabs]');
+    if (!root || root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const schemesTab = root.querySelector('[data-tab="schemes"]');
+    const cardTab = root.querySelector('[data-tab="card"]');
+    const openSchemes = () => {
+      if (!schemesTab || !window.bootstrap?.Tab) return;
+      window.bootstrap.Tab.getOrCreateInstance(schemesTab).show();
+    };
+    if (window.location.hash === '#schemes' || new URLSearchParams(window.location.search).get('tab') === 'schemes') {
+      openSchemes();
+    }
+    schemesTab?.addEventListener('shown.bs.tab', () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'schemes');
+      url.hash = 'schemes';
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    });
+    cardTab?.addEventListener('shown.bs.tab', () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tab');
+      url.hash = '';
+      window.history.replaceState(null, '', url.pathname + url.search);
+    });
+    const frame = root.querySelector('[data-scheme-frame]');
+    const title = root.querySelector('[data-scheme-title]');
+    const download = root.querySelector('[data-scheme-download-link]');
+    const delForm = root.querySelector('[data-scheme-delete]');
+    root.querySelectorAll('[data-scheme-open]').forEach((button) => {
+      button.addEventListener('click', () => {
+        root.querySelectorAll('[data-scheme-open]').forEach((node) => node.classList.toggle('active', node === button));
+        if (frame) frame.src = button.dataset.schemeOpen;
+        if (title) title.textContent = button.dataset.schemeName || 'Схема';
+        if (download) download.href = button.dataset.schemeDownload || button.dataset.schemeOpen;
+        if (delForm && button.dataset.schemeDeleteUrl) delForm.action = button.dataset.schemeDeleteUrl;
+      });
+    });
+  }
+
+  function bootAll() { boot(); bootDeviceTabs(); }
+  document.addEventListener('DOMContentLoaded', bootAll);
+  window.addEventListener('opora:navigated', bootAll);
 })();

@@ -15,6 +15,7 @@ from app.extensions import db
 from app.models.auth.constants import (
     PERM_AGREEMENTS_VIEW,
     PERM_DEFECTS_VIEW,
+    PERM_IRZ_MAP_DISPLAY,
     PERM_IRZ_VIEW,
     PERM_OBJECTS_VIEW,
     PERM_REQUESTS_VIEW,
@@ -30,6 +31,7 @@ _VIEW = (
     PERM_AGREEMENTS_VIEW,
     PERM_OBJECTS_VIEW,
     PERM_IRZ_VIEW,
+    PERM_IRZ_MAP_DISPLAY,
 )
 
 

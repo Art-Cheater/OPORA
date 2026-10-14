@@ -30,6 +30,11 @@
     <div class="irz-directory__map">
       <div class="irz-map-canvas" data-map-canvas></div>
       <div class="irz-map-empty" data-map-empty hidden>Нет объектов с координатами для выбранного фильтра</div>
+      <div class="irz-street-search" data-street-search>
+        <input type="search" class="form-control form-control-sm" data-street-q autocomplete="off"
+               placeholder="Поиск по улице или адресу" aria-label="Поиск по улице">
+        <div class="irz-street-search__list" data-street-list hidden></div>
+      </div>
       <div class="irz-layers" role="group" aria-label="Слои карты">
         <label class="form-check m-0"><input class="form-check-input" type="checkbox" data-layer-devices> <span class="form-check-label">IRZ</span></label>
         <label class="form-check m-0" title="Опоры видны при приближении"><input class="form-check-input" type="checkbox" data-layer-poles> <span class="form-check-label">Опоры</span></label>

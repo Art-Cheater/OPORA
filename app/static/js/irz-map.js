@@ -277,7 +277,11 @@
       setLabels(visible) { labels = visible; applyVisibility(); },
       setDevices(visible) { devices = visible; applyVisibility(); },
       setPoles(visible) { poles = visible; applyVisibility(); refreshPoles(); },
-      showPoint(lngLat, zoom) { if (loaded) map.jumpTo({center: lngLat, zoom}); },
+      showPoint(lngLat, zoom) {
+        const go = () => { if (map) map.flyTo({center: lngLat, zoom: zoom || 16, duration: 700}); };
+        if (loaded) go();
+        else ready.then(() => { if (!destroyed) go(); });
+      },
       destroy() {
         destroyed = true; window.clearTimeout(poleTimer); poleAbort?.abort();
         observer?.disconnect(); popup?.remove(); map?.remove(); map = null;
@@ -327,6 +331,7 @@
     });
     devicesToggle.addEventListener('change', () => { store('irz-layer-devices', devicesToggle.checked); map.setDevices(devicesToggle.checked); });
     polesToggle.addEventListener('change', () => { store('irz-layer-poles', polesToggle.checked); map.setPoles(polesToggle.checked); });
+    bindStreetSearch(root, map);
 
     function showMessage(text, kind = 'secondary') {
       note.hidden = !text; note.className = `irz-note irz-note--${kind} mb-2`; note.textContent = text || '';
@@ -457,6 +462,7 @@
     });
     labelsToggle.addEventListener('change', () => { map.setLabels(labelsToggle.checked); store('irz-display-labels', labelsToggle.checked); });
     polesToggle.addEventListener('change', () => { map.setPoles(polesToggle.checked); store('irz-display-poles', polesToggle.checked); });
+    bindStreetSearch(root, map);
     async function tick() {
       try {
         const payload = await fetchJson(root.dataset.apiUrl);
@@ -477,6 +483,77 @@
     }
     window.addEventListener('pagehide', () => { window.clearTimeout(timer); map.destroy(); }, {once: true});
     tick();
+  }
+
+  function streetZoom(item) {
+    const level = String(item.address_level || item.precision || '').toUpperCase();
+    if (level === 'HOUSE' || level === 'ENTRANCE') return 17;
+    if (level === 'STREET') return 16;
+    if (level === 'SETTLEMENT') return 13;
+    return 16;
+  }
+
+  function bindStreetSearch(root, map) {
+    const box = root.querySelector('[data-street-search]');
+    if (!box) return;
+    const input = box.querySelector('[data-street-q]');
+    const list = box.querySelector('[data-street-list]');
+    if (!input || !list) return;
+    let timer = 0, items = [], active = -1;
+    const hide = () => { list.hidden = true; list.innerHTML = ''; items = []; active = -1; };
+    const label = (item) => item.official_address || item.normalized_address || item.original_address || '';
+    function render(message) {
+      if (message) {
+        list.innerHTML = `<div class="irz-street-search__empty">${esc(message)}</div>`;
+        list.hidden = false;
+        return;
+      }
+      list.innerHTML = items.map((item, index) =>
+        `<button type="button" class="irz-street-search__item${index === active ? ' is-active' : ''}" data-index="${index}">${esc(label(item))}</button>`
+      ).join('');
+      list.hidden = !items.length;
+    }
+    function go(item) {
+      if (!item) return;
+      const lat = Number(item.latitude), lon = Number(item.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        render('Для этого адреса нет координат.');
+        return;
+      }
+      map.showPoint([lon, lat], streetZoom(item));
+      input.value = label(item);
+      hide();
+    }
+    async function lookup() {
+      const query = input.value.trim();
+      if (query.length < 3) { hide(); return; }
+      try {
+        const body = await (window.OporaMapKit?.geocoder?.search
+          ? window.OporaMapKit.geocoder.search(query)
+          : fetchJson(`/api/geo/search?q=${encodeURIComponent(query)}`));
+        items = (body.suggestions || []).filter((item) => Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)));
+        active = items.length ? 0 : -1;
+        render(items.length ? '' : 'Ничего не найдено');
+      } catch (error) {
+        items = [];
+        render(error.message === 'SESSION_EXPIRED' ? 'Сессия истекла — войдите снова.' : (error.message || 'Сервис адресов недоступен.'));
+      }
+    }
+    input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(lookup, 250); });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' && items.length) { event.preventDefault(); active = (active + 1) % items.length; render(); }
+      else if (event.key === 'ArrowUp' && items.length) { event.preventDefault(); active = (active - 1 + items.length) % items.length; render(); }
+      else if (event.key === 'Enter') { event.preventDefault(); window.clearTimeout(timer); if (items[active]) go(items[active]); else lookup(); }
+      else if (event.key === 'Escape') hide();
+    });
+    list.addEventListener('mousedown', (event) => {
+      const button = event.target.closest('[data-index]');
+      if (button) go(items[Number(button.dataset.index)]);
+    });
+    const abort = new AbortController();
+    document.addEventListener('click', (event) => { if (!box.contains(event.target)) hide(); }, {signal: abort.signal});
+    window.addEventListener('opora:before-navigate', () => { window.clearTimeout(timer); abort.abort(); }, {once: true});
+    window.addEventListener('pagehide', () => abort.abort(), {once: true});
   }
 
   function bootPole() {

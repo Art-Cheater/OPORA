@@ -504,6 +504,7 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 0.75rem;
 }
+.photo-report .file-card__img { height: 150px; object-fit: cover; }
 .file-card {
     border: 1px solid var(--opora-border);
     border-radius: 10px;
@@ -771,6 +772,60 @@ tr[data-phase-pin].is-changed { background: var(--status-in-progress-bg); box-sh
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
+}
+.object-survey-existing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+}
+.object-survey-number { max-width: 16rem; }
+.object-survey-row { cursor: pointer; }
+.object-survey-row.is-selected { outline: 2px solid var(--opora-primary, #0d6efd); outline-offset: -2px; }
+.object-survey-flag {
+    display: inline-block;
+    font-size: 0.72rem;
+    background: var(--opora-bg-elevated, #edf2f5);
+    border: 1px solid var(--opora-border, #d7dee4);
+    border-radius: 999px;
+    padding: 0.05rem 0.45rem;
+    margin: 0.1rem 0.1rem 0 0;
+}
+.object-survey-editor {
+    border: 1px solid var(--opora-border, #d7dee4);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    background: var(--opora-card, #fff);
+}
+.object-survey-editor__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+.object-survey-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.object-survey-thumb {
+    position: relative;
+    width: 88px;
+    height: 88px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--opora-border, #d7dee4);
+    background: var(--opora-bg-elevated, #edf2f5);
+}
+.object-survey-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.object-survey-thumb__open { width: 100%; height: 100%; padding: 0; border: 0; background: transparent; }
+.object-survey-thumb__del {
+    position: absolute;
+    top: 0.15rem;
+    right: 0.15rem;
+    line-height: 1;
+    padding: 0.05rem 0.35rem;
 }
 .maplibregl-ctrl-group { border-radius: 8px; overflow: hidden; }
 .workbench__map-status {

@@ -9,6 +9,7 @@ from wtforms import (
     DateField,
     DecimalField,
     IntegerField,
+    MultipleFileField,
     SelectField,
     SelectMultipleField,
     StringField,
@@ -134,6 +135,11 @@ class ObjectForm(FlaskForm):
     )
     status = SelectField("Статус", choices=OBJECT_STATUS_CHOICES, validators=[DataRequired()])
     submit = SubmitField("Сохранить")
+
+
+class ObjectPhotoForm(FlaskForm):
+    files = MultipleFileField("Фотографии", validators=[DataRequired(message="Выберите хотя бы одну фотографию")])
+    submit = SubmitField("Загрузить")
 
 
 class ObjectImportForm(FlaskForm):

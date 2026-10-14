@@ -9,9 +9,12 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from flask import current_app
+
 from app.core.audit_service import AuditService
-from app.core.exceptions import ValidationError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.extensions import db
+from app.models.files.attachment import Attachment
 from app.models.enums import (
     AuditAction,
     EntityType,
@@ -1063,5 +1066,97 @@ class ObjectService:
             entity_type=EntityType.WORK_OBJECT.value,
             entity_id=obj.id,
             description=f"Удалён объект {obj.display_address}",
+        )
+        db.session.commit()
+
+    @staticmethod
+    def _is_photo(mime_type: str | None) -> bool:
+        return (mime_type or "").lower().split(";")[0].strip().startswith("image/")
+
+    @classmethod
+    def list_photos(cls, object_id: uuid.UUID) -> list[Attachment]:
+        rows = db.session.scalars(
+            db.select(Attachment)
+            .where(
+                Attachment.entity_type == EntityType.WORK_OBJECT.value,
+                Attachment.entity_id == object_id,
+                Attachment.active_filter(),
+            )
+            .order_by(Attachment.created_at.desc())
+        )
+        return [row for row in rows if cls._is_photo(row.mime_type)]
+
+    @classmethod
+    def get_photo(cls, obj: WorkObject, attachment_id: uuid.UUID) -> Attachment:
+        attachment = db.session.scalar(
+            db.select(Attachment).where(
+                Attachment.id == attachment_id,
+                Attachment.entity_type == EntityType.WORK_OBJECT.value,
+                Attachment.entity_id == obj.id,
+                Attachment.active_filter(),
+            )
+        )
+        if attachment is None or not cls._is_photo(attachment.mime_type):
+            raise NotFoundError("Фотография не найдена.")
+        return attachment
+
+    @classmethod
+    def add_photos(cls, obj: WorkObject, file_storages: list, user_id: uuid.UUID) -> list[Attachment]:
+        from app.core.upload_utils import UploadValidationError, save_upload
+
+        if not file_storages:
+            raise ValidationError("Выберите хотя бы одну фотографию.")
+        max_files = int(current_app.config.get("MAX_UPLOAD_FILES", 20))
+        if len(file_storages) > max_files:
+            raise ValidationError(f"За один раз можно загрузить не более {max_files} файлов.")
+
+        created: list[Attachment] = []
+        names: list[str] = []
+        for file_storage in file_storages:
+            try:
+                saved = save_upload(file_storage, relative_dir=f"objects/{obj.id}/photos")
+            except UploadValidationError as exc:
+                raise ValidationError(str(exc)) from exc
+            if not cls._is_photo(saved.mime_type):
+                raise ValidationError("В фотоотчёт можно загрузить только изображения.")
+            attachment = Attachment(
+                uploaded_by=user_id,
+                entity_type=EntityType.WORK_OBJECT.value,
+                entity_id=obj.id,
+                file_name=saved.file_name,
+                mime_type=saved.mime_type,
+                file_size=saved.file_size,
+                storage_key=saved.storage_key,
+                checksum=None,
+                created_by=user_id,
+                updated_by=user_id,
+            )
+            db.session.add(attachment)
+            created.append(attachment)
+            names.append(saved.file_name)
+
+        AuditService.log(
+            user_id=user_id,
+            action=AuditAction.UPDATE.value,
+            entity_type=EntityType.WORK_OBJECT.value,
+            entity_id=obj.id,
+            description=f"В фотоотчёт объекта добавлены файлы: {', '.join(names)}",
+            new_values={"photos": names},
+        )
+        db.session.commit()
+        return created
+
+    @classmethod
+    def delete_photo(cls, obj: WorkObject, attachment_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        attachment = cls.get_photo(obj, attachment_id)
+        file_name = attachment.file_name
+        attachment.soft_delete(deleted_by=user_id)
+        AuditService.log(
+            user_id=user_id,
+            action=AuditAction.SOFT_DELETE.value,
+            entity_type=EntityType.WORK_OBJECT.value,
+            entity_id=obj.id,
+            description=f"Удалена фотография объекта: {file_name}",
+            old_values={"photo": file_name},
         )
         db.session.commit()

@@ -4,15 +4,18 @@ import csv
 import io
 from datetime import datetime, timezone
 
-from flask import Response, abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
 from app.core.audit_service import AuditService
 from app.core.decorators import any_permission_required, permission_required
+from app.core.exceptions import NotFoundError, ValidationError
 from app.extensions import db
+from app.models.base import format_local_dt
 from app.models.irz import IRZMeter
-from app.modules.irz import cabinets, directory, poles, service
+from app.modules.irz import cabinets, directory, poles, scheme_service, service
 from app.modules.irz.blueprint import irz_bp
+from app.modules.irz.forms import IRZSchemeForm
 
 
 @irz_bp.get("")
@@ -81,13 +84,104 @@ def device_page(device_ref):
         abort(404)
     if device_ref != str(device.id):
         return redirect(url_for("irz.device_page", device_ref=str(device.id)))
+    can_edit = current_user.has_permission("irz.edit")
+    scheme_rows = scheme_service.list_schemes(device.id)
+    scheme_items = [
+        {
+            "id": str(row.id),
+            "name": row.file_name,
+            "preview_url": url_for(
+                "irz.download_scheme",
+                device_id=device.id,
+                attachment_id=row.id,
+                inline=1,
+            ),
+            "download_url": url_for("irz.download_scheme", device_id=device.id, attachment_id=row.id),
+            "delete_url": url_for("irz.delete_scheme", device_id=device.id, attachment_id=row.id),
+            "created_at": format_local_dt(row.created_at),
+        }
+        for row in scheme_rows
+    ]
     return render_template(
         "irz/device.html",
         device=device,
         title=directory.custom_name(device) or directory.default_name(device.imei),
-        can_edit=current_user.has_permission("irz.edit"),
+        can_edit=can_edit,
         can_poll=current_user.has_permission("irz.poll"),
+        scheme_form=IRZSchemeForm(),
+        scheme_items=scheme_items,
+        active_scheme=scheme_items[0] if scheme_items else None,
     )
+
+
+@irz_bp.post("/<uuid:device_id>/schemes")
+@login_required
+@permission_required("irz.edit")
+def add_scheme(device_id):
+    from app.core.upload_utils import collect_upload_files
+
+    try:
+        device = service.get_device(str(device_id))
+    except (ValueError, LookupError):
+        abort(404)
+    form = IRZSchemeForm()
+    files = collect_upload_files(form.files.data, request.files.getlist("files"))
+    if form.validate_on_submit() or files:
+        try:
+            created = scheme_service.add_schemes(device, files, current_user.id)
+            flash(f"Загружено схем: {len(created)}.", "success")
+        except ValidationError as exc:
+            flash(str(exc), "danger")
+    else:
+        flash("Выберите PDF-файлы схем.", "danger")
+    return redirect(url_for("irz.device_page", device_ref=str(device.id), tab="schemes") + "#schemes")
+
+
+@irz_bp.get("/<uuid:device_id>/schemes/<uuid:attachment_id>")
+@login_required
+@permission_required("irz.view")
+def download_scheme(device_id, attachment_id):
+    from app.core.upload_utils import resolve_download_filename, resolve_storage_path
+
+    try:
+        device = service.get_device(str(device_id))
+        attachment = scheme_service.get_scheme(device, attachment_id)
+        path = resolve_storage_path(attachment.storage_key)
+    except (ValueError, LookupError, NotFoundError, FileNotFoundError):
+        abort(404)
+    if not path.is_file():
+        abort(404)
+    download_name = resolve_download_filename(
+        attachment.file_name,
+        storage_key=attachment.storage_key,
+        mime_type=attachment.mime_type,
+    )
+    inline = request.args.get("inline") == "1"
+    return send_file(
+        path,
+        mimetype=attachment.mime_type or "application/pdf",
+        as_attachment=not inline,
+        download_name=download_name,
+    )
+
+
+@irz_bp.post("/<uuid:device_id>/schemes/<uuid:attachment_id>/delete")
+@login_required
+@permission_required("irz.edit")
+def delete_scheme(device_id, attachment_id):
+    try:
+        device = service.get_device(str(device_id))
+        scheme_service.delete_scheme(device, attachment_id, current_user.id)
+        flash("Схема удалена.", "success")
+    except (ValueError, LookupError):
+        abort(404)
+    except (ValidationError, NotFoundError) as exc:
+        flash(str(exc), "danger")
+        try:
+            device = service.get_device(str(device_id))
+        except (ValueError, LookupError):
+            abort(404)
+    return redirect(url_for("irz.device_page", device_ref=str(device.id), tab="schemes") + "#schemes")
 
 
 def _directory_payload():

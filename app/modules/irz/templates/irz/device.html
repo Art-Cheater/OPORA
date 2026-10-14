@@ -15,6 +15,24 @@
 {% include "irz/_tabs.html" %}
 {% endblock %}
 {% block content %}
+{% set schemes_open = request.args.get('tab') == 'schemes' %}
+<div data-irz-device-tabs>
+<ul class="nav nav-tabs irz-device-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link{% if not schemes_open %} active{% endif %}" id="irz-card-tab" data-bs-toggle="tab"
+            data-bs-target="#irz-card" type="button" role="tab" aria-controls="irz-card"
+            aria-selected="{{ 'false' if schemes_open else 'true' }}" data-tab="card">Карточка</button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link{% if schemes_open %} active{% endif %}" id="irz-schemes-tab" data-bs-toggle="tab"
+            data-bs-target="#irz-schemes" type="button" role="tab" aria-controls="irz-schemes"
+            aria-selected="{{ 'true' if schemes_open else 'false' }}" data-tab="schemes">
+      Схемы{% if scheme_items %} <span class="badge text-bg-secondary">{{ scheme_items|length }}</span>{% endif %}
+    </button>
+  </li>
+</ul>
+<div class="tab-content">
+<div class="tab-pane fade{% if not schemes_open %} show active{% endif %}" id="irz-card" role="tabpanel" aria-labelledby="irz-card-tab">
 <div class="irz-monitor" data-irz-monitor data-imei="{{ device.imei }}"
      data-detail-url="{{ url_for('irz.monitoring_device_detail', imei=device.imei) }}"
      data-poll-url="{{ url_for('irz.monitoring_poll', imei=device.imei) }}"
@@ -70,6 +88,60 @@
     <section class="col-xl-3"><div class="card mb-3"><div class="card-header fw-semibold">Счётчик</div><div class="card-body small" data-meter-details>Не определён</div></div><div class="card"><div class="card-header fw-semibold">ATM21 / контроллер</div><div class="card-body small" data-atm-details>Загрузка…</div></div></section>
   </div>
   <div class="row g-3 mt-0"><section class="col-xl-8"><div class="card"><div class="card-header fw-semibold">История опросов</div><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Время</th><th>Источник</th><th>Статус</th><th>Качество</th><th>Длительность</th></tr></thead><tbody data-history><tr><td colspan="5" class="text-center text-muted py-4">История пока пуста</td></tr></tbody></table></div></div></section><section class="col-xl-4"><div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong>События</strong>{% if can_poll %}<button class="btn btn-sm btn-outline-secondary" data-read-events><i class="bi bi-journal-text"></i> Прочитать журналы</button>{% endif %}</div><div class="card-body small" data-events>Журналы читаются по запросу</div></div></section></div>
+</div>
+</div>
+<div class="tab-pane fade{% if schemes_open %} show active{% endif %}" id="irz-schemes" role="tabpanel" aria-labelledby="irz-schemes-tab">
+  <div class="irz-schemes">
+    <aside class="irz-schemes__list">
+      {% if can_edit %}
+      <form method="POST" action="{{ url_for('irz.add_scheme', device_id=device.id) }}" enctype="multipart/form-data" class="mb-3">
+        {{ scheme_form.hidden_tag() }}
+        <label class="form-label small" for="irzSchemes">PDF-схемы</label>
+        <input class="form-control form-control-sm mb-2" type="file" name="files" id="irzSchemes"
+               accept="application/pdf,.pdf" multiple required>
+        <button type="submit" class="btn btn-sm btn-primary w-100">Загрузить</button>
+      </form>
+      {% endif %}
+      {% if scheme_items %}
+      <div class="list-group list-group-flush irz-schemes__files" role="list">
+        {% for item in scheme_items %}
+        <button type="button" class="list-group-item list-group-item-action irz-schemes__file{% if loop.first %} active{% endif %}"
+                data-scheme-open="{{ item.preview_url }}" data-scheme-name="{{ item.name }}"
+                data-scheme-download="{{ item.download_url }}" data-scheme-delete-url="{{ item.delete_url }}" role="listitem">
+          <span class="d-block text-truncate">{{ item.name }}</span>
+          <span class="small opacity-75">{{ item.created_at }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="text-muted small">Схемы ещё не загружены.</div>
+      {% endif %}
+    </aside>
+    <div class="irz-schemes__view">
+      {% if active_scheme %}
+      <div class="irz-schemes__toolbar">
+        <strong data-scheme-title>{{ active_scheme.name }}</strong>
+        <span class="ms-auto d-flex gap-2">
+          <a class="btn btn-sm btn-outline-primary" href="{{ active_scheme.download_url }}" data-scheme-download-link download>Скачать</a>
+          {% if can_edit %}
+          <form method="POST" action="{{ active_scheme.delete_url }}" data-scheme-delete>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Удалить схему?')">Удалить</button>
+          </form>
+          {% endif %}
+        </span>
+      </div>
+      <iframe class="irz-schemes__frame" title="Схема" src="{{ active_scheme.preview_url }}" data-scheme-frame></iframe>
+      {% else %}
+      <div class="irz-schemes__empty">
+        <i class="bi bi-file-earmark-pdf"></i>
+        <p>Загрузите PDF — схема откроется здесь сразу.</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+</div>
 </div>
 {% endblock %}
 {% block extra_css %}{{ super() }}<link href="{{ static_url('css/irz.css') }}" rel="stylesheet">{% endblock %}

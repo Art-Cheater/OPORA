@@ -28,6 +28,7 @@ def test_irz_page_opens_and_appears_in_menu(app, admin_client):
     assert "IRZ · Мониторинг" in html
     assert 'href="/irz"' in html
     assert "data-irz-directory" in html and "data-map-canvas" in html
+    assert "data-street-search" in html and "Поиск по улице" in html
     assert "Без координат" in html and "Критическая проблема" in html and "Не горит" in html
     assert 'href="/irz/poles"' in html and "Опоры" in html
     assert "/static/js/irz-map.js?v=" in html
@@ -43,7 +44,7 @@ def test_irz_page_opens_and_appears_in_menu(app, admin_client):
         db.session.commit()
         device_id = str(device.id)
     detail = admin_client.get(f"/irz/{device_id}").get_data(as_text=True)
-    for text in ("Обновить показания", "Местоположение", "История опросов", "Назад к карте", "/static/js/irz.js?v="):
+    for text in ("Обновить показания", "Местоположение", "История опросов", "Назад к карте", "Схемы", "/static/js/irz.js?v="):
         assert text in detail
     assert "Инженерный режим" not in detail and "PROTOCOL LAB" not in detail
     script = Path("app/static/js/irz.js").read_text(encoding="utf-8")
