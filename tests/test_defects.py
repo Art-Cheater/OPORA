@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from app.extensions import db
 from app.models.audit.audit_log import AuditLog
+from app.models.auth.user import User
 from app.models.defects.defect import Defect
 from app.models.requests.request import Request
 from app.models.defects.defect_category import DefectCategory
@@ -311,3 +312,63 @@ def test_admin_purges_defect_and_request(admin_client, app):
     assert "полностью" in removed_request.get_json()["message"]
     with app.app_context():
         assert db.session.get(Request, request_id) is None
+
+
+def test_defect_executor_gates_status_plan_and_comment(admin_client, client, app):
+    category_id = _category_id(app)
+    with app.app_context():
+        master_id = str(db.session.scalar(db.select(User.id).where(User.email == "master@test.local")))
+    created = admin_client.post(
+        "/defects/new",
+        data={
+            "number": "DF-26-EXEC",
+            "description": "Только исполнитель",
+            "category_id": category_id,
+            "address": "ул. Ленина, 12",
+            "reported_date": "2026-09-07",
+            "reported_time": "10:00",
+            "executor_id": master_id,
+            "submit": "Сохранить",
+        },
+        follow_redirects=False,
+    )
+    assert created.status_code == 302, created.get_data(as_text=True)[:400]
+    defect_id = created.headers["Location"].rstrip("/").split("/")[-1]
+    denied = admin_client.post(
+        f"/defects/{defect_id}/status",
+        json={"status_code": STATUS_IN_PROGRESS},
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert denied.status_code == 400
+    assert "исполнитель" in denied.get_json()["message"]
+    blocked_plan = admin_client.post(
+        "/work-orders/plans/",
+        json={"items": [{"entity_type": "defect", "entity_id": defect_id}]},
+    )
+    assert blocked_plan.status_code == 400
+    assert "исполнитель" in blocked_plan.get_json()["message"]
+
+    _login(client, "master@test.local")
+    taken = client.post(
+        f"/defects/{defect_id}/status",
+        json={"status_code": STATUS_IN_PROGRESS, "comment": "Беру в работу"},
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
+    assert taken.status_code == 200
+    noted = client.post(
+        f"/defects/{defect_id}/comment",
+        data={"body": "Проверил шкаф", "submit": "Добавить"},
+        follow_redirects=True,
+    )
+    assert noted.status_code == 200
+    assert "Мастер QA" in noted.get_data(as_text=True)
+    assert "Проверил шкаф" in noted.get_data(as_text=True)
+    added = client.post(
+        "/work-orders/plans/",
+        json={"items": [{"entity_type": "defect", "entity_id": defect_id}]},
+    )
+    assert added.status_code == 200, added.get_data(as_text=True)[:400]
+    plan_id = added.get_json()["plan"]["id"]
+    page = client.get(f"/work-orders/plans/{plan_id}")
+    assert page.status_code == 200
+    assert f"/defects/{defect_id}" in page.get_data(as_text=True)

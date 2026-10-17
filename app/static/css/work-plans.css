@@ -357,6 +357,8 @@ a.tracking-row:hover { border-color: var(--opora-primary); }
   font-weight: 700;
 }
 .plan-work h2 { margin: 0.15rem 0 0; font-size: 1.2rem; }
+.plan-work h2 a { color: inherit; }
+.plan-work h2 a:hover { color: var(--opora-primary); }
 .plan-work__addr { margin: 0.45rem 0 0; font-weight: 600; }
 .plan-work__meta,
 .plan-work__desc,

@@ -410,6 +410,7 @@ def edit(defect_id: uuid.UUID):
             form=form,
             form_action=url_for("defects.edit", defect_id=item.id),
             mode="edit",
+            item=item,
         )
     return render_template("defects/form.html", form=form, mode="edit", item=item)
 
@@ -442,7 +443,7 @@ def delete(defect_id: uuid.UUID):
 
 @defects_bp.route("/<uuid:defect_id>/status", methods=["POST"])
 @login_required
-@request_or_legacy_defect_permission_required(PERM_REQUESTS_EDIT, PERM_DEFECTS_STATUS_CHANGE)
+@request_or_legacy_defect_permission_required(PERM_REQUESTS_VIEW, PERM_DEFECTS_VIEW)
 def change_status(defect_id: uuid.UUID):
     item = DefectRepository.get_by_id(defect_id)
     if item is None:
@@ -472,7 +473,7 @@ def change_status(defect_id: uuid.UUID):
 
 @defects_bp.route("/<uuid:defect_id>/comment", methods=["POST"])
 @login_required
-@request_or_legacy_defect_permission_required(PERM_REQUESTS_EDIT, PERM_DEFECTS_EDIT)
+@request_or_legacy_defect_permission_required(PERM_REQUESTS_VIEW, PERM_DEFECTS_VIEW)
 def add_comment(defect_id: uuid.UUID):
     item = DefectRepository.get_by_id(defect_id)
     if item is None:

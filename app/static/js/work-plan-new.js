@@ -128,7 +128,7 @@ window.OporaWorkPlanNew = {
           <strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}</strong>
           <small>${escapeHtml(item.type_label || (type === "defect" ? "Дефект" : "Заявка"))} · ${escapeHtml(item.address || "")}${item.pp ? ` · ПП ${escapeHtml(item.pp)}` : ""}</small>
         </div>
-        ${already ? '<button type="button" disabled>В плане</button>' : `<button type="button" class="js-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}" data-number="${escapeHtml(item.number)}" data-address="${escapeHtml(item.address || "")}" data-pp="${escapeHtml(item.pp || "")}" data-lat="${escapeHtml(item.lat ?? "")}" data-lng="${escapeHtml(item.lng ?? "")}" data-label="${escapeHtml(item.type_label || "")}">Добавить</button>`}
+        ${already ? '<button type="button" disabled>В плане</button>' : item.can_add_to_plan === false ? '<button type="button" disabled>Только исполнитель</button>' : `<button type="button" class="js-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}" data-number="${escapeHtml(item.number)}" data-address="${escapeHtml(item.address || "")}" data-pp="${escapeHtml(item.pp || "")}" data-lat="${escapeHtml(item.lat ?? "")}" data-lng="${escapeHtml(item.lng ?? "")}" data-label="${escapeHtml(item.type_label || "")}">Добавить</button>`}
       </article>`;
     }
 
@@ -182,7 +182,7 @@ window.OporaWorkPlanNew = {
                   <strong>${row.entity_type === "defect" ? "" : "№ "}${escapeHtml(row.number)}</strong>
               <small>${escapeHtml(row.type_label || (row.entity_type === "defect" ? "Дефект" : "Заявка"))} · ${escapeHtml(row.address || "")}${row.pp ? ` · ПП ${escapeHtml(row.pp)}` : ""}</small>
                 </div>
-                <div class="plan-nearby-actions">${row.nearby_reason && row.nearby_reason !== "Тот же район" ? `<span class="plan-nearby-badge">${escapeHtml(row.nearby_reason)}</span>` : ""}${distance ? `<span class="plan-distance-badge" title="${row.nearby_reason?.includes("≈") ? "Приблизительное расстояние по прямой" : "Расстояние до выбранной работы"}">${distance}</span>` : ""}${already ? '<button type="button" disabled>В плане</button>' : `<button type="button" class="js-add" data-type="${escapeHtml(row.entity_type)}" data-id="${escapeHtml(row.entity_id)}" data-number="${escapeHtml(row.number)}" data-address="${escapeHtml(row.address || "")}" data-pp="${escapeHtml(row.pp || "")}" data-lat="${escapeHtml(row.lat ?? "")}" data-lng="${escapeHtml(row.lng ?? "")}" data-label="${escapeHtml(row.type_label)}">Добавить</button>`}</div>
+                <div class="plan-nearby-actions">${row.nearby_reason && row.nearby_reason !== "Тот же район" ? `<span class="plan-nearby-badge">${escapeHtml(row.nearby_reason)}</span>` : ""}${distance ? `<span class="plan-distance-badge" title="${row.nearby_reason?.includes("≈") ? "Приблизительное расстояние по прямой" : "Расстояние до выбранной работы"}">${distance}</span>` : ""}${already ? '<button type="button" disabled>В плане</button>' : row.can_add_to_plan === false ? '<button type="button" disabled>Только исполнитель</button>' : `<button type="button" class="js-add" data-type="${escapeHtml(row.entity_type)}" data-id="${escapeHtml(row.entity_id)}" data-number="${escapeHtml(row.number)}" data-address="${escapeHtml(row.address || "")}" data-pp="${escapeHtml(row.pp || "")}" data-lat="${escapeHtml(row.lat ?? "")}" data-lng="${escapeHtml(row.lng ?? "")}" data-label="${escapeHtml(row.type_label)}">Добавить</button>`}</div>
               </article>`;
             })
             .join("");

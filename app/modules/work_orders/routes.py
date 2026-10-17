@@ -602,7 +602,9 @@ def plan_add_item(plan_id: uuid.UUID):
         plan = WorkPlanService.get_owned(plan_id, current_user)
         WorkPlanService.add_item(plan, entity_type=entity_type, entity_id=entity_id, user=current_user)
         plan = WorkPlanService.get_owned(plan_id, current_user)
-        related = WorkPlanService.related_works(entity_type=entity_type, entity_id=entity_id, plan=plan)
+        related = WorkPlanService.related_works(
+            entity_type=entity_type, entity_id=entity_id, plan=plan, user=current_user
+        )
         return ajax_ok(
             "Добавлено в план.",
             plan=WorkPlanService.serialize_plan(plan, current_user),
@@ -756,6 +758,7 @@ def related_json():
                 plan=plan,
                 extra_skip_requests=extra_skip_requests,
                 extra_skip_defects=extra_skip_defects,
+                user=current_user,
             )
         )
     except (NotFoundError, ValidationError):

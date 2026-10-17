@@ -334,6 +334,7 @@ class WorkPlanService:
             code = entity.status.code if entity.status else ""
             if code not in {DEFECT_OPEN, DEFECT_IN_PROGRESS}:
                 raise ValidationError("В план можно добавить только открытый дефект.")
+            DefectService.assert_can_add_to_plan(entity, user.id)
 
         sort_order = max((item.sort_order for item in cls._active_items(plan)), default=0) + 1
         description = entity.description or ""
@@ -471,7 +472,7 @@ class WorkPlanService:
         return cls.get_owned(plan.id, user)
 
     @classmethod
-    def _assert_can_add(cls, entity_type: str, entity_id: uuid.UUID, entity, *, skip_requests, skip_defects, skip_tasks=None) -> None:
+    def _assert_can_add(cls, entity_type: str, entity_id: uuid.UUID, entity, user: User, *, skip_requests, skip_defects, skip_tasks=None) -> None:
         if entity_type == ENTITY_REQUEST:
             if entity_id in skip_requests:
                 raise ValidationError("Эта заявка уже есть в плане или в другом активном плане.")
@@ -491,6 +492,7 @@ class WorkPlanService:
         code = entity.status.code if entity.status else ""
         if code not in {DEFECT_OPEN, DEFECT_IN_PROGRESS}:
             raise ValidationError("В план можно добавить только открытый дефект.")
+        DefectService.assert_can_add_to_plan(entity, user.id)
 
     @classmethod
     def _build_item(cls, plan: WorkPlan, entity, entity_type: str, user: User, sort_order: int) -> WorkPlanItem:
@@ -552,6 +554,7 @@ class WorkPlanService:
                 entity_type,
                 entity_id,
                 entity,
+                user,
                 skip_requests=busy_requests,
                 skip_defects=busy_defects,
                 skip_tasks=busy_tasks,
@@ -1057,14 +1060,39 @@ class WorkPlanService:
             "excluded_by": item.excluded_by_user.full_name if item.excluded_by_user else "",
             "exclusion_files": cls._exclusion_files(item),
             "photos": photos,
-            "can_complete": item.result == ITEM_ACTIVE and (plan_status or (item.plan.status if item.plan else "")) == PLAN_IN_PROGRESS,
-            "can_exclude": item.result == ITEM_ACTIVE and (plan_status or (item.plan.status if item.plan else "")) == PLAN_IN_PROGRESS,
+            "url": cls._entity_url(item),
+            "can_complete": (
+                item.result == ITEM_ACTIVE
+                and (plan_status or (item.plan.status if item.plan else "")) == PLAN_IN_PROGRESS
+                and not cls._defect_locked(item, entity, user)
+            ),
+            "can_exclude": (
+                item.result == ITEM_ACTIVE
+                and (plan_status or (item.plan.status if item.plan else "")) == PLAN_IN_PROGRESS
+                and not cls._defect_locked(item, entity, user)
+            ),
         }
+
+    @staticmethod
+    def _entity_url(item: WorkPlanItem) -> str:
+        if item.defect_id:
+            return url_for("defects.detail", defect_id=item.defect_id)
+        if item.task_id:
+            return url_for("tasks.detail", task_id=item.task_id)
+        if item.request_id:
+            return url_for("requests.detail", request_id=item.request_id)
+        return ""
+
+    @staticmethod
+    def _defect_locked(item: WorkPlanItem, entity, user: User | None) -> bool:
+        executor_id = getattr(entity, "executor_id", None) if item.defect_id else None
+        return bool(executor_id and user is not None and executor_id != user.id)
 
     @classmethod
     def _exclusion_files(cls, item: WorkPlanItem) -> list[dict]:
         files = db.session.scalars(
             select(Attachment)
+            .options(joinedload(Attachment.uploader))
             .where(
                 Attachment.entity_type == EntityType.WORK_PLAN_ITEM.value,
                 Attachment.entity_id == item.id,
@@ -1076,6 +1104,7 @@ class WorkPlanService:
             {
                 "id": str(file.id),
                 "name": file.file_name,
+                "author": file.uploader.full_name if file.uploader else "",
                 "url": url_for("work_orders.download_exclusion_attachment", item_id=item.id, attachment_id=file.id, inline=1),
             }
             for file in files
@@ -1097,6 +1126,7 @@ class WorkPlanService:
         files = list(
             db.session.scalars(
                 select(Attachment)
+                .options(joinedload(Attachment.uploader))
                 .where(
                     Attachment.entity_type == entity_type,
                     Attachment.entity_id == entity_id,
@@ -1133,6 +1163,7 @@ class WorkPlanService:
                 {
                     "id": str(file.id),
                     "name": file.file_name,
+                    "author": file.uploader.full_name if file.uploader else "",
                     "preview_url": preview,
                 }
             )
@@ -1147,6 +1178,7 @@ class WorkPlanService:
         plan: WorkPlan | None,
         extra_skip_requests: set[uuid.UUID] | None = None,
         extra_skip_defects: set[uuid.UUID] | None = None,
+        user: User | None = None,
     ) -> dict:
         if entity_type == ENTITY_TASK:
             return {"pp": "", "by_pp": [], "by_address": [], "by_district": []}
@@ -1180,7 +1212,7 @@ class WorkPlanService:
                     if row.id in seen_defects or not predicate(row):
                         continue
                     seen_defects.add(row.id)
-                bucket.append(cls._related_dict(kind, row))
+                bucket.append(cls._related_dict(kind, row, user))
                 if len(bucket) >= RELATED_LIMIT:
                     break
 
@@ -1255,7 +1287,9 @@ class WorkPlanService:
         )
 
     @staticmethod
-    def _related_dict(entity_type: str, item) -> dict:
+    def _related_dict(entity_type: str, item, user: User | None = None) -> dict:
+        executor_id = getattr(item, "executor_id", None)
+        can_add = entity_type != ENTITY_DEFECT or executor_id is None or (user is not None and executor_id == user.id)
         return {
             "id": str(item.id),
             "entity_type": entity_type,
@@ -1267,4 +1301,5 @@ class WorkPlanService:
             "description": (item.description or (item.title if entity_type == ENTITY_REQUEST else "") or "")[:180],
             "status": item.status.name if item.status else "",
             "status_code": item.status.code if item.status else "",
+            "can_add_to_plan": can_add,
         }

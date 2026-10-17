@@ -19,7 +19,7 @@
         {{ form.due_at(class="form-control", type="datetime-local") }}
         <div class="form-text">Срок попадёт в задачу исполнителя.</div>
     </div>
-    {% if mode == 'edit' and current_user.has_permission('defects.status_change') %}
+    {% if mode == 'edit' and item is defined and item and (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or item.executor_id == current_user.id) %}
     {{ modal_field(form.status_code, col=4, module='defects', permission_field='status_id') }}
     {% endif %}
     {% if current_user.can_view_field('defects', 'address') %}

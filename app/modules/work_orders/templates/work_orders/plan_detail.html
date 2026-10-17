@@ -108,7 +108,7 @@
             <div class="plan-work__top">
                 <div>
                     <span class="plan-work__kind">{{ item.type_label }}</span>
-                    <h2>№ {{ item.number }}</h2>
+                    <h2>{% if item.url %}<a href="{{ item.url }}">№ {{ item.number }}</a>{% else %}№ {{ item.number }}{% endif %}</h2>
                 </div>
                 <span class="desk-item__status" data-code="{{ item.result }}">{{ item.result_label }}</span>
             </div>
@@ -117,11 +117,12 @@
             {% if item.description %}<p class="plan-work__desc">{{ item.description }}</p>{% endif %}
             {% if item.complete_comment %}<p class="plan-work__note">Комментарий: {{ item.complete_comment }}</p>{% endif %}
             {% if item.exclude_reason_label %}<p class="plan-work__note">Причина исключения: {{ item.exclude_reason_label }}{% if item.exclude_comment %}. Комментарий: {{ item.exclude_comment }}{% endif %}{% if item.excluded_by %}. Исключил: {{ item.excluded_by }}{% endif %}{% if item.excluded_at %} · {{ item.excluded_at }}{% endif %}</p>{% endif %}
-            {% if item.exclusion_files %}<p class="plan-work__note">Файлы: {% for file in item.exclusion_files %}<a href="{{ file.url }}" target="_blank" rel="noopener">{{ file.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+            {% if item.exclusion_files %}<p class="plan-work__note">Файлы: {% for file in item.exclusion_files %}<a href="{{ file.url }}" target="_blank" rel="noopener">{{ file.name }}</a>{% if file.author %} <span>{{ file.author }}</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
             {% if item.photos %}
             <div class="desk-photos">
                 {% for photo in item.photos %}
-                <a href="{{ photo.preview_url }}" class="js-plan-photo" data-src="{{ photo.preview_url }}"><img src="{{ photo.preview_url }}" alt=""></a>
+                <a href="{{ photo.preview_url }}" class="js-plan-photo" data-src="{{ photo.preview_url }}"><img src="{{ photo.preview_url }}" alt="{{ photo.author or photo.name }}"></a>
+                {% if photo.author %}<span class="plan-work__meta">{{ photo.author }}</span>{% endif %}
                 {% endfor %}
             </div>
             {% endif %}

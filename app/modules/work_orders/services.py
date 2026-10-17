@@ -690,6 +690,10 @@ class WorkOrderService:
         code = item.status.code if item.status else ""
         if code not in {DEFECT_OPEN, DEFECT_IN_PROGRESS}:
             return False
+        if item.executor_id is not None and item.executor_id != user.id:
+            return False
+        if item.executor_id == user.id:
+            return True
         return user.has_permission(PERM_DEFECTS_EDIT) or user.has_permission(PERM_DEFECTS_STATUS_CHANGE)
 
     @classmethod
@@ -853,6 +857,7 @@ class WorkOrderService:
             "received_at": cls._fmt_dt(item.created_at),
             "dispatcher_name": "",
             "can_complete": cls._can_complete_defect(item, user),
+            "can_add_to_plan": item.executor_id is None or item.executor_id == user.id,
         }
 
     @classmethod

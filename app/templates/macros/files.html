@@ -38,8 +38,8 @@
         <a href="{{ item.download_url }}" class="file-card__name text-truncate" title="{{ item.name }}" download>
             {{ item.name }}
         </a>
-        {% if item.created_at %}
-        <div class="file-card__date">{{ item.created_at }}</div>
+        {% if item.uploader or item.created_at %}
+        <div class="file-card__date">{% if item.uploader %}{{ item.uploader }}{% endif %}{% if item.uploader and item.created_at %} · {% endif %}{% if item.created_at %}{{ item.created_at }}{% endif %}</div>
         {% endif %}
         <div class="file-card__actions">
             {% if item.preview_url and (is_image or is_pdf) %}

@@ -928,6 +928,7 @@ def detail(request_id: uuid.UUID):
             ),
             "can_delete": can_edit_files,
             "created_at": format_local_dt(f.created_at),
+            "uploader": f.uploader.full_name if f.uploader else "",
         }
         for f in attachments
     ]

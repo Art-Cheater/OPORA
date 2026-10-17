@@ -813,6 +813,7 @@ def test_director_views_another_masters_plan_without_editing(client, app):
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert "26-911" in html
+    assert f"/requests/{request_id}" in html
     assert "Заявка" in html
     assert "js-plan-complete" not in html
     assert 'id="opsMap"' in html

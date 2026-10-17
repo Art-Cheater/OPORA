@@ -70,7 +70,7 @@
                 <div class="col-12"><small class="text-muted">Описание</small><div>{{ item.description }}</div></div>
             </div>
         </div>
-        {% if current_user.has_permission('defects.status_change') and status_form.status_code.choices %}
+        {% if (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or item.executor_id == current_user.id) and status_form.status_code.choices %}
         <div class="card mb-4">
             <div class="card-header">Смена статуса</div>
             <div class="card-body">
@@ -86,15 +86,13 @@
         <div class="card mb-4">
             <div class="card-header">Комментарии</div>
             <div class="card-body">
-                {% if current_user.has_permission('defects.edit') %}
                 <form method="POST" action="{{ url_for('defects.add_comment', defect_id=item.id) }}" class="mb-3">
                     {{ comment_form.hidden_tag() }}
                     {{ comment_form.body(class="form-control mb-2", rows=3) }}
                     {{ comment_form.submit(class="btn btn-primary btn-sm") }}
                 </form>
-                {% endif %}
                 {% for c in comments %}
-                <div class="border-bottom py-2"><div class="small text-muted">{{ c.created_at|local_dt }}</div>{{ c.body }}</div>
+                <div class="border-bottom py-2"><div class="small text-muted">{{ c.author.full_name if c.author else "—" }} · {{ c.created_at|local_dt }}</div>{{ c.body }}</div>
                 {% else %}
                 <p class="text-muted mb-0">Комментариев нет.</p>
                 {% endfor %}
@@ -113,8 +111,11 @@
                 {% if attachments %}
                 <ul class="list-unstyled mb-0">
                     {% for f in attachments %}
-                    <li class="d-flex justify-content-between py-1">
-                        <a href="{{ url_for('defects.download_attachment', defect_id=item.id, attachment_id=f.id) }}">{{ f.file_name }}</a>
+                    <li class="d-flex justify-content-between align-items-start gap-2 py-1">
+                        <div>
+                            <a href="{{ url_for('defects.download_attachment', defect_id=item.id, attachment_id=f.id) }}">{{ f.file_name }}</a>
+                            <div class="small text-muted">{{ f.uploader.full_name if f.uploader else "—" }} · {{ f.created_at|local_dt }}</div>
+                        </div>
                         {% if current_user.has_permission('defects.file_delete') %}
                         <form method="POST" action="{{ url_for('defects.delete_attachment', defect_id=item.id, attachment_id=f.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -151,7 +152,7 @@
             <div class="card-body">
                 {% for h in history %}
                 <div class="small border-bottom py-2">
-                    <div class="text-muted">{{ h.created_at|local_dt }} · {{ h.action }}</div>
+                    <div class="text-muted">{{ h.created_at|local_dt }}{% if h.changed_by_user %} · {{ h.changed_by_user.full_name }}{% endif %} · {{ h.action }}</div>
                     <div>{{ h.comment or "" }}</div>
                 </div>
                 {% else %}

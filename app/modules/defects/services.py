@@ -17,6 +17,8 @@ from app.core.exceptions import NotFoundError, ValidationError
 from app.core.geo.quality import quality_for
 from app.core.upload_utils import save_upload
 from app.extensions import db
+from app.models.auth.constants import PERM_DEFECTS_STATUS_CHANGE, PERM_REQUESTS_EDIT
+from app.models.auth.user import User
 from app.models.communication.comment import Comment
 from app.models.defects.defect import Defect
 from app.models.defects.defect_history import DefectHistory
@@ -243,6 +245,44 @@ class DefectService:
         db.session.commit()
         return item
 
+    @staticmethod
+    def _executor_name(item: Defect) -> str:
+        executor = item.executor
+        if executor is not None and executor.full_name:
+            return executor.full_name
+        return "назначенный исполнитель"
+
+    @classmethod
+    def can_change_status(cls, item: Defect, user_id: uuid.UUID) -> bool:
+        """Исполнитель, а если он не назначен — любой, кому уже можно менять статус."""
+        if item.executor_id is not None:
+            return item.executor_id == user_id
+        user = db.session.get(User, user_id)
+        if user is None:
+            return False
+        return bool(
+            user.is_admin
+            or user.has_any_permission(PERM_REQUESTS_EDIT, PERM_DEFECTS_STATUS_CHANGE)
+        )
+
+    @classmethod
+    def assert_status_actor(cls, item: Defect, user_id: uuid.UUID) -> None:
+        if cls.can_change_status(item, user_id):
+            return
+        if item.executor_id is not None:
+            raise ValidationError(
+                f"Статус дефекта может менять только исполнитель: {cls._executor_name(item)}."
+            )
+        raise ValidationError("Недостаточно прав для смены статуса дефекта.")
+
+    @classmethod
+    def assert_can_add_to_plan(cls, item: Defect, user_id: uuid.UUID) -> None:
+        if item.executor_id is None or item.executor_id == user_id:
+            return
+        raise ValidationError(
+            f"В план этот дефект может добавить только исполнитель: {cls._executor_name(item)}."
+        )
+
     @classmethod
     def change_status(
         cls,
@@ -254,6 +294,7 @@ class DefectService:
         commit: bool = True,
         enforce_transition: bool = True,
     ) -> Defect:
+        cls.assert_status_actor(item, user_id)
         new_status = DefectRepository.get_status_by_code(status_code)
         if new_status is None:
             raise ValidationError("Статус не найден.")
@@ -305,6 +346,8 @@ class DefectService:
     @classmethod
     def mark_fixed_in_session(cls, item: Defect, user_id: uuid.UUID, *, comment: str | None = None) -> bool:
         """Закрывает дефект без commit. Для завершения путевого листа."""
+        if not cls.can_change_status(item, user_id):
+            return False
         current = item.status.code if item.status else ""
         if not can_transition(current, STATUS_FIXED):
             return False
