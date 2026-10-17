@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initSidebar();
     initSearchShortcut();
     initMessengerUnreadBadge();
+    initMessengerPresence();
     initTasksOpenBadge();
     initNotificationsBell();
     initOporaTourLazy();
@@ -1223,6 +1224,64 @@ function initTasksOpenBadge() {
     });
     window.setTimeout(refresh, 800);
     window.setInterval(refresh, 20000);
+}
+
+function messengerClientId() {
+    const key = "opora-messenger-client";
+    const genKey = "opora-messenger-gen";
+    try {
+        let id = sessionStorage.getItem(key);
+        if (!id) {
+            id = window.crypto?.randomUUID ? crypto.randomUUID() : String(Date.now());
+            sessionStorage.setItem(key, id);
+        }
+        if (!window.__oporaPresenceGen) {
+            const next = Number(sessionStorage.getItem(genKey) || "0") + 1;
+            sessionStorage.setItem(genKey, String(next));
+            window.__oporaPresenceGen = next;
+        }
+        return `${id}:${window.__oporaPresenceGen}`;
+    } catch {
+        return "tab:1";
+    }
+}
+
+window.OporaMessengerClientId = messengerClientId;
+
+function initMessengerPresence() {
+    if (!document.body?.dataset?.appearanceUrl) return;
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const clientId = messengerClientId();
+
+    function post(path) {
+        const body = JSON.stringify({
+            client_id: clientId,
+            sent_at: new Date().toISOString(),
+        });
+        fetch(path, {
+            method: "POST",
+            credentials: "same-origin",
+            keepalive: true,
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-CSRFToken": csrf,
+            },
+            body,
+        }).catch(() => {});
+    }
+
+    function beat() {
+        if (!document.hidden) post("/messenger/api/heartbeat");
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) post("/messenger/api/offline");
+        else beat();
+    });
+    window.addEventListener("pagehide", () => post("/messenger/api/offline"));
+    beat();
+    window.setInterval(beat, 25000);
 }
 
 function initMessengerUnreadBadge() {

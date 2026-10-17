@@ -113,6 +113,7 @@ SKIP_AUTO_AUDIT_ENDPOINTS = frozenset(
         "static",
         "main.health",
         "messenger.heartbeat",
+        "messenger.go_offline",
         "messenger.unread_count",
         "messenger.events_stream",
         "search.api",

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, text
 from app.models.types import GUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,6 +41,8 @@ class UserPresence(BaseModel):
         default=utcnow,
         nullable=False,
     )
+    session_online: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    last_client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])
 

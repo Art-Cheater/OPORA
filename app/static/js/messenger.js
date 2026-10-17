@@ -33,6 +33,26 @@
   const cardPickerResults = document.getElementById("cardPickerResults");
   const cardPickerClose = document.getElementById("cardPickerClose");
   const cardAttachBtn = document.getElementById("cardAttachBtn");
+  const chatSearchBtn = document.getElementById("chatSearchBtn");
+  const chatSearchBox = document.getElementById("chatSearchBox");
+  const chatSearchInput = document.getElementById("chatSearchInput");
+  const chatSearchResults = document.getElementById("chatSearchResults");
+  const chatSearchClose = document.getElementById("chatSearchClose");
+  const chatGalleryBtn = document.getElementById("chatGalleryBtn");
+  const chatGallery = document.getElementById("chatGallery");
+  const galleryClose = document.getElementById("galleryClose");
+  const galleryPhotos = document.getElementById("galleryPhotos");
+  const galleryFiles = document.getElementById("galleryFiles");
+  const chatBgBtn = document.getElementById("chatBgBtn");
+  const bgPicker = document.getElementById("bgPicker");
+  const bgPickerClose = document.getElementById("bgPickerClose");
+  const bgPickerGrid = document.getElementById("bgPickerGrid");
+  const bgApplyAll = document.getElementById("bgApplyAll");
+  const pinBar = document.getElementById("pinBar");
+  const pinBarMain = document.getElementById("pinBarMain");
+  const pinBarText = document.getElementById("pinBarText");
+  const pinBarUnpin = document.getElementById("pinBarUnpin");
+  const pinList = document.getElementById("pinList");
   const imageLightbox = document.getElementById("imageLightbox");
   const lightboxImage = document.getElementById("lightboxImage");
   const lightboxClose = document.getElementById("lightboxClose");
@@ -43,6 +63,22 @@
   let pollTimer = null;
   let heartbeatTimer = null;
   let searchTimer = null;
+  let chatSearchTimer = null;
+  let editingMessage = null;
+  let viewingHistory = false;
+  let pinnedMessages = [];
+  let pinIndex = 0;
+  let selectedBackground = "default";
+  const backgroundPresets = [
+    { id: "default", label: "Стандарт" },
+    { id: "dots", label: "Точки" },
+    { id: "grid", label: "Сетка" },
+    { id: "paper", label: "Бумага" },
+    { id: "mint", label: "Мята" },
+    { id: "sky", label: "Небо" },
+    { id: "sand", label: "Песок" },
+    { id: "night", label: "Ночь" },
+  ];
   let unreadEtag = null;
   let replyTarget = null;
   let pendingFiles = [];
@@ -98,17 +134,35 @@
     return `${date} ${time}`;
   }
 
+  function pluralRu(n, one, few, many) {
+    const n10 = n % 10;
+    const n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return one;
+    if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+    return many;
+  }
+
   function formatPresence(user) {
-    if (!user) return "офлайн";
+    if (!user) return "не в сети";
     if (user.is_online) return "в сети";
-    if (!user.last_seen_at) return "офлайн";
+    if (!user.last_seen_at) return "не в сети";
     const d = new Date(user.last_seen_at);
-    if (Number.isNaN(d.getTime())) return "офлайн";
+    if (Number.isNaN(d.getTime())) return "не в сети";
     const now = new Date();
+    const diff = now.getTime() - d.getTime();
+    const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: moscowZone });
+    if (diff >= 0 && diff < 45000) return "был(а) только что";
+    const minutes = Math.floor(diff / 60000);
+    if (minutes > 0 && minutes < 60) {
+      return `был(а) ${minutes} ${pluralRu(minutes, "минуту", "минуты", "минут")} назад`;
+    }
+    const hours = Math.floor(minutes / 60);
+    if (hours > 0 && hours < 6) {
+      return `был(а) ${hours} ${pluralRu(hours, "час", "часа", "часов")} назад`;
+    }
     const sameDay = moscowDay(d) === moscowDay(now);
     const yesterday = new Date(now.getTime() - 86400000);
-    const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: moscowZone });
-    if (sameDay) return `был(а) в ${time}`;
+    if (sameDay) return `был(а) сегодня в ${time}`;
     if (moscowDay(d) === moscowDay(yesterday)) return `был(а) вчера в ${time}`;
     const date = d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", timeZone: moscowZone });
     return `был(а) ${date} в ${time}`;
@@ -174,14 +228,41 @@
   }
 
   function clearComposerState() {
+    editingMessage = null;
     messageInput.value = "";
     messageInput.style.height = "auto";
     clearReplyTarget();
     clearPendingFiles();
     closeCardPicker();
+    closeChatTools();
+  }
+
+  function cancelEdit(restoreDraftText = true) {
+    editingMessage = null;
+    if (restoreDraftText && activeConversationId) {
+      restoreDraft(activeConversationId);
+      return;
+    }
+    replyBar.classList.add("d-none");
+    replyBarText.textContent = "";
+  }
+
+  function startEdit(msg) {
+    if (!msg?.is_mine) return;
+    saveDraft();
+    replyTarget = null;
+    editingMessage = { id: msg.id, body: msg.body || "" };
+    replyBar.classList.remove("d-none");
+    replyBarLabel.textContent = "Редактирование";
+    replyBarText.textContent = messagePreviewText(msg);
+    messageInput.value = msg.body || "";
+    messageInput.style.height = "auto";
+    messageInput.style.height = `${Math.min(messageInput.scrollHeight, 120)}px`;
+    messageInput.focus();
   }
 
   function setReplyTarget(msg) {
+    editingMessage = null;
     replyTarget = {
       id: msg.id,
       body: msg.body || msg.file?.name || msg.replyPreview || "",
@@ -305,6 +386,8 @@
     activeConversationId = null;
     activePeer = null;
     messagesContainer.innerHTML = "";
+    pinnedMessages = [];
+    renderPins([]);
     clearComposerState();
     stopPolling();
     document.querySelectorAll(".tg-list-item.active").forEach((el) => {
@@ -315,6 +398,22 @@
   function handleEscape() {
     if (!imageLightbox.classList.contains("d-none")) {
       closeLightbox();
+      return;
+    }
+    if (chatGallery && !chatGallery.classList.contains("d-none")) {
+      closeGallery();
+      return;
+    }
+    if (bgPicker && !bgPicker.classList.contains("d-none")) {
+      closeBackgroundPicker();
+      return;
+    }
+    if (chatSearchBox && !chatSearchBox.classList.contains("d-none")) {
+      closeChatSearch();
+      return;
+    }
+    if (editingMessage) {
+      cancelEdit(true);
       return;
     }
     if (replyTarget) {
@@ -477,12 +576,14 @@
 
   async function openConversation(conversationId, peer) {
     if (activeConversationId && activeConversationId !== conversationId) {
-      saveDraft();
+      if (!editingMessage) saveDraft();
+      editingMessage = null;
     }
 
     activeConversationId = conversationId;
     activePeer = peer;
     lastMessageId = null;
+    viewingHistory = false;
 
     emptyState.classList.add("d-none");
     chatView.classList.remove("d-none");
@@ -496,6 +597,7 @@
     });
 
     messagesContainer.innerHTML = "";
+    closeChatTools();
     clearPendingFiles();
     restoreDraft(conversationId);
 
@@ -525,7 +627,30 @@
       });
     });
     actions.appendChild(replyBtn);
+    if (msg.is_mine) {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "tg-msg__reply-btn";
+      editBtn.title = "Изменить";
+      editBtn.innerHTML = '<i class="bi bi-pencil"></i>';
+      editBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        startEdit(msg);
+      });
+      actions.appendChild(editBtn);
+    }
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    pinBtn.className = "tg-msg__reply-btn";
+    pinBtn.title = msg.is_pinned ? "Открепить" : "Закрепить";
+    pinBtn.innerHTML = `<i class="bi ${msg.is_pinned ? "bi-pin-angle-fill" : "bi-pin-angle"}"></i>`;
+    pinBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePin(msg);
+    });
+    actions.appendChild(pinBtn);
     wrap.appendChild(actions);
+    wrap.dataset.rev = messageRev(msg);
 
     const bubble = document.createElement("div");
     bubble.className = "tg-bubble";
@@ -601,6 +726,8 @@
     const meta = document.createElement("div");
     meta.className = "tg-bubble__meta";
     meta.innerHTML = `
+      ${msg.is_edited ? '<span class="tg-bubble__edited">изменено</span>' : ""}
+      ${msg.is_pinned ? '<span><i class="bi bi-pin-angle-fill"></i></span>' : ""}
       <span>${formatTime(msg.created_at)}</span>
       ${msg.is_mine ? `<span class="tg-bubble__read">${msg.is_read ? "✓✓" : "✓"}</span>` : ""}
     `;
@@ -693,9 +820,17 @@
     await loadConversations();
   }
 
+  function messageRev(msg) {
+    return [msg.body || "", msg.edited_at || "", msg.is_read ? "1" : "0", msg.pinned_at || ""].join("\u001f");
+  }
+
   function appendMessage(msg) {
     if (!msg?.id) return false;
-    if (messagesContainer.querySelector(`.tg-msg[data-message-id="${msg.id}"]`)) {
+    const existing = messagesContainer.querySelector(`.tg-msg[data-message-id="${msg.id}"]`);
+    if (existing) {
+      if (existing.dataset.rev !== messageRev(msg)) {
+        existing.replaceWith(renderMessage(msg));
+      }
       return false;
     }
     messagesContainer.appendChild(renderMessage(msg));
@@ -703,14 +838,15 @@
     return true;
   }
 
-  async function loadMessages(scrollBottom = false) {
+  async function loadMessages(scrollBottom = false, focusId = null) {
     if (!activeConversationId) return;
     const conversationId = activeConversationId;
     if (messagesAbort) messagesAbort.abort();
     messagesAbort = new AbortController();
     let res;
+    const focusQuery = focusId ? `?focus_id=${encodeURIComponent(focusId)}` : "";
     try {
-      res = await api(`/messenger/api/conversations/${conversationId}/messages`, {
+      res = await api(`/messenger/api/conversations/${conversationId}/messages${focusQuery}`, {
         signal: messagesAbort.signal,
       });
     } catch (err) {
@@ -725,6 +861,24 @@
       activePeer = data.conversation.peer;
       updatePeerStatus(activePeer);
     }
+    applyChatChrome(data);
+    if (focusId) {
+      viewingHistory = true;
+      messagesContainer.innerHTML = "";
+      lastMessageId = null;
+    } else if (scrollBottom) {
+      viewingHistory = false;
+    }
+
+    if (viewingHistory && !focusId) {
+      data.messages.forEach((msg) => {
+        const existing = messagesContainer.querySelector(`.tg-msg[data-message-id="${msg.id}"]`);
+        if (existing && existing.dataset.rev !== messageRev(msg)) {
+          existing.replaceWith(renderMessage(msg));
+        }
+      });
+      return;
+    }
 
     const stickToBottom = scrollBottom || isNearBottom(messagesContainer);
     const isInitial = scrollBottom;
@@ -733,17 +887,20 @@
     data.messages.forEach((msg) => {
       if (appendMessage(msg)) {
         appended += 1;
-        if (!isInitial) {
+        if (!isInitial && !focusId) {
           notifyIncomingMessage(msg, conversationId);
         }
-      } else if (msg.is_mine) {
-        const el = messagesContainer.querySelector(`.tg-msg[data-message-id="${msg.id}"]`);
-        const readEl = el?.querySelector(".tg-bubble__read");
-        if (readEl) readEl.textContent = msg.is_read ? "✓✓" : "✓";
       }
     });
 
-    if (scrollBottom || isInitial || (appended && stickToBottom)) {
+    if (focusId) {
+      const target = messagesContainer.querySelector(`.tg-msg[data-message-id="${focusId}"]`);
+      if (target) {
+        target.classList.add("tg-msg--highlight");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(() => target.classList.remove("tg-msg--highlight"), 1400);
+      }
+    } else if (scrollBottom || isInitial || (appended && stickToBottom)) {
       scrollMessagesToBottom();
     }
 
@@ -753,6 +910,10 @@
   }
 
   async function sendMessage() {
+    if (editingMessage) {
+      await saveEdit();
+      return;
+    }
     const body = messageInput.value.trim();
     const hasFiles = pendingFiles.length > 0;
     if (sending || (!body && !hasFiles) || !activeConversationId) return;
@@ -784,7 +945,14 @@
         messageInput.style.height = "auto";
         clearReplyTarget();
         drafts.delete(conversationId);
-        scrollMessagesToBottom();
+        if (viewingHistory) {
+          viewingHistory = false;
+          messagesContainer.innerHTML = "";
+          lastMessageId = null;
+          await loadMessages(true);
+        } else {
+          scrollMessagesToBottom();
+        }
       }
     } finally {
       sending = false;
@@ -875,8 +1043,234 @@
     }
   }
 
+  function closeChatTools() {
+    closeChatSearch();
+    closeGallery();
+    closeBackgroundPicker();
+    pinList?.classList.add("d-none");
+  }
+
+  function applyBackground(id) {
+    selectedBackground = backgroundPresets.some((item) => item.id === id) ? id : "default";
+    messagesContainer.dataset.bg = selectedBackground;
+  }
+
+  function applyChatChrome(data) {
+    if (data?.background) applyBackground(data.background);
+    if (Array.isArray(data?.pinned)) renderPins(data.pinned);
+  }
+
+  function renderPins(pins) {
+    pinnedMessages = pins || [];
+    if (!pinnedMessages.length) {
+      pinBar?.classList.add("d-none");
+      pinList?.classList.add("d-none");
+      pinIndex = 0;
+      return;
+    }
+    if (pinIndex >= pinnedMessages.length) pinIndex = 0;
+    const current = pinnedMessages[pinIndex];
+    const extra = pinnedMessages.length > 1 ? ` · ${pinIndex + 1}/${pinnedMessages.length}` : "";
+    if (pinBarText) pinBarText.textContent = `${messagePreviewText(current)}${extra}`;
+    pinBar?.classList.remove("d-none");
+    if (!pinList) return;
+    pinList.innerHTML = "";
+    if (pinnedMessages.length < 2) {
+      pinList.classList.add("d-none");
+      return;
+    }
+    pinnedMessages.forEach((msg) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tg-pinlist__item";
+      btn.textContent = messagePreviewText(msg);
+      btn.addEventListener("click", () => {
+        pinList.classList.add("d-none");
+        loadMessages(false, msg.id);
+      });
+      pinList.appendChild(btn);
+    });
+  }
+
+  async function togglePin(msg) {
+    if (!msg?.id) return;
+    const action = msg.is_pinned ? "unpin" : "pin";
+    const res = await api(`/messenger/api/messages/${msg.id}/${action}`, { method: "POST" });
+    if (!res.ok) return;
+    const data = await res.json();
+    appendMessage(data.message);
+    renderPins(data.pinned || []);
+  }
+
+  async function saveEdit() {
+    if (!editingMessage || sending) return;
+    const body = messageInput.value.trim();
+    sending = true;
+    sendBtn.disabled = true;
+    try {
+      const res = await api(`/messenger/api/messages/${editingMessage.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ body }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        window.alert(err.error || "Не удалось изменить сообщение");
+        return;
+      }
+      const data = await res.json();
+      appendMessage(data.message);
+      editingMessage = null;
+      restoreDraft(activeConversationId);
+      await loadConversations();
+    } finally {
+      sending = false;
+      sendBtn.disabled = false;
+    }
+  }
+
+  function closeChatSearch() {
+    chatSearchBox?.classList.add("d-none");
+    chatSearchBtn?.classList.remove("is-active");
+    if (chatSearchResults) chatSearchResults.innerHTML = "";
+  }
+
+  function openChatSearch() {
+    if (!activeConversationId) return;
+    closeGallery();
+    closeBackgroundPicker();
+    chatSearchBox?.classList.remove("d-none");
+    chatSearchBtn?.classList.add("is-active");
+    chatSearchInput?.focus();
+  }
+
+  async function runChatSearch() {
+    const q = chatSearchInput?.value.trim() || "";
+    if (!chatSearchResults) return;
+    if (q.length < 2 || !activeConversationId) {
+      chatSearchResults.innerHTML = "";
+      return;
+    }
+    const res = await api(
+      `/messenger/api/conversations/${activeConversationId}/search?q=${encodeURIComponent(q)}`
+    );
+    if (!res.ok) return;
+    const data = await res.json();
+    chatSearchResults.innerHTML = "";
+    if (!data.results?.length) {
+      chatSearchResults.innerHTML = '<div class="tg-list-empty">В этом чате ничего не найдено</div>';
+      return;
+    }
+    data.results.forEach((msg) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tg-chat-search__hit";
+      btn.innerHTML = `<span>${escapeHtml(messagePreviewText(msg))}</span><small>${escapeHtml(formatTime(msg.created_at))}</small>`;
+      btn.addEventListener("click", () => {
+        closeChatSearch();
+        loadMessages(false, msg.id);
+      });
+      chatSearchResults.appendChild(btn);
+    });
+  }
+
+  function closeGallery() {
+    chatGallery?.classList.add("d-none");
+    chatGalleryBtn?.classList.remove("is-active");
+  }
+
+  async function openGallery() {
+    if (!activeConversationId || !chatGallery) return;
+    closeChatSearch();
+    closeBackgroundPicker();
+    chatGallery.classList.remove("d-none");
+    chatGalleryBtn?.classList.add("is-active");
+    const res = await api(`/messenger/api/conversations/${activeConversationId}/media`);
+    if (!res.ok) return;
+    const data = await res.json();
+    galleryPhotos.innerHTML = "";
+    galleryFiles.innerHTML = "";
+    (data.photos || []).forEach((msg) => {
+      const img = document.createElement("img");
+      img.src = msg.file.url;
+      img.alt = msg.file.name || "Фото";
+      img.addEventListener("click", () => openLightbox(msg.file.url, msg.file.name || "Фото"));
+      galleryPhotos.appendChild(img);
+    });
+    (data.files || []).forEach((msg) => {
+      const link = document.createElement("a");
+      link.className = "tg-gallery__file";
+      link.href = `${msg.file.url}?download=1`;
+      link.target = "_blank";
+      link.innerHTML = `<i class="bi bi-paperclip"></i> ${escapeHtml(msg.file.name || "Файл")}`;
+      galleryFiles.appendChild(link);
+    });
+    if (!data.photos?.length) {
+      galleryPhotos.innerHTML = '<div class="tg-list-empty">Фотографий пока нет</div>';
+    }
+    if (!data.files?.length) {
+      galleryFiles.innerHTML = '<div class="tg-list-empty">Файлов пока нет</div>';
+    }
+  }
+
+  function closeBackgroundPicker() {
+    bgPicker?.classList.add("d-none");
+    chatBgBtn?.classList.remove("is-active");
+  }
+
+  function renderBackgroundPicker() {
+    if (!bgPickerGrid) return;
+    bgPickerGrid.innerHTML = "";
+    backgroundPresets.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `tg-bg-swatch${item.id === selectedBackground ? " is-active" : ""}`;
+      btn.dataset.bg = item.id;
+      btn.textContent = item.label;
+      btn.style.background = backgroundPreview(item.id);
+      if (item.id === "night") btn.style.color = "#f4f7fb";
+      btn.addEventListener("click", () => saveBackground(item.id, "chat"));
+      bgPickerGrid.appendChild(btn);
+    });
+  }
+
+  function backgroundPreview(id) {
+    const map = {
+      default: "var(--tg-chat-bg)",
+      dots: "#e7eef6",
+      grid: "#eef2f6",
+      paper: "#f4efe4",
+      mint: "#e5f6ee",
+      sky: "#e3f1fb",
+      sand: "#f8ead3",
+      night: "#1c2430",
+    };
+    return map[id] || "var(--tg-chat-bg)";
+  }
+
+  function openBackgroundPicker() {
+    if (!activeConversationId) return;
+    closeChatSearch();
+    closeGallery();
+    renderBackgroundPicker();
+    bgPicker?.classList.remove("d-none");
+    chatBgBtn?.classList.add("is-active");
+  }
+
+  async function saveBackground(id, scope) {
+    if (!activeConversationId) return;
+    applyBackground(id);
+    renderBackgroundPicker();
+    await api(`/messenger/api/conversations/${activeConversationId}/background`, {
+      method: "PUT",
+      body: JSON.stringify({ background: id, scope }),
+    });
+  }
+
   async function heartbeat() {
-    await api("/messenger/api/heartbeat", { method: "POST" });
+    await api("/messenger/api/heartbeat", {
+      method: "POST",
+      body: JSON.stringify({ client_id: window.OporaMessengerClientId?.() || "" }),
+    });
   }
 
   async function updateGlobalUnread(count, preview = null) {
@@ -1023,7 +1417,52 @@
     }
   });
 
-  replyBarClose?.addEventListener("click", clearReplyTarget);
+  replyBarClose?.addEventListener("click", () => {
+    if (editingMessage) cancelEdit(true);
+    else clearReplyTarget();
+  });
+  chatSearchBtn?.addEventListener("click", () => {
+    if (chatSearchBox?.classList.contains("d-none")) openChatSearch();
+    else closeChatSearch();
+  });
+  chatSearchClose?.addEventListener("click", closeChatSearch);
+  chatSearchInput?.addEventListener("input", () => {
+    clearTimeout(chatSearchTimer);
+    chatSearchTimer = setTimeout(runChatSearch, 250);
+  });
+  chatGalleryBtn?.addEventListener("click", () => {
+    if (chatGallery?.classList.contains("d-none")) openGallery();
+    else closeGallery();
+  });
+  galleryClose?.addEventListener("click", closeGallery);
+  document.querySelectorAll("[data-gallery-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll("[data-gallery-tab]").forEach((item) => {
+        item.classList.toggle("is-active", item === tab);
+      });
+      const photos = tab.dataset.galleryTab === "photos";
+      galleryPhotos?.classList.toggle("d-none", !photos);
+      galleryFiles?.classList.toggle("d-none", photos);
+    });
+  });
+  chatBgBtn?.addEventListener("click", () => {
+    if (bgPicker?.classList.contains("d-none")) openBackgroundPicker();
+    else closeBackgroundPicker();
+  });
+  bgPickerClose?.addEventListener("click", closeBackgroundPicker);
+  bgApplyAll?.addEventListener("click", () => saveBackground(selectedBackground, "all"));
+  pinBarMain?.addEventListener("click", () => {
+    if (pinnedMessages.length > 1) {
+      pinList?.classList.toggle("d-none");
+      return;
+    }
+    const current = pinnedMessages[pinIndex];
+    if (current) loadMessages(false, current.id);
+  });
+  pinBarUnpin?.addEventListener("click", () => {
+    const current = pinnedMessages[pinIndex];
+    if (current) togglePin({ ...current, is_pinned: true });
+  });
   cardAttachBtn?.addEventListener("click", openCardPicker);
   cardPickerClose?.addEventListener("click", closeCardPicker);
   cardPickerSearch?.addEventListener("input", () => {
@@ -1051,8 +1490,9 @@
     { once: true }
   );
 
-  heartbeatTimer = setInterval(() => {
-    if (!document.hidden) heartbeat();
+  heartbeat();
+  setInterval(() => {
+    if (activePeer) updatePeerStatus(activePeer);
   }, 30000);
   loadConversations().then(openConversationFromQuery);
   startUnreadPolling();

@@ -18,6 +18,7 @@ from app.models.auth.webauthn import (
 from app.models.base import ActiveRecordMixin, BaseModel, utcnow
 from app.models.communication.comment import Comment
 from app.models.communication.message import Message
+from app.models.messenger.messenger_chat_setting import MessengerChatSetting
 from app.models.messenger.messenger_conversation import MessengerConversation
 from app.models.messenger.messenger_message import MessengerMessage
 from app.models.messenger.user_presence import UserPresence
@@ -156,6 +157,7 @@ __all__ = [
     "Inquiry",
     "InquiryMailboxState",
     "Message",
+    "MessengerChatSetting",
     "MessengerConversation",
     "MessengerMessage",
     "UserPresence",

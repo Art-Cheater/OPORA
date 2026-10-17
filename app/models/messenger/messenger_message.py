@@ -53,6 +53,13 @@ class MessengerMessage(BaseModel):
     card_title: Mapped[str | None] = mapped_column(String(500), nullable=True)
     card_subtitle: Mapped[str | None] = mapped_column(String(500), nullable=True)
     card_url: Mapped[str | None] = mapped_column(String(700), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    pinned_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    pinned_by: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_messenger_messages_pinned_by_users"),
+        nullable=True,
+    )
 
     conversation: Mapped[MessengerConversation] = relationship(
         "MessengerConversation",
