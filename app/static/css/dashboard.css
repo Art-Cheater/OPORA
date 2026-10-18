@@ -63,8 +63,8 @@ body.has-ui-bg .sidebar {
     margin-bottom: 1.25rem;
 }
 .dash-hero__title {
-    font-size: clamp(1.6rem, 2.4vw, 2.25rem);
-    font-weight: 700;
+    font-size: clamp(1.7rem, 2.6vw, 2.4rem);
+    font-weight: 600;
     letter-spacing: -0.03em;
     margin: 0;
     color: var(--opora-text);
@@ -82,7 +82,8 @@ body.has-ui-bg .sidebar {
     padding: 0.4rem 0.8rem;
     border-radius: 999px;
     background: var(--opora-card);
-    border: 1px solid var(--opora-border-light);
+    border: none;
+    box-shadow: var(--opora-shadow-tile);
     color: var(--opora-text-muted);
     font-size: 0.8125rem;
     font-weight: 500;
@@ -118,11 +119,11 @@ body.has-ui-bg .sidebar {
     flex-direction: column;
     justify-content: space-between;
     gap: 1rem;
-    min-height: 116px;
+    min-height: 132px;
     padding: 1.1rem 1.2rem;
-    border-radius: 14px;
+    border-radius: 22px;
     background: var(--opora-card);
-    border: 1px solid var(--opora-border);
+    border: none;
     box-shadow: var(--opora-shadow-tile);
     color: var(--opora-text);
     text-decoration: none;
@@ -143,7 +144,19 @@ body.has-ui-bg .sidebar {
 .dash-metric--yellow { --tint: #C98A00; }
 .dash-metric--green { --tint: var(--opora-tint-objects); }
 .dash-metric--blue { --tint: var(--opora-tint-purchases); }
-.dash-metric .dash-metric__icon { background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
+.dash-metric .dash-metric__icon { background: var(--opora-inner); color: var(--opora-text-muted); border-radius: 50%; }
+/* главное число — оранжевая карточка с градиентом и свечением */
+.dash-metrics .dash-metric:first-child {
+    background: var(--opora-gradient);
+    color: #fff;
+    box-shadow: var(--opora-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.dash-metrics .dash-metric:first-child .dash-metric__label,
+.dash-metrics .dash-metric:first-child .dash-metric__go { color: rgba(255, 255, 255, 0.85); }
+.dash-metrics .dash-metric:first-child .dash-metric__icon { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.dash-metrics .dash-metric:first-child:hover { color: #fff; }
+html[data-theme="dark"] .dash-metric:not(:first-child),
+html[data-theme="dark"] .dash-card { border: 1px solid var(--opora-border-light); }
 .dash-metric__value {
     font-size: 2.25rem;
     font-weight: 700;
@@ -156,8 +169,8 @@ body.has-ui-bg .sidebar {
 /* Общая плитка */
 .dash-card {
     background: var(--opora-card);
-    border: 1px solid var(--opora-border);
-    border-radius: 14px;
+    border: none;
+    border-radius: 22px;
     box-shadow: var(--opora-shadow-tile);
     padding: 1.1rem 1.2rem;
 }
@@ -199,9 +212,9 @@ body.has-ui-bg .sidebar {
     gap: 0.6rem;
     min-height: 92px;
     padding: 0.8rem;
-    border-radius: 12px;
-    background: var(--opora-bg);
-    border: 1px solid var(--opora-border-light);
+    border-radius: 16px;
+    background: var(--opora-inner);
+    border: none;
     color: var(--opora-text);
     font-weight: 600;
     font-size: 0.875rem;
@@ -209,17 +222,18 @@ body.has-ui-bg .sidebar {
     text-decoration: none;
     transition: background 0.15s var(--opora-ease), transform 0.15s var(--opora-ease);
 }
-.dash-action:hover { color: var(--opora-text); background: var(--opora-accent-light); transform: translateY(-1px); }
+.dash-action:hover { color: var(--opora-text); background: var(--opora-surface-hover); transform: translateY(-1px); }
+.dash-action--create_request .dash-action__icon { background: var(--opora-btn-bg); color: var(--opora-btn-text); }
 .dash-action__icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     --tint: var(--opora-tint-neutral);
-    background: color-mix(in srgb, var(--tint) 14%, transparent);
-    color: var(--tint);
+    background: var(--opora-card);
+    color: var(--opora-text);
     font-size: 1rem;
 }
 .dash-action--create_request .dash-action__icon { --tint: var(--opora-tint-requests); }
