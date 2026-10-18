@@ -40,6 +40,7 @@
                 </span>
             </div>
             {% endif %}
+            {% if current_user.is_authenticated %}{% include "components/place_tabs.html" %}{% endif %}
             {% block page_header %}{% endblock %}
             {% block content %}{% endblock %}
         </main>
@@ -53,11 +54,11 @@
     {# Нижняя панель вкладок на телефоне: те же ссылки и права, что в меню #}
     <nav class="tabbar d-lg-none" aria-label="Быстрый доступ">
         <a href="/" class="tabbar__item" data-tabbar-match="/">
-            <i class="bi bi-grid-1x2"></i><span>Главная</span>
+            <i class="bi bi-house"></i><span>Сегодня</span>
         </a>
         {% if current_user.has_permission('requests.view') %}
         <a href="/requests/" class="tabbar__item" data-tabbar-match="/requests/">
-            <i class="bi bi-clipboard-check"></i><span>Заявки</span>
+            <i class="bi bi-inbox"></i><span>Заявки</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('requests.create') %}
@@ -65,9 +66,9 @@
             <span class="tabbar__plus"><i class="bi bi-plus-lg"></i></span>
         </a>
         {% endif %}
-        {% if current_user.has_permission('messenger.use') %}
-        <a href="/messenger/" class="tabbar__item" data-tabbar-match="/messenger/">
-            <i class="bi bi-chat-dots"></i><span>Чаты</span>
+        {% if current_user.has_permission('objects.view') %}
+        <a href="/objects/" class="tabbar__item" data-tabbar-match="/objects/">
+            <i class="bi bi-geo-alt"></i><span>Объекты</span>
         </a>
         {% endif %}
         <button type="button" class="tabbar__item" data-tabbar-menu aria-label="Открыть меню">

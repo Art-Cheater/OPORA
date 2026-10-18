@@ -17,14 +17,52 @@ def _sidebar(html: str) -> str:
     return html[start : html.index("</aside>", start)]
 
 
-def test_sidebar_groups_and_tints(admin_client):
+PLACES = ("today", "requests", "objects", "purchases", "messages", "reports", "settings")
+
+
+def _place(sidebar: str, key: str) -> str | None:
+    m = re.search(rf'<(details|a)[^>]*data-place="{key}"[^>]*>.*?</\1>', sidebar, re.S)
+    return m.group(0) if m else None
+
+
+def test_sidebar_has_five_places_plus_reports_and_settings(admin_client):
     sidebar = _sidebar(admin_client.get("/").get_data(as_text=True))
-    labels = re.findall(r'<span class="sidebar__label">([^<]+)</span>', sidebar)
-    for group in ("Работа", "Объекты и закупки", "Связь и документы", "Администрирование"):
-        assert group in labels, labels
-    assert "Модули" not in labels
-    links = re.findall(r'class="sidebar__link ([^"]*)"', sidebar)
-    assert links and all("sidebar__link--tint-" in c for c in links), links
+    for key in PLACES:
+        assert _place(sidebar, key), key
+    assert "sidebar__label" not in sidebar
+    purchases = _place(sidebar, "purchases")
+    for href in ("/projects/", "/tenders/", "/contracts/", "/contractors/", "/eis/"):
+        assert f'href="{href}"' in purchases, href
+
+
+def test_active_place_is_open(admin_client):
+    sidebar = _sidebar(admin_client.get("/contracts/").get_data(as_text=True))
+    purchases = _place(sidebar, "purchases")
+    assert purchases.startswith("<details") and " open" in purchases.split(">", 1)[0]
+    assert " open" not in _place(sidebar, "objects").split(">", 1)[0]
+
+
+def test_place_tabs_show_sections_of_current_place(admin_client):
+    html = admin_client.get("/contracts/").get_data(as_text=True)
+    start = html.index('<nav class="place-tabs')
+    tabs = html[start : html.index("</nav>", start)]
+    for href in ("/projects/", "/tenders/", "/contracts/", "/contractors/"):
+        assert f'href="{href}"' in tabs, href
+    assert re.search(r'href="/contracts/"[^>]*is-active|is-active[^>]*href="/contracts/"', tabs)
+
+
+def test_no_place_tabs_on_dashboard(admin_client):
+    assert "place-tabs" not in admin_client.get("/").get_data(as_text=True)
+
+
+def test_places_respect_permissions(client, app):
+    _login_with_permissions(app, client, "places-viewer@test.local", ["requests.view"])
+    html = client.get("/requests/").get_data(as_text=True)
+    sidebar = _sidebar(html)
+    assert _place(sidebar, "requests")
+    assert _place(sidebar, "purchases") is None
+    assert _place(sidebar, "objects") is None
+    assert "place-tabs" not in html
 
 
 def test_sidebar_keeps_tour_anchors(admin_client):
@@ -107,7 +145,7 @@ def _tabbar(html: str) -> str:
 def test_mobile_tabbar_links(admin_client):
     html = admin_client.get("/").get_data(as_text=True)
     bar = _tabbar(html)
-    for href in ('href="/"', 'href="/requests/"', 'href="/requests/new"', 'href="/messenger/"'):
+    for href in ('href="/"', 'href="/requests/"', 'href="/requests/new"', 'href="/objects/"'):
         assert href in bar, href
     assert "data-tabbar-menu" in bar
     assert "js/tabbar.js" in html
@@ -118,7 +156,7 @@ def test_mobile_tabbar_respects_permissions(client, app):
     bar = _tabbar(client.get("/requests/").get_data(as_text=True))
     assert 'href="/requests/"' in bar
     assert "/requests/new" not in bar
-    assert "/messenger/" not in bar
+    assert "/objects/" not in bar
 
 
 def test_tabbar_js_is_served(client):

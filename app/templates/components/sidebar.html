@@ -1,3 +1,4 @@
+{% import "components/places.html" as nav with context %}
 <aside class="sidebar" id="sidebar" data-tour="sidebar">
     <div class="sidebar__header">
         <a href="{{ url_for('main.index') }}" class="logo logo--sidebar" data-tour="logo">
@@ -9,228 +10,43 @@
     </div>
 
     <nav class="sidebar__nav">
-        <div class="sidebar__section">
-            <span class="sidebar__label">Основное</span>
-            <a href="{{ url_for('main.index') }}"
-               class="sidebar__link sidebar__link--tint-indigo {% if request.endpoint == 'main.index' %}active{% endif %}"
-               data-tour="dashboard">
-                <i class="bi bi-grid-1x2"></i>
-                <span>Панель управления</span>
-            </a>
-        </div>
-
-        <div class="sidebar__section">
-            <span class="sidebar__label">Работа</span>
-            {% if current_user.has_permission('requests.view') or current_user.has_permission('defects.view') %}
-            <a href="{{ url_for('requests.index') if current_user.has_permission('requests.view') else url_for('defects.index') }}"
-               class="sidebar__link sidebar__link--tint-orange {% if request.endpoint and (request.endpoint.startswith('requests.') or request.endpoint.startswith('defects.')) %}active{% endif %}"
-               data-tour="requests">
-                <i class="bi bi-clipboard-check"></i>
-                <span>Заявки</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('waybills.view') %}
-            <a href="{{ url_for('work_orders.index') }}"
-               class="sidebar__link sidebar__link--tint-blue {% if request.endpoint and (request.endpoint.startswith('work_orders.') or request.endpoint.startswith('waybills.')) %}active{% endif %}"
-               data-tour="work-orders">
-                <i class="bi bi-ui-checks-grid"></i>
-                <span>Работа с заявками</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_any_role('admin', 'director') %}
-            <a href="{{ url_for('work_orders.tracking') }}"
-               class="sidebar__link sidebar__link--tint-mint {% if request.endpoint == 'work_orders.tracking' %}active{% endif %}">
-                <i class="bi bi-bar-chart-line"></i><span>Отслеживание работы</span>
-            </a>
-            {% endif %}
-        </div>
-
-        <div class="sidebar__section">
-            <span class="sidebar__label">Объекты и закупки</span>
-            {% if current_user.has_permission('objects.view') %}
-            <a href="{{ url_for('objects.index') }}"
-               class="sidebar__link sidebar__link--tint-green {% if request.endpoint and request.endpoint.startswith('objects.') %}active{% endif %}"
-               data-tour="objects">
-                <i class="bi bi-geo-alt"></i>
-                <span>Объекты</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('projects.view') %}
-            <a href="{{ url_for('projects.index') }}"
-               class="sidebar__link sidebar__link--tint-teal {% if request.endpoint and request.endpoint.startswith('projects.') %}active{% endif %}"
-               data-tour="projects">
-                <i class="bi bi-folder2-open"></i>
-                <span>Проекты</span>
-            </a>
-            {% endif %}
-            {% if can_view_external_projects %}
-            <a href="{{ url_for('external_projects.index') }}"
-               class="sidebar__link sidebar__link--tint-cyan {% if request.endpoint and request.endpoint.startswith('external_projects.') %}active{% endif %}"
-               data-tour="external-projects">
-                <i class="bi bi-folder-symlink"></i>
-                <span class="sidebar__link-label">Проекты сторонних организаций</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('tenders.view') %}
-            <a href="{{ url_for('tenders.index') }}"
-               class="sidebar__link sidebar__link--tint-brown {% if request.endpoint and request.endpoint.startswith('tenders.') %}active{% endif %}"
-               data-tour="tenders">
-                <i class="bi bi-hammer"></i>
-                <span>Заявки на торги</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('contracts.view') %}
-            <a href="{{ url_for('contracts.index') }}"
-               class="sidebar__link sidebar__link--tint-indigo {% if request.endpoint and request.endpoint.startswith('contracts.') %}active{% endif %}"
-               data-tour="contracts">
-                <i class="bi bi-file-earmark-text"></i>
-                <span>Контракты</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('contractors.view') %}
-            <a href="{{ url_for('contractors.index') }}"
-               class="sidebar__link sidebar__link--tint-gray {% if request.endpoint and request.endpoint.startswith('contractors.') %}active{% endif %}"
-               data-tour="contractors">
-                <i class="bi bi-building"></i>
-                <span>Подрядчики</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('agreements.view') %}
-            <a href="{{ url_for('agreements.index') }}"
-               class="sidebar__link sidebar__link--tint-purple {% if request.endpoint and request.endpoint.startswith('agreements.') %}active{% endif %}"
-               data-tour="agreements">
-                <i class="bi bi-broadcast"></i>
-                <span>Договора на опоры</span>
-            </a>
-            {% endif %}
-        </div>
-
-        <div class="sidebar__section">
-            <span class="sidebar__label">Связь и документы</span>
-            {% if current_user.has_permission('messenger.use') %}
-            <a href="{{ url_for('messenger.index') }}"
-               class="sidebar__link sidebar__link--tint-green {% if request.endpoint and request.endpoint.startswith('messenger.') %}active{% endif %}"
-               data-tour="messenger">
-                <i class="bi bi-chat-dots"></i>
-                <span>Мессенджер</span>
-                <span class="sidebar__badge sidebar__badge--accent d-none" id="messengerUnreadBadge">0</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('inquiries.view') %}
-            <a href="{{ url_for('inquiries.index') }}"
-               class="sidebar__link sidebar__link--tint-blue {% if request.endpoint and request.endpoint.startswith('inquiries.') %}active{% endif %}"
-               data-tour="inquiries">
-                <i class="bi bi-envelope"></i>
-                <span>Обращения</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('documents.use') %}
-            <a href="{{ url_for('documents.index') }}"
-               class="sidebar__link sidebar__link--tint-cyan {% if request.endpoint and request.endpoint.startswith('documents.') %}active{% endif %}"
-               data-tour="documents">
-                <i class="bi bi-folder"></i>
-                <span>Личные документы</span>
-            </a>
-            {% endif %}
-        </div>
-
-        <div class="sidebar__section">
-            <span class="sidebar__label">Данные и устройства</span>
-            {% if current_user.has_permission('eis.view') %}
-            <a href="{{ url_for('eis.index') }}"
-               class="sidebar__link sidebar__link--tint-red {% if request.endpoint and request.endpoint.startswith('eis.') %}active{% endif %}"
-               data-tour="eis">
-                <i class="bi bi-cloud-download"></i>
-                <span>Импорт ЕИС</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('reports.view') %}
-            <a href="{{ url_for('reports.index') }}"
-               class="sidebar__link sidebar__link--tint-pink {% if request.endpoint and request.endpoint.startswith('reports.') %}active{% endif %}"
-               data-tour="reports">
-                <i class="bi bi-bar-chart"></i>
-                <span>Отчёты</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('devices.view') %}
-            <a href="{{ url_for('devices.index') }}" class="sidebar__link sidebar__link--tint-graphite {% if request.endpoint and request.endpoint.startswith('devices.') %}active{% endif %}">
-                <i class="bi bi-cpu"></i><span>Удалённые платы</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('irz.view') %}
-            <a href="{{ url_for('irz.index') }}" class="sidebar__link sidebar__link--tint-graphite {% if request.endpoint and request.endpoint.startswith('irz.') %}active{% endif %}">
-                <i class="bi bi-terminal"></i><span>IRZ</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('users.view') %}
-            <a href="{{ url_for('employees.index') }}"
-               class="sidebar__link sidebar__link--tint-blue {% if request.endpoint and request.endpoint.startswith('employees.') %}active{% endif %}"
-               data-tour="employees">
-                <i class="bi bi-people"></i>
-                <span>Сотрудники</span>
-            </a>
-            {% endif %}
-        </div>
-
-        <div class="sidebar__section">
-            <span class="sidebar__label">Администрирование</span>
-            {% if current_user.has_permission('roles.view') %}
-            <a href="{{ url_for('roles.index') }}"
-               class="sidebar__link sidebar__link--tint-graphite {% if request.endpoint and request.endpoint.startswith('roles.') %}active{% endif %}"
-               data-tour="roles">
-                <i class="bi bi-shield-lock"></i>
-                <span>Роли</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('roles.manage') %}
-            <a href="{{ url_for('field_builder.index') }}"
-               class="sidebar__link sidebar__link--tint-gray {% if request.endpoint and request.endpoint.startswith('field_builder.') %}active{% endif %}"
-               data-tour="fields">
-                <i class="bi bi-ui-radios"></i>
-                <span>Конструктор полей</span>
-            </a>
-            <a href="{{ url_for('positions.index') }}"
-               class="sidebar__link sidebar__link--tint-brown {% if request.endpoint and request.endpoint.startswith('positions.') %}active{% endif %}"
-               data-tour="positions">
-                <i class="bi bi-briefcase"></i>
-                <span>Должности</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('wallpapers.manage') %}
-            <a href="{{ url_for('wallpapers.index') }}"
-               class="sidebar__link sidebar__link--tint-pink {% if request.endpoint and request.endpoint.startswith('wallpapers.') %}active{% endif %}"
-               data-tour="wallpapers">
-                <i class="bi bi-image"></i>
-                <span>Обои</span>
-            </a>
-            {% endif %}
-        </div>
-
-        <div class="sidebar__section">
-            <span class="sidebar__label">Система</span>
-            <a href="{{ url_for('main.about') }}"
-               class="sidebar__link sidebar__link--tint-gray {% if request.endpoint == 'main.about' %}active{% endif %}"
-               data-tour="about">
-                <i class="bi bi-info-circle"></i>
-                <span>О системе</span>
-            </a>
-            {% if current_user.has_permission('audit.view') %}
-            <a href="{{ url_for('audit.index') }}"
-               class="sidebar__link sidebar__link--tint-graphite {% if request.endpoint and request.endpoint.startswith('audit.') %}active{% endif %}"
-               data-tour="audit">
-                <i class="bi bi-journal-text"></i>
-                <span>Журнал действий</span>
-            </a>
-            {% endif %}
-            {% if current_user.has_permission('auth.login_logs.view') %}
-            <a href="{{ url_for('auth.login_logs') }}"
-               class="sidebar__link sidebar__link--tint-graphite {% if request.endpoint == 'auth.login_logs' %}active{% endif %}"
-               data-tour="login-logs">
-                <i class="bi bi-shield-check"></i>
-                <span>Журнал входов</span>
-            </a>
-            {% endif %}
-        </div>
+        {% for place in nav.places %}
+        {% set items = place['items'] | selectattr('ok') | list %}
+        {% if items %}
+        {% if place['key'] == 'reports' %}<div class="sidebar__sep" aria-hidden="true"></div>{% endif %}
+        {% set is_active = items | selectattr('active') | list | length > 0 %}
+        {% if items | length == 1 %}
+        {% set item = items[0] %}
+        <a href="{{ item['url'] }}"
+           class="sidebar__link sidebar__place-link sidebar__place--{{ place['tint'] }} {% if item['active'] %}active{% endif %}"
+           data-place="{{ place['key'] }}"
+           {% if item['tour'] %}data-tour="{{ item['tour'] }}"{% endif %}>
+            <span class="sidebar__place-icon"><i class="bi {{ place['icon'] }}"></i></span>
+            <span class="sidebar__link-label">{{ place['label'] }}</span>
+            {% if item.get('badge') %}<span class="sidebar__badge sidebar__badge--accent d-none" id="{{ item['badge'] }}">0</span>{% endif %}
+        </a>
+        {% else %}
+        <details class="sidebar__place sidebar__place--{{ place['tint'] }}" data-place="{{ place['key'] }}"{% if is_active %} open{% endif %}>
+            <summary class="sidebar__place-head{% if is_active %} is-current{% endif %}">
+                <span class="sidebar__place-icon"><i class="bi {{ place['icon'] }}"></i></span>
+                <span class="sidebar__link-label">{{ place['label'] }}</span>
+                <i class="bi bi-chevron-down sidebar__place-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="sidebar__place-items">
+                {% for item in items %}
+                <a href="{{ item['url'] }}"
+                   class="sidebar__link {% if item['active'] %}active{% endif %}"
+                   {% if item['tour'] %}data-tour="{{ item['tour'] }}"{% endif %}>
+                    <i class="bi {{ item['icon'] }}"></i>
+                    <span class="sidebar__link-label">{{ item['label'] }}</span>
+                    {% if item.get('badge') %}<span class="sidebar__badge sidebar__badge--accent d-none" id="{{ item['badge'] }}">0</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+        </details>
+        {% endif %}
+        {% endif %}
+        {% endfor %}
     </nav>
 
     <div class="sidebar__footer" data-tour="user-card">

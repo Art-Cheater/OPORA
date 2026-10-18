@@ -1,0 +1,78 @@
+{#
+  Места навигации «Опоры»: один источник для бокового меню и вкладок места.
+  Импорт: {% import "components/places.html" as nav with context %} → nav.places.
+  Условия прав перенесены из прежнего бокового меню без изменений.
+#}
+{% set ep = request.endpoint or '' %}
+{% set can_requests = current_user.has_permission('requests.view') %}
+
+{% set places = [
+  {'key': 'today', 'label': 'Сегодня', 'icon': 'bi-house', 'tint': 'neutral', 'items': [
+    {'label': 'Панель управления', 'url': url_for('main.index'), 'tour': 'dashboard', 'icon': 'bi-grid-1x2',
+     'ok': true, 'active': ep == 'main.index'},
+  ]},
+  {'key': 'requests', 'label': 'Заявки', 'icon': 'bi-inbox', 'tint': 'requests', 'items': [
+    {'label': 'Заявки и дефекты', 'url': url_for('requests.index') if can_requests else url_for('defects.index'), 'tour': 'requests', 'icon': 'bi-clipboard-check',
+     'ok': can_requests or current_user.has_permission('defects.view'),
+     'active': ep.startswith('requests.') or ep.startswith('defects.')},
+    {'label': 'Работа с заявками', 'url': url_for('work_orders.index'), 'tour': 'work-orders', 'icon': 'bi-ui-checks-grid',
+     'ok': current_user.has_permission('waybills.view'),
+     'active': (ep.startswith('work_orders.') or ep.startswith('waybills.')) and ep != 'work_orders.tracking'},
+    {'label': 'Отслеживание работы', 'url': url_for('work_orders.tracking'), 'tour': '', 'icon': 'bi-bar-chart-line',
+     'ok': current_user.has_any_role('admin', 'director'), 'active': ep == 'work_orders.tracking'},
+    {'label': 'Обращения', 'url': url_for('inquiries.index'), 'tour': 'inquiries', 'icon': 'bi-envelope',
+     'ok': current_user.has_permission('inquiries.view'), 'active': ep.startswith('inquiries.')},
+  ]},
+  {'key': 'objects', 'label': 'Объекты', 'icon': 'bi-geo-alt', 'tint': 'objects', 'items': [
+    {'label': 'Объекты', 'url': url_for('objects.index'), 'tour': 'objects', 'icon': 'bi-geo-alt',
+     'ok': current_user.has_permission('objects.view'), 'active': ep.startswith('objects.')},
+    {'label': 'Договоры на опоры', 'url': url_for('agreements.index'), 'tour': 'agreements', 'icon': 'bi-broadcast',
+     'ok': current_user.has_permission('agreements.view'), 'active': ep.startswith('agreements.')},
+    {'label': 'Удалённые платы', 'url': url_for('devices.index'), 'tour': '', 'icon': 'bi-cpu',
+     'ok': current_user.has_permission('devices.view'), 'active': ep.startswith('devices.')},
+    {'label': 'IRZ', 'url': url_for('irz.index'), 'tour': '', 'icon': 'bi-terminal',
+     'ok': current_user.has_permission('irz.view'), 'active': ep.startswith('irz.')},
+  ]},
+  {'key': 'purchases', 'label': 'Закупки', 'icon': 'bi-briefcase', 'tint': 'purchases', 'items': [
+    {'label': 'Проекты', 'url': url_for('projects.index'), 'tour': 'projects', 'icon': 'bi-folder2-open',
+     'ok': current_user.has_permission('projects.view'), 'active': ep.startswith('projects.')},
+    {'label': 'Проекты сторонних организаций', 'url': url_for('external_projects.index'), 'tour': 'external-projects', 'icon': 'bi-folder-symlink',
+     'ok': can_view_external_projects, 'active': ep.startswith('external_projects.')},
+    {'label': 'Заявки на торги', 'url': url_for('tenders.index'), 'tour': 'tenders', 'icon': 'bi-hammer',
+     'ok': current_user.has_permission('tenders.view'), 'active': ep.startswith('tenders.')},
+    {'label': 'Контракты', 'url': url_for('contracts.index'), 'tour': 'contracts', 'icon': 'bi-file-earmark-text',
+     'ok': current_user.has_permission('contracts.view'), 'active': ep.startswith('contracts.')},
+    {'label': 'Подрядчики', 'url': url_for('contractors.index'), 'tour': 'contractors', 'icon': 'bi-building',
+     'ok': current_user.has_permission('contractors.view'), 'active': ep.startswith('contractors.')},
+    {'label': 'Импорт ЕИС', 'url': url_for('eis.index'), 'tour': 'eis', 'icon': 'bi-cloud-download',
+     'ok': current_user.has_permission('eis.view'), 'active': ep.startswith('eis.')},
+  ]},
+  {'key': 'messages', 'label': 'Сообщения', 'icon': 'bi-chat', 'tint': 'messages', 'items': [
+    {'label': 'Мессенджер', 'url': url_for('messenger.index'), 'tour': 'messenger', 'icon': 'bi-chat-dots',
+     'ok': current_user.has_permission('messenger.use'), 'active': ep.startswith('messenger.'), 'badge': 'messengerUnreadBadge'},
+    {'label': 'Личные документы', 'url': url_for('documents.index'), 'tour': 'documents', 'icon': 'bi-folder',
+     'ok': current_user.has_permission('documents.use'), 'active': ep.startswith('documents.')},
+  ]},
+  {'key': 'reports', 'label': 'Отчёты', 'icon': 'bi-bar-chart', 'tint': 'reports', 'items': [
+    {'label': 'Отчёты', 'url': url_for('reports.index'), 'tour': 'reports', 'icon': 'bi-bar-chart',
+     'ok': current_user.has_permission('reports.view'), 'active': ep.startswith('reports.')},
+  ]},
+  {'key': 'settings', 'label': 'Настройки', 'icon': 'bi-gear', 'tint': 'neutral', 'items': [
+    {'label': 'Сотрудники', 'url': url_for('employees.index'), 'tour': 'employees', 'icon': 'bi-people',
+     'ok': current_user.has_permission('users.view'), 'active': ep.startswith('employees.')},
+    {'label': 'Роли', 'url': url_for('roles.index'), 'tour': 'roles', 'icon': 'bi-shield-lock',
+     'ok': current_user.has_permission('roles.view'), 'active': ep.startswith('roles.')},
+    {'label': 'Конструктор полей', 'url': url_for('field_builder.index'), 'tour': 'fields', 'icon': 'bi-ui-radios',
+     'ok': current_user.has_permission('roles.manage'), 'active': ep.startswith('field_builder.')},
+    {'label': 'Должности', 'url': url_for('positions.index'), 'tour': 'positions', 'icon': 'bi-briefcase',
+     'ok': current_user.has_permission('roles.manage'), 'active': ep.startswith('positions.')},
+    {'label': 'Обои', 'url': url_for('wallpapers.index'), 'tour': 'wallpapers', 'icon': 'bi-image',
+     'ok': current_user.has_permission('wallpapers.manage'), 'active': ep.startswith('wallpapers.')},
+    {'label': 'Журнал действий', 'url': url_for('audit.index'), 'tour': 'audit', 'icon': 'bi-journal-text',
+     'ok': current_user.has_permission('audit.view'), 'active': ep.startswith('audit.')},
+    {'label': 'Журнал входов', 'url': url_for('auth.login_logs'), 'tour': 'login-logs', 'icon': 'bi-shield-check',
+     'ok': current_user.has_permission('auth.login_logs.view'), 'active': ep == 'auth.login_logs'},
+    {'label': 'О системе', 'url': url_for('main.about'), 'tour': 'about', 'icon': 'bi-info-circle',
+     'ok': true, 'active': ep == 'main.about'},
+  ]},
+] %}
