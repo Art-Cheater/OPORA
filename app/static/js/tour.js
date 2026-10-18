@@ -702,7 +702,22 @@
     document.getElementById("sidebarOverlay")?.classList.add("show");
   }
 
+  // Окно тура не должно закрывать цель (она лежит слоем выше окна):
+  // ставим его под целью, над ней или сбоку — по реальной высоте окна.
+  function topSafe() {
+    return (document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0) + 12;
+  }
+
+  function cardHeight() {
+    const card = root?.querySelector("[data-tour-card]");
+    return Math.max(card?.offsetHeight || 0, 260);
+  }
+
+  let lastRect = null;
+  let lastEl = null;
+
   function placeCardNear(rect) {
+    lastRect = rect;
     const card = root.querySelector("[data-tour-card]");
     card.style.position = "fixed";
     const vw = window.innerWidth;
@@ -710,28 +725,44 @@
     const cardW = Math.min(400, vw - 24);
     card.style.width = `${cardW}px`;
     card.style.maxWidth = `${cardW}px`;
+    const cardH = cardHeight();
+    const safe = topSafe();
 
     let top = 72;
     let left = Math.max(12, (vw - cardW) / 2);
 
     if (rect) {
-      const below = rect.bottom + 16;
-      const spaceBelow = vh - below;
-      if (spaceBelow > 240) top = below;
-      else top = Math.max(12, rect.top - 16 - 180);
       left = Math.min(Math.max(12, rect.left), vw - cardW - 12);
       if (rect.left > vw * 0.55) left = Math.max(12, rect.right - cardW);
+      if (vh - rect.bottom - 16 >= cardH) {
+        top = rect.bottom + 16;
+      } else if (rect.top - 16 - cardH >= safe) {
+        top = rect.top - 16 - cardH;
+      } else if (rect.right + 16 + cardW <= vw - 12) {
+        left = rect.right + 16;
+        top = Math.max(safe, Math.min(rect.top, vh - cardH - 12));
+      } else if (rect.left - 16 - cardW >= 12) {
+        left = rect.left - 16 - cardW;
+        top = Math.max(safe, Math.min(rect.top, vh - cardH - 12));
+      } else {
+        top = vh - cardH - 12;
+      }
     }
-    card.style.top = `${Math.min(Math.max(12, top), vh - 100)}px`;
+    const finalTop = Math.min(Math.max(12, top), Math.max(12, vh - cardH - 12));
+    card.style.top = `${finalTop}px`;
     card.style.left = `${left}px`;
+    // окну некуда встать — цель уходит под окно (видна через подсветку), кнопки окна не перекрыты
+    const overlap = Boolean(rect) && finalTop < rect.bottom && finalTop + cardH > rect.top && left < rect.right && left + cardW > rect.left;
+    lastEl?.classList.toggle("opora-tour-target--under", overlap);
   }
 
   function highlight(targetName) {
     const spot = root.querySelector("[data-tour-spot]");
     const scrim = root.querySelector("[data-tour-scrim]");
     document.querySelectorAll(".opora-tour-target").forEach((el) => {
-      el.classList.remove("opora-tour-target");
+      el.classList.remove("opora-tour-target", "opora-tour-target--under");
     });
+    lastEl = null;
     const el = targetEl(targetName);
     if (!el) {
       spot.hidden = true;
@@ -740,7 +771,16 @@
       return false;
     }
     openSidebarIfNeeded(targetName);
-    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    {
+      // высокая цель у нижнего края: поднимаем её к верху, чтобы окно встало под ней
+      const need = cardHeight() + 32;
+      const safe = topSafe();
+      const r = el.getBoundingClientRect();
+      if (window.innerHeight - r.bottom < need && r.top - safe < need && r.height + need <= window.innerHeight - safe) {
+        window.scrollBy({ top: r.top - safe, behavior: "instant" });
+      }
+    }
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) {
       spot.hidden = true;
@@ -749,6 +789,7 @@
       return false;
     }
     el.classList.add("opora-tour-target");
+    lastEl = el;
     spot.hidden = false;
     scrim.style.opacity = "0";
     spot.style.top = `${Math.max(0, rect.top - PAD)}px`;
@@ -770,6 +811,7 @@
       el.addEventListener("click", btn.onClick);
       box.appendChild(el);
     });
+    if (root?.querySelector("[data-tour-card]")?.style.position === "fixed") placeCardNear(lastRect);
   }
 
   function escapeHtml(value) {
@@ -815,7 +857,7 @@
     root.hidden = true;
     document.body.classList.remove("is-opora-tour");
     document.querySelectorAll(".opora-tour-target").forEach((el) => {
-      el.classList.remove("opora-tour-target");
+      el.classList.remove("opora-tour-target", "opora-tour-target--under");
     });
     mode = "menu";
   }
@@ -828,7 +870,7 @@
     root.querySelector("[data-tour-spot]").hidden = true;
     root.querySelector("[data-tour-scrim]").style.opacity = "1";
     document.querySelectorAll(".opora-tour-target").forEach((el) => {
-      el.classList.remove("opora-tour-target");
+      el.classList.remove("opora-tour-target", "opora-tour-target--under");
     });
     root.querySelector("[data-tour-progress]").hidden = true;
     root.querySelector("[data-tour-eyebrow]").textContent = "Готово";

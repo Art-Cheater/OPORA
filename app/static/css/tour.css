@@ -214,6 +214,10 @@ body.is-opora-tour {
   position: relative;
   z-index: 1081 !important;
 }
+/* окну тура не хватило места — цель под окном, чтобы не закрывать его кнопки */
+.opora-tour-target.opora-tour-target--under {
+  z-index: auto !important;
+}
 
 @media (max-width: 575.98px) {
   .opora-tour__topics {
