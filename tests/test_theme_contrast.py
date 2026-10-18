@@ -76,13 +76,7 @@ def test_status_text_is_readable_on_card(tokens, theme, status):
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
-def test_sidebar_is_dark_graphite_in_both_themes(tokens, theme):
+@pytest.mark.parametrize("pair", [("--opora-btn-text", "--opora-btn-bg"), ("--opora-nav-active-text", "--opora-nav-active-bg")])
+def test_black_buttons_and_active_pill_are_readable(tokens, theme, pair):
     t = tokens[theme]
-    assert _lum(_rgb(t["--opora-sidebar-bg"])) < 0.05, t["--opora-sidebar-bg"]
-
-
-@pytest.mark.parametrize("theme", ["dark", "light"])
-@pytest.mark.parametrize("fg", ["--opora-sidebar-text", "--opora-sidebar-text-active"])
-def test_sidebar_text_is_readable(tokens, theme, fg):
-    t = tokens[theme]
-    assert ratio(t[fg], t["--opora-sidebar-bg"]) >= 4.5, (theme, fg)
+    assert ratio(t[pair[0]], t[pair[1]]) >= 4.5, (theme, pair)
