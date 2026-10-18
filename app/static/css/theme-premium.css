@@ -7,7 +7,7 @@
    ============================================================ */
 
 /* —— Основа —— */
-html { color-scheme: light; }
+html { color-scheme: light; scroll-padding-top: calc(var(--opora-topbar-height) + 12px); }
 html[data-theme="dark"] { color-scheme: dark; }
 body {
     background: var(--opora-bg);
@@ -312,6 +312,7 @@ html[data-theme="dark"] .card { border: 1px solid var(--opora-border-light); }
 /* —— Кнопки —— */
 .btn {
     border-radius: 999px;
+    white-space: nowrap;
     font-weight: 600;
     min-height: 38px;
     padding-left: 1rem;
@@ -463,6 +464,52 @@ html[data-theme="dark"] .card { border: 1px solid var(--opora-border-light); }
     .topbar__search { flex-basis: 200px; width: 200px; }
     .topbar__profile-text { display: none !important; }
 }
+
+/* —— Шапка не помещается: места важнее, поиск сворачивается в кнопку —— */
+@media (max-width: 1599.98px) and (min-width: 992px) {
+    .topbar__search { position: relative; flex: 0 0 42px; width: 42px; max-width: 42px; height: 42px; }
+    .topbar__search-input {
+        position: absolute;
+        top: 0; right: 0;
+        width: 42px;
+        padding: 0 40px 0 0;
+        color: transparent;
+        cursor: pointer;
+        z-index: 2;
+        transition: width 0.2s var(--opora-ease), padding 0.2s var(--opora-ease);
+    }
+    .topbar__search-input::placeholder { color: transparent; }
+    .topbar__search-icon { left: auto; right: 13px; z-index: 3; color: var(--opora-text); }
+    .topbar__search-kbd { display: none !important; }
+    .topbar__search:focus-within .topbar__search-input {
+        width: 340px;
+        padding: 0 40px 0 1rem;
+        color: var(--opora-text);
+        cursor: text;
+    }
+    .topbar__search:focus-within .topbar__search-input::placeholder { color: var(--opora-text-faint); }
+    .topbar__search .global-search-dropdown { left: auto; right: 0; width: 420px; z-index: 1060; }
+}
+@media (max-width: 1439.98px) {
+    .topbar__profile-text { display: none !important; }
+    .topbar__profile { padding: 4px; }
+}
+@media (max-width: 1199.98px) and (min-width: 992px) {
+    .places-nav__item { padding: 0.5rem 0.65rem; font-size: 0.8125rem; }
+    .topbar__logo { padding: 5px; }
+    .topbar__logo .logo__text { display: none; }
+}
+
+/* —— Списки с выбором нескольких значений —— */
+select.form-select[multiple],
+select.form-control[multiple] {
+    min-height: 0;
+    height: auto;
+    padding: 0.35rem;
+    background-image: none;
+}
+select[multiple] option { padding: 0.35rem 0.6rem; border-radius: 8px; }
+select[multiple] option:checked { background: var(--opora-inner); color: var(--opora-text); font-weight: 600; }
 
 /* —— Телефон и планшет: колонка становится шторкой —— */
 @media (max-width: 991.98px) {
