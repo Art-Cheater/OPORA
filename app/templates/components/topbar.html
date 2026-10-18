@@ -4,6 +4,14 @@
             <i class="bi bi-list"></i>
         </button>
 
+        <a href="{{ url_for('main.index') }}" class="logo topbar__logo d-none d-lg-flex">
+            {% include "components/logo.html" %}
+        </a>
+    </div>
+
+    {% if current_user.is_authenticated %}{% include "components/places_nav.html" %}{% endif %}
+
+    <div class="topbar__right">
         {% if current_user.is_authenticated and current_user.has_permission('search.use') %}
         <div class="global-search-wrap topbar__search" id="globalSearchWrap">
             <i class="bi bi-search topbar__search-icon"></i>
@@ -27,18 +35,16 @@
                    aria-label="Поиск">
         </form>
         {% endif %}
-    </div>
-
-    <div class="topbar__right">
+        <div class="topbar__tools">
         {% if current_user.is_authenticated and (current_user.has_permission('requests.create') or current_user.has_permission('projects.create') or current_user.has_permission('contracts.create')) %}
         <div class="dropdown topbar__create d-none d-lg-block">
             <button type="button"
-                    class="btn btn-primary topbar__create-btn dropdown-toggle"
+                    class="topbar__action topbar__create-btn dropdown-toggle"
                     data-bs-toggle="dropdown"
                     aria-expanded="false"
                     title="Создать">
                 <i class="bi bi-plus-lg"></i>
-                <span class="d-none d-md-inline">Создать</span>
+                <span class="visually-hidden">Создать</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end topbar__dropdown topbar__create-menu" data-quick-create>
                 {% if current_user.has_permission('requests.create') %}
@@ -52,16 +58,6 @@
                 {% endif %}
             </ul>
         </div>
-        {% endif %}
-        {% if current_user.is_authenticated %}
-        <button type="button"
-                class="topbar__tour"
-                id="oporaTourBtn"
-                title="Обучение по системе"
-                data-tour="tour-button">
-            <i class="bi bi-mortarboard"></i>
-            <span class="d-none d-sm-inline">Обучение</span>
-        </button>
         {% endif %}
 
         <a href="{{ url_for('messenger.index') }}" class="topbar__action" title="Мессенджер" data-tour="messenger-top">
@@ -91,18 +87,10 @@
             </div>
         </div>
 
-        <button type="button"
-                class="topbar__theme"
-                data-theme-toggle
-                aria-label="Переключить тему"
-                title="Тема">
-            <i class="bi bi-sun-fill" aria-hidden="true"></i>
-            <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
-        </button>
-
         {% with appearance_panel_mode='toggle' %}
         {% include "components/appearance_panel.html" %}
         {% endwith %}
+        </div>
 
         <div class="dropdown" data-tour="profile">
             <button class="topbar__profile dropdown-toggle"
@@ -112,7 +100,10 @@
                 <div class="topbar__profile-avatar">
                     {{ current_user.full_name[0] | upper }}
                 </div>
-                <span class="topbar__profile-name d-none d-md-inline">{{ current_user.full_name }}</span>
+                <span class="topbar__profile-text d-none d-md-flex">
+                    <span class="topbar__profile-name">{{ current_user.full_name }}</span>
+                    <span class="topbar__profile-role">{{ current_user.position_title or (current_user.role_names[0] if current_user.role_names else 'Пользователь') }}</span>
+                </span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end topbar__dropdown">
                 <li class="dropdown-header">

@@ -1,4 +1,10 @@
 {% import "components/places.html" as nav with context %}
+{% set ns = namespace(current='today', settings_url='') %}
+{% for place in nav.places %}
+{% set items = place['items'] | selectattr('ok') | list %}
+{% if items | selectattr('active') | list %}{% set ns.current = place['key'] %}{% endif %}
+{% if place['key'] == 'settings' and items %}{% set ns.settings_url = items[0]['url'] %}{% endif %}
+{% endfor %}
 <aside class="sidebar" id="sidebar" data-tour="sidebar">
     <div class="sidebar__header">
         <a href="{{ url_for('main.index') }}" class="logo logo--sidebar" data-tour="logo">
@@ -9,45 +15,56 @@
         </button>
     </div>
 
+    <div class="sidebar__rail-group sidebar__rail-group--theme">
+        <button type="button"
+                class="sidebar__theme"
+                data-theme-toggle
+                aria-label="Переключить тему"
+                title="Тема">
+            <span class="sidebar__theme-light"><i class="bi bi-sun" aria-hidden="true"></i></span>
+            <span class="sidebar__theme-dark"><i class="bi bi-moon" aria-hidden="true"></i></span>
+        </button>
+    </div>
+
     <nav class="sidebar__nav">
         {% for place in nav.places %}
         {% set items = place['items'] | selectattr('ok') | list %}
         {% if items %}
-        {% if place['key'] == 'reports' %}<div class="sidebar__sep" aria-hidden="true"></div>{% endif %}
-        {% set is_active = items | selectattr('active') | list | length > 0 %}
-        {% if items | length == 1 %}
-        {% set item = items[0] %}
-        <a href="{{ item['url'] }}"
-           class="sidebar__link sidebar__place-link sidebar__place--{{ place['tint'] }} {% if item['active'] %}active{% endif %}"
-           data-place="{{ place['key'] }}"
-           {% if item['tour'] %}data-tour="{{ item['tour'] }}"{% endif %}>
-            <span class="sidebar__place-icon"><i class="bi {{ place['icon'] }}"></i></span>
-            <span class="sidebar__link-label">{{ place['label'] }}</span>
-            {% if item.get('badge') %}<span class="sidebar__badge sidebar__badge--accent d-none" id="{{ item['badge'] }}">0</span>{% endif %}
-        </a>
-        {% else %}
-        <details class="sidebar__place sidebar__place--{{ place['tint'] }}" data-place="{{ place['key'] }}"{% if is_active %} open{% endif %}>
-            <summary class="sidebar__place-head{% if is_active %} is-current{% endif %}">
-                <span class="sidebar__place-icon"><i class="bi {{ place['icon'] }}"></i></span>
-                <span class="sidebar__link-label">{{ place['label'] }}</span>
-                <i class="bi bi-chevron-down sidebar__place-chevron" aria-hidden="true"></i>
-            </summary>
-            <div class="sidebar__place-items">
-                {% for item in items %}
-                <a href="{{ item['url'] }}"
-                   class="sidebar__link {% if item['active'] %}active{% endif %}"
-                   {% if item['tour'] %}data-tour="{{ item['tour'] }}"{% endif %}>
-                    <i class="bi {{ item['icon'] }}"></i>
-                    <span class="sidebar__link-label">{{ item['label'] }}</span>
-                    {% if item.get('badge') %}<span class="sidebar__badge sidebar__badge--accent d-none" id="{{ item['badge'] }}">0</span>{% endif %}
-                </a>
-                {% endfor %}
+        <div class="sidebar__group sidebar__place--{{ place['tint'] }}{% if place['key'] == ns.current %} is-current{% endif %}" data-place="{{ place['key'] }}">
+            <div class="sidebar__group-title">
+                <span class="sidebar__place-icon"><i class="bi {{ place['icon'] }}"></i></span>{{ place['label'] }}
             </div>
-        </details>
-        {% endif %}
+            {% for item in items %}
+            <a href="{{ item['url'] }}"
+               class="sidebar__link {% if item['active'] %}active{% endif %}"
+               title="{{ item['label'] }}"
+               {% if item['tour'] %}data-tour="{{ item['tour'] }}"{% endif %}>
+                <i class="bi {{ item['icon'] }}"></i>
+                <span class="sidebar__link-label">{{ item['label'] }}</span>
+                {% if item.get('badge') %}<span class="sidebar__badge sidebar__badge--accent d-none" id="{{ item['badge'] }}">0</span>{% endif %}
+            </a>
+            {% endfor %}
+        </div><!--/group-->
         {% endif %}
         {% endfor %}
     </nav>
+
+    <div class="sidebar__rail-group sidebar__rail-group--end">
+        <button type="button"
+                class="sidebar__tool"
+                id="oporaTourBtn"
+                title="Обучение по системе"
+                data-tour="tour-button">
+            <i class="bi bi-question-circle"></i>
+            <span class="sidebar__link-label">Обучение</span>
+        </button>
+        {% if ns.settings_url %}
+        <a href="{{ ns.settings_url }}" class="sidebar__tool" title="Настройки">
+            <i class="bi bi-gear"></i>
+            <span class="sidebar__link-label">Настройки</span>
+        </a>
+        {% endif %}
+    </div>
 
     <div class="sidebar__footer" data-tour="user-card">
         <div class="sidebar__user">

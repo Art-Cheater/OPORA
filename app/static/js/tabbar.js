@@ -1,10 +1,11 @@
 /**
- * Опора — нижняя панель вкладок на телефоне.
- * Только оформление: подсветка текущей вкладки, открытие существующего меню
- * и раскрытие места с активным пунктом после SPA-перехода.
+ * Опора — навигация по местам и нижняя панель на телефоне.
+ * Только оформление: после SPA-перехода (main.js уже отметил активный пункт
+ * в #sidebar) подсвечивает место в шапке, показывает группу иконок текущего
+ * места, пересобирает вкладки места и отмечает вкладку нижней панели.
  */
 (function () {
-    function markActive() {
+    function markTabbar() {
         const path = window.location.pathname;
         document.querySelectorAll(".tabbar__item[data-tabbar-match]").forEach((item) => {
             const match = item.dataset.tabbarMatch;
@@ -15,42 +16,46 @@
         });
     }
 
-    // Место (раскрывающаяся группа меню) с активным пунктом открыто, остальные свёрнуты.
-    // Активный пункт после SPA-перехода выставляет main.js (markSidebar).
-    function syncPlaces() {
-        const places = document.querySelectorAll("#sidebar details.sidebar__place");
-        if (!places.length) return;
-        const current = document.querySelector("#sidebar details.sidebar__place .sidebar__link.active")?.closest("details");
-        places.forEach((place) => {
-            const isCurrent = place === current;
-            place.querySelector(".sidebar__place-head")?.classList.toggle("is-current", isCurrent);
-            if (current) place.open = isCurrent;
+    function currentGroup() {
+        return document.querySelector("#sidebar .sidebar__group .sidebar__link.active")?.closest(".sidebar__group") || null;
+    }
+
+    function syncPlaces(group) {
+        const key = group?.dataset.place || "";
+        document.querySelectorAll("#sidebar .sidebar__group").forEach((g) => {
+            g.classList.toggle("is-current", g === group);
+        });
+        document.querySelectorAll(".places-nav__item[data-place-nav]").forEach((pill) => {
+            const on = pill.dataset.placeNav === key;
+            pill.classList.toggle("is-active", on);
+            if (on) pill.setAttribute("aria-current", "page");
+            else pill.removeAttribute("aria-current");
         });
     }
 
     // Вкладки места над контентом. Сервер рисует их при полной загрузке;
-    // после SPA-перехода (списки обновляются частично) собираем их из меню,
-    // где разделы уже отфильтрованы по правам.
-    function syncPlaceTabs() {
+    // после SPA-перехода (списки обновляются частично) собираем их из
+    // группы текущего места — там разделы уже отфильтрованы по правам.
+    function syncPlaceTabs(group) {
         const content = document.getElementById("appContent");
         if (!content) return;
         const old = content.querySelector(":scope > nav.place-tabs");
-        const place = document.querySelector("#sidebar details.sidebar__place .sidebar__link.active")?.closest("details");
-        const links = place ? [...place.querySelectorAll(".sidebar__place-items a.sidebar__link")] : [];
+        const links = group ? [...group.querySelectorAll("a.sidebar__link")] : [];
         if (links.length < 2) {
             old?.remove();
             return;
         }
-        const tint = [...place.classList].find((c) => c.startsWith("sidebar__place--"))?.replace("sidebar__place--", "") || "neutral";
+        const tint = [...group.classList].find((c) => c.startsWith("sidebar__place--"))?.replace("sidebar__place--", "") || "neutral";
+        const titleSrc = group.querySelector(".sidebar__group-title");
+        const label = titleSrc?.textContent.trim() || "";
         const nav = document.createElement("nav");
         nav.className = `place-tabs place-tabs--${tint}`;
+        nav.setAttribute("aria-label", label);
         const title = document.createElement("span");
         title.className = "place-tabs__title";
-        const icon = place.querySelector(".sidebar__place-icon i");
+        const icon = titleSrc?.querySelector("i");
         if (icon) title.appendChild(icon.cloneNode());
-        const label = place.querySelector(".sidebar__place-head .sidebar__link-label")?.textContent.trim() || "";
         title.appendChild(document.createTextNode(label));
-        nav.setAttribute("aria-label", label);
         const list = document.createElement("div");
         list.className = "place-tabs__list";
         links.forEach((link) => {
@@ -74,9 +79,10 @@
     }
 
     function syncAll() {
-        markActive();
-        syncPlaces();
-        syncPlaceTabs();
+        markTabbar();
+        const group = currentGroup();
+        syncPlaces(group);
+        syncPlaceTabs(group);
     }
 
     function bind() {
@@ -87,7 +93,7 @@
                 document.getElementById("sidebarToggle")?.click();
             });
         }
-        markActive();
+        markTabbar();
     }
 
     if (document.readyState === "loading") {

@@ -18,28 +18,54 @@ def _sidebar(html: str) -> str:
 
 
 PLACES = ("today", "requests", "objects", "purchases", "messages", "reports", "settings")
+TOP_PLACES = ("today", "requests", "objects", "purchases", "messages", "reports")
 
 
-def _place(sidebar: str, key: str) -> str | None:
-    m = re.search(rf'<(details|a)[^>]*data-place="{key}"[^>]*>.*?</\1>', sidebar, re.S)
+def _group(sidebar: str, key: str) -> str | None:
+    m = re.search(rf'<div class="sidebar__group[^"]*" data-place="{key}">.*?<!--/group-->', sidebar, re.S)
     return m.group(0) if m else None
 
 
-def test_sidebar_has_five_places_plus_reports_and_settings(admin_client):
-    sidebar = _sidebar(admin_client.get("/").get_data(as_text=True))
+def _topnav(html: str) -> str:
+    start = html.index('<nav class="places-nav')
+    return html[start : html.index("</nav>", start)]
+
+
+def _pill(nav: str, key: str) -> str | None:
+    m = re.search(rf'<a [^>]*data-place-nav="{key}"[^>]*>', nav)
+    return m.group(0) if m else None
+
+
+def test_top_nav_has_places_as_pills(admin_client):
+    nav = _topnav(admin_client.get("/").get_data(as_text=True))
+    for key in TOP_PLACES:
+        assert _pill(nav, key), key
+    assert _pill(nav, "settings") is None
+    assert 'href="/projects/"' in _pill(nav, "purchases")
+    assert "is-active" in _pill(nav, "today")
+
+
+def test_top_nav_marks_current_place(admin_client):
+    nav = _topnav(admin_client.get("/contracts/").get_data(as_text=True))
+    assert "is-active" in _pill(nav, "purchases")
+    assert "is-active" not in _pill(nav, "objects")
+
+
+def test_rail_groups_cover_all_places(admin_client):
+    sidebar = _sidebar(admin_client.get("/contracts/").get_data(as_text=True))
     for key in PLACES:
-        assert _place(sidebar, key), key
-    assert "sidebar__label" not in sidebar
-    purchases = _place(sidebar, "purchases")
+        assert _group(sidebar, key), key
+    purchases = _group(sidebar, "purchases")
     for href in ("/projects/", "/tenders/", "/contracts/", "/contractors/", "/eis/"):
         assert f'href="{href}"' in purchases, href
+    assert "is-current" in purchases.split(">", 1)[0]
+    assert "is-current" not in _group(sidebar, "objects").split(">", 1)[0]
 
 
-def test_active_place_is_open(admin_client):
-    sidebar = _sidebar(admin_client.get("/contracts/").get_data(as_text=True))
-    purchases = _place(sidebar, "purchases")
-    assert purchases.startswith("<details") and " open" in purchases.split(">", 1)[0]
-    assert " open" not in _place(sidebar, "objects").split(">", 1)[0]
+def test_rail_holds_theme_toggle_and_tour(admin_client):
+    sidebar = _sidebar(admin_client.get("/").get_data(as_text=True))
+    assert "data-theme-toggle" in sidebar
+    assert 'id="oporaTourBtn"' in sidebar
 
 
 def test_place_tabs_show_sections_of_current_place(admin_client):
@@ -58,10 +84,10 @@ def test_no_place_tabs_on_dashboard(admin_client):
 def test_places_respect_permissions(client, app):
     _login_with_permissions(app, client, "places-viewer@test.local", ["requests.view"])
     html = client.get("/requests/").get_data(as_text=True)
-    sidebar = _sidebar(html)
-    assert _place(sidebar, "requests")
-    assert _place(sidebar, "purchases") is None
-    assert _place(sidebar, "objects") is None
+    sidebar, nav = _sidebar(html), _topnav(html)
+    assert _group(sidebar, "requests") and _pill(nav, "requests")
+    assert _group(sidebar, "purchases") is None and _pill(nav, "purchases") is None
+    assert _group(sidebar, "objects") is None and _pill(nav, "objects") is None
     assert "place-tabs" not in html
 
 

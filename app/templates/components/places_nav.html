@@ -1,0 +1,13 @@
+{# Места-«таблетки» в шапке. Ссылка места ведёт в первый доступный раздел. #}
+{% import "components/places.html" as nav with context %}
+<nav class="places-nav" aria-label="Места">
+    {% for place in nav.places if place['key'] != 'settings' %}
+    {% set items = place['items'] | selectattr('ok') | list %}
+    {% if items %}
+    {% set is_active = items | selectattr('active') | list | length > 0 %}
+    <a href="{{ items[0]['url'] }}"
+       class="places-nav__item{% if is_active %} is-active{% endif %}"
+       data-place-nav="{{ place['key'] }}"{% if is_active %} aria-current="page"{% endif %}>{{ place['label'] }}</a>
+    {% endif %}
+    {% endfor %}
+</nav>
