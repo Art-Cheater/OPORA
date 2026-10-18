@@ -117,12 +117,12 @@ body.has-ui-bg .sidebar {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 1.25rem;
-    min-height: 132px;
+    gap: 1rem;
+    min-height: 116px;
     padding: 1.1rem 1.2rem;
-    border-radius: 18px;
+    border-radius: 14px;
     background: var(--opora-card);
-    border: 1px solid var(--opora-border-light);
+    border: 1px solid var(--opora-border);
     box-shadow: var(--opora-shadow-tile);
     color: var(--opora-text);
     text-decoration: none;
@@ -139,10 +139,11 @@ body.has-ui-bg .sidebar {
     font-size: 1.05rem;
     color: #fff;
 }
-.dash-metric--orange .dash-metric__icon { background: #FF9500; }
-.dash-metric--yellow .dash-metric__icon { background: #FFCC00; color: #1D1D1F; }
-.dash-metric--green .dash-metric__icon { background: #34C759; }
-.dash-metric--blue .dash-metric__icon { background: #007AFF; }
+.dash-metric--orange { --tint: var(--opora-tint-requests); }
+.dash-metric--yellow { --tint: #C98A00; }
+.dash-metric--green { --tint: var(--opora-tint-objects); }
+.dash-metric--blue { --tint: var(--opora-tint-purchases); }
+.dash-metric .dash-metric__icon { background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
 .dash-metric__value {
     font-size: 2.25rem;
     font-weight: 700;
@@ -155,8 +156,8 @@ body.has-ui-bg .sidebar {
 /* Общая плитка */
 .dash-card {
     background: var(--opora-card);
-    border: 1px solid var(--opora-border-light);
-    border-radius: 18px;
+    border: 1px solid var(--opora-border);
+    border-radius: 14px;
     box-shadow: var(--opora-shadow-tile);
     padding: 1.1rem 1.2rem;
 }
@@ -198,8 +199,9 @@ body.has-ui-bg .sidebar {
     gap: 0.6rem;
     min-height: 92px;
     padding: 0.8rem;
-    border-radius: 14px;
-    background: var(--opora-surface-hover);
+    border-radius: 12px;
+    background: var(--opora-bg);
+    border: 1px solid var(--opora-border-light);
     color: var(--opora-text);
     font-weight: 600;
     font-size: 0.875rem;
@@ -215,15 +217,16 @@ body.has-ui-bg .sidebar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
-    background: #8E8E93;
+    --tint: var(--opora-tint-neutral);
+    background: color-mix(in srgb, var(--tint) 14%, transparent);
+    color: var(--tint);
     font-size: 1rem;
 }
-.dash-action--create_request .dash-action__icon { background: #FF9500; }
-.dash-action--create_project .dash-action__icon { background: #30B0C7; }
-.dash-action--create_contract .dash-action__icon { background: #5856D6; }
-.dash-action--find_object .dash-action__icon { background: #34C759; }
-.dash-action--eis .dash-action__icon { background: #FF3B30; }
+.dash-action--create_request .dash-action__icon { --tint: var(--opora-tint-requests); }
+.dash-action--create_project .dash-action__icon,
+.dash-action--create_contract .dash-action__icon,
+.dash-action--eis .dash-action__icon { --tint: var(--opora-tint-purchases); }
+.dash-action--find_object .dash-action__icon { --tint: var(--opora-tint-objects); }
 
 /* Требует внимания */
 .dash-attention__list { display: flex; flex-direction: column; }
