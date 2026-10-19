@@ -1,0 +1,15 @@
+{# Вкладки текущего места: ссылки на существующие разделы, права как в меню. #}
+{% import "components/places.html" as nav with context %}
+{% for place in nav.places %}
+{% set items = place['items'] | selectattr('ok') | list %}
+{% if items | length > 1 and items | selectattr('active') | list %}
+<nav class="place-tabs place-tabs--{{ place['tint'] }}" aria-label="{{ place['label'] }}">
+    <span class="place-tabs__title"><i class="bi {{ place['icon'] }}"></i>{{ place['label'] }}</span>
+    <div class="place-tabs__list">
+        {% for item in items %}
+        <a href="{{ item['url'] }}" class="place-tabs__item{% if item['active'] %} is-active{% endif %}"{% if item['active'] %} aria-current="page"{% endif %}>{{ item['label'] }}</a>
+        {% endfor %}
+    </div>
+</nav>
+{% endif %}
+{% endfor %}

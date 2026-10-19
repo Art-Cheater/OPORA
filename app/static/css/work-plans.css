@@ -31,8 +31,8 @@ body:has(#planCreate) .app-content {
 .plan-page__eyebrow {
   margin: 0 0 0.25rem;
   font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--opora-primary);
   font-weight: 700;
 }
@@ -189,7 +189,7 @@ body:has(#planCreate) .app-content {
   border: 0;
   border-radius: 9px;
   background: var(--opora-primary);
-  color: #fff;
+  color: var(--opora-on-primary);
   font-weight: 700;
   padding: 0.35rem 0.7rem;
 }
@@ -233,7 +233,7 @@ body:has(#planCreate) .app-content {
 }
 .plan-btn--save {
   background: var(--opora-primary);
-  color: #fff;
+  color: var(--opora-on-primary);
   min-width: 12rem;
   font-size: 1rem;
 }
@@ -304,8 +304,8 @@ a.tracking-row:hover { border-color: var(--opora-primary); }
   flex-shrink: 0;
   font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   padding: 0.18rem 0.5rem;
   border-radius: 6px;
 }
@@ -373,8 +373,8 @@ a.tracking-row:hover { border-color: var(--opora-primary); }
 }
 .plan-work__kind {
   font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--opora-text-faint);
   font-weight: 700;
 }

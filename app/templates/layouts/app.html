@@ -40,6 +40,7 @@
                 </span>
             </div>
             {% endif %}
+            {% if current_user.is_authenticated %}{% include "components/place_tabs.html" %}{% endif %}
             {% block page_header %}{% endblock %}
             {% block content %}{% endblock %}
         </main>
@@ -49,6 +50,31 @@
             <span class="text-muted">Корпоративная информационная система</span>
         </footer>
     </div>
+
+    {# Нижняя панель вкладок на телефоне: те же ссылки и права, что в меню #}
+    <nav class="tabbar d-lg-none" aria-label="Быстрый доступ">
+        <a href="/" class="tabbar__item" data-tabbar-match="/">
+            <i class="bi bi-house"></i><span>Сегодня</span>
+        </a>
+        {% if current_user.has_permission('requests.view') %}
+        <a href="/requests/" class="tabbar__item" data-tabbar-match="/requests/">
+            <i class="bi bi-inbox"></i><span>Заявки</span>
+        </a>
+        {% endif %}
+        {% if current_user.has_permission('requests.create') %}
+        <a href="/requests/new" class="tabbar__item tabbar__item--primary" aria-label="Создать заявку">
+            <span class="tabbar__plus"><i class="bi bi-plus-lg"></i></span>
+        </a>
+        {% endif %}
+        {% if current_user.has_permission('objects.view') %}
+        <a href="/objects/" class="tabbar__item" data-tabbar-match="/objects/">
+            <i class="bi bi-geo-alt"></i><span>Объекты</span>
+        </a>
+        {% endif %}
+        <button type="button" class="tabbar__item" data-tabbar-menu aria-label="Открыть меню">
+            <i class="bi bi-list"></i><span>Меню</span>
+        </button>
+    </nav>
 </div>
 
 {% include "components/crud_modals.html" %}
@@ -77,5 +103,6 @@
 <script src="{{ url_for('static', filename='js/search.js') }}"></script>
 <script src="{{ url_for('static', filename='js/tour.js') }}"></script>
 <script src="{{ url_for('static', filename='js/webauthn.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tabbar.js') }}"></script>
 {% endif %}
 {% endblock %}

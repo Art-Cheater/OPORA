@@ -20,157 +20,148 @@
     </div>
 </section>
 
-{% if dashboard.metrics %}
-<section class="dash-metrics" data-tour="dashboard-metrics">
-    {% for m in dashboard.metrics %}
-    <a href="{{ m.href }}" class="dash-metric dash-metric--{{ m.tone }}">
-        <div class="dash-metric__icon"><i class="bi bi-{{ m.icon }}"></i></div>
-        <div class="dash-metric__body">
-            <div class="dash-metric__label">{{ m.title }}</div>
-            <div class="dash-metric__value">{{ m.value }}</div>
-        </div>
-    </a>
-    {% endfor %}
-</section>
-{% endif %}
-
-<div class="dash-grid">
-    <div class="dash-grid__main">
-        {% if dashboard.attention %}
-        <section class="dash-card dash-attention" data-tour="dashboard-attention">
-            <div class="dash-card__head">
-                <h2 class="dash-card__title"><i class="bi bi-exclamation-triangle"></i> Требует внимания</h2>
+<div class="dash-bento">
+    {% if dashboard.metrics %}
+    <section class="dash-tile dash-tile--metrics dash-metrics" data-tour="dashboard-metrics">
+        {% for m in dashboard.metrics %}
+        <a href="{{ m.href }}" class="dash-metric dash-metric--{{ m.tone }}">
+            <div class="dash-metric__icon"><i class="bi bi-{{ m.icon }}"></i></div>
+            <div class="dash-metric__body">
+                <div class="dash-metric__value">{{ m.value }}</div>
+                <div class="dash-metric__label">{{ m.title }}</div>
             </div>
-            <div class="dash-attention__list">
-                {% for item in dashboard.attention %}
-                <a href="{{ item.href }}" class="dash-attention__item dash-attention__item--{{ item.tone }}">
-                    <span class="dash-attention__dot" aria-hidden="true"></span>
-                    <span class="dash-attention__count">{{ item.count }}</span>
-                    <span class="dash-attention__label">{{ item.label }}</span>
-                    <i class="bi bi-chevron-right"></i>
-                </a>
-                {% endfor %}
-            </div>
-        </section>
-        {% endif %}
-
-        {% if current_user.has_permission('requests.view') %}
-        <section class="dash-card" data-tour="dashboard-requests">
-            <div class="dash-card__head">
-                <h2 class="dash-card__title"><i class="bi bi-clipboard-check"></i> Последние заявки</h2>
-                <a class="dash-card__link" href="{{ url_for('requests.index') }}">Все заявки →</a>
-            </div>
-            {% if dashboard.recent_requests %}
-            <div class="table-responsive">
-                <table class="table table-opora dash-table mb-0">
-                    <thead>
-                        <tr>
-                            <th>№</th>
-                            <th>Адрес</th>
-                            <th>Описание</th>
-                            <th>Статус</th>
-                            <th>Дата</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for r in dashboard.recent_requests %}
-                        <tr class="dash-row" data-href="{{ r.href }}">
-                            <td class="fw-semibold">{{ r.number }}</td>
-                            <td>{{ r.address }}</td>
-                            <td class="text-muted">{{ r.description }}</td>
-                            <td>
-                                <span class="badge badge-status"
-                                      style="background-color: color-mix(in srgb, {{ r.status_color }} 28%, var(--opora-card)); color: {{ r.status_color }}; border: 1px solid color-mix(in srgb, {{ r.status_color }} 45%, var(--opora-border));">
-                                    {{ r.status_name }}
-                                </span>
-                            </td>
-                            <td class="text-nowrap text-muted">{{ r.date|local_dt('%d.%m.%Y') if r.date else '—' }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="dash-empty">Пока нет заявок</div>
-            {% endif %}
-        </section>
-        {% endif %}
-
-        <div class="row g-3">
-            {% if current_user.has_permission('projects.view') %}
-            <div class="col-lg-6">
-                <section class="dash-card h-100" data-tour="dashboard-projects">
-                    <div class="dash-card__head">
-                        <h2 class="dash-card__title"><i class="bi bi-folder2-open"></i> Последние проекты</h2>
-                        <a class="dash-card__link" href="{{ url_for('projects.index') }}">Все →</a>
-                    </div>
-                    {% if dashboard.recent_projects %}
-                    <ul class="dash-list">
-                        {% for p in dashboard.recent_projects %}
-                        <li>
-                            <a href="{{ p.href }}" class="dash-list__item">
-                                <div>
-                                    <div class="dash-list__title">{{ p.name }}</div>
-                                    <div class="dash-list__meta">{{ p.object }}</div>
-                                </div>
-                                <span class="badge badge-status badge-neutral">{{ p.status_label }}</span>
-                            </a>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                    {% else %}
-                    <div class="dash-empty">Нет проектов</div>
-                    {% endif %}
-                </section>
-            </div>
-            {% endif %}
-
-            {% if current_user.has_permission('contracts.view') %}
-            <div class="col-lg-6">
-                <section class="dash-card h-100" data-tour="dashboard-contracts">
-                    <div class="dash-card__head">
-                        <h2 class="dash-card__title"><i class="bi bi-file-earmark-text"></i> Последние контракты</h2>
-                        <a class="dash-card__link" href="{{ url_for('contracts.index') }}">Все →</a>
-                    </div>
-                    {% if dashboard.recent_contracts %}
-                    <ul class="dash-list">
-                        {% for c in dashboard.recent_contracts %}
-                        <li>
-                            <a href="{{ c.href }}" class="dash-list__item">
-                                <div>
-                                    <div class="dash-list__title">{{ c.number }}</div>
-                                    <div class="dash-list__meta">{{ c.contractor }} · {{ c.amount_fmt }}{% if c.end_date %} · до {{ c.end_date.strftime('%d.%m.%Y') }}{% endif %}</div>
-                                </div>
-                                <span class="badge badge-status badge-neutral">{{ c.status_label }}</span>
-                            </a>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                    {% else %}
-                    <div class="dash-empty">Нет контрактов</div>
-                    {% endif %}
-                </section>
-            </div>
-            {% endif %}
-        </div>
-    </div>
+            <i class="bi bi-chevron-right dash-metric__go" aria-hidden="true"></i>
+        </a>
+        {% endfor %}
+    </section>
+    {% endif %}
 
     {% if dashboard.quick_actions %}
-    <aside class="dash-grid__side">
-        <section class="dash-card dash-actions" data-tour="dashboard-actions">
-            <div class="dash-card__head">
-                <h2 class="dash-card__title"><i class="bi bi-lightning-charge"></i> Быстрые действия</h2>
-            </div>
-            <div class="dash-actions__grid">
-                {% for a in dashboard.quick_actions %}
-                <a href="{{ a.href }}" class="dash-action">
-                    <i class="bi bi-{{ a.icon }}"></i>
-                    <span>{{ a.label }}</span>
+    <section class="dash-tile dash-tile--actions dash-card dash-actions" data-tour="dashboard-actions">
+        <div class="dash-card__head">
+            <h2 class="dash-card__title">Быстрые действия</h2>
+        </div>
+        <div class="dash-actions__grid">
+            {% for a in dashboard.quick_actions %}
+            <a href="{{ a.href }}" class="dash-action dash-action--{{ a.key }}">
+                <span class="dash-action__icon"><i class="bi bi-{{ a.icon }}"></i></span>
+                <span class="dash-action__label">{{ a.label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if dashboard.attention %}
+    <section class="dash-tile dash-tile--attention dash-card dash-attention" data-tour="dashboard-attention">
+        <div class="dash-card__head">
+            <h2 class="dash-card__title">Требует внимания</h2>
+        </div>
+        <div class="dash-attention__list">
+            {% for item in dashboard.attention %}
+            <a href="{{ item.href }}" class="dash-attention__item dash-attention__item--{{ item.tone }}">
+                <span class="dash-attention__dot" aria-hidden="true"></span>
+                <span class="dash-attention__count">{{ item.count }}</span>
+                <span class="dash-attention__label">{{ item.label }}</span>
+                <i class="bi bi-chevron-right"></i>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if current_user.has_permission('requests.view') %}
+    <section class="dash-tile dash-tile--requests dash-card" data-tour="dashboard-requests">
+        <div class="dash-card__head">
+            <h2 class="dash-card__title">Последние заявки</h2>
+            <a class="dash-card__link" href="{{ url_for('requests.index') }}">Все заявки <i class="bi bi-chevron-right"></i></a>
+        </div>
+        {% if dashboard.recent_requests %}
+        <div class="table-responsive">
+            <table class="table table-opora dash-table mb-0">
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>Адрес</th>
+                        <th>Описание</th>
+                        <th>Статус</th>
+                        <th>Дата</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in dashboard.recent_requests %}
+                    <tr class="dash-row" data-href="{{ r.href }}">
+                        <td class="fw-semibold">{{ r.number }}</td>
+                        <td>{{ r.address }}</td>
+                        <td class="text-muted">{{ r.description }}</td>
+                        <td>
+                            <span class="badge badge-status"
+                                  style="background-color: color-mix(in srgb, {{ r.status_color }} 28%, var(--opora-card)); color: {{ r.status_color }}; border: 1px solid color-mix(in srgb, {{ r.status_color }} 45%, var(--opora-border));">
+                                {{ r.status_name }}
+                            </span>
+                        </td>
+                        <td class="text-nowrap text-muted">{{ r.date|local_dt('%d.%m.%Y') if r.date else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="dash-empty"><i class="bi bi-clipboard-check"></i>Пока нет заявок</div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if current_user.has_permission('projects.view') %}
+    <section class="dash-tile dash-tile--projects dash-card" data-tour="dashboard-projects">
+        <div class="dash-card__head">
+            <h2 class="dash-card__title">Последние проекты</h2>
+            <a class="dash-card__link" href="{{ url_for('projects.index') }}">Все <i class="bi bi-chevron-right"></i></a>
+        </div>
+        {% if dashboard.recent_projects %}
+        <ul class="dash-list">
+            {% for p in dashboard.recent_projects %}
+            <li>
+                <a href="{{ p.href }}" class="dash-list__item">
+                    <div>
+                        <div class="dash-list__title">{{ p.name }}</div>
+                        <div class="dash-list__meta">{{ p.object }}</div>
+                    </div>
+                    <span class="badge badge-status badge-neutral">{{ p.status_label }}</span>
                 </a>
-                {% endfor %}
-            </div>
-        </section>
-    </aside>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="dash-empty"><i class="bi bi-folder2-open"></i>Нет проектов</div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if current_user.has_permission('contracts.view') %}
+    <section class="dash-tile dash-tile--contracts dash-card" data-tour="dashboard-contracts">
+        <div class="dash-card__head">
+            <h2 class="dash-card__title">Последние контракты</h2>
+            <a class="dash-card__link" href="{{ url_for('contracts.index') }}">Все <i class="bi bi-chevron-right"></i></a>
+        </div>
+        {% if dashboard.recent_contracts %}
+        <ul class="dash-list">
+            {% for c in dashboard.recent_contracts %}
+            <li>
+                <a href="{{ c.href }}" class="dash-list__item">
+                    <div>
+                        <div class="dash-list__title">{{ c.number }}</div>
+                        <div class="dash-list__meta">{{ c.contractor }} · {{ c.amount_fmt }}{% if c.end_date %} · до {{ c.end_date.strftime('%d.%m.%Y') }}{% endif %}</div>
+                    </div>
+                    <span class="badge badge-status badge-neutral">{{ c.status_label }}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="dash-empty"><i class="bi bi-file-earmark-text"></i>Нет контрактов</div>
+        {% endif %}
+    </section>
     {% endif %}
 </div>
 {% endblock %}

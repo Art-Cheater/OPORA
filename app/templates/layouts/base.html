@@ -10,7 +10,7 @@
             var server = document.documentElement.getAttribute("data-theme-pref");
             var t = (server === "light" || server === "dark") ? server : localStorage.getItem("opora-theme");
             if (t !== "light" && t !== "dark") {
-                t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+                t = "light";
             }
             document.documentElement.setAttribute("data-theme", t);
         } catch (e) {
@@ -37,6 +37,7 @@
     {% endif %}
 
     {% block extra_css %}{% endblock %}
+    <link href="{{ static_url('css/theme-premium.css') }}" rel="stylesheet">
 </head>
 <body class="{% block body_class %}{% endblock %}{% if ui_background_url %} has-ui-bg{% endif %}"
       data-messenger-unread-interval="{{ messenger_unread_interval_ms|default(15000) }}"
