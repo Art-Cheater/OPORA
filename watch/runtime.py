@@ -75,6 +75,21 @@ nohup bash /opt/opora/scripts/deploy.sh > /opt/opora/data/telegram/deploy.log 2>
 echo $! > "$pidfile"
 echo STARTED
 """
+DISTRICTS_SCRIPT = """#!/bin/bash
+set -euo pipefail
+mkdir -p /opt/opora/data/telegram
+pidfile=/opt/opora/data/telegram/districts.pid
+if [[ -f "$pidfile" ]]; then
+  old=$(cat "$pidfile" || true)
+  if [[ -n "$old" ]] && kill -0 "$old" 2>/dev/null; then
+    echo ALREADY
+    exit 0
+  fi
+fi
+nohup docker exec -T opora_web flask repair-request-districts > /opt/opora/data/telegram/districts.log 2>&1 &
+echo $! > "$pidfile"
+echo STARTED
+"""
 
 
 class Tg:
@@ -154,6 +169,7 @@ def secret_values() -> list[str]:
 def reply_keyboard() -> dict:
     rows = [
         ["Пересобрать всё", "Ход пересборки"],
+        ["Пересчитать районы"],
         ["Статус", "Пинг"],
         ["Статистика", "Куда заходили"],
         ["Атаки", "Диск и сертификаты"],
@@ -707,6 +723,7 @@ def deploy_watch_loop(store: Store, tg: Tg) -> None:
     while True:
         try:
             _deploy_result(store, tg)
+            _districts_result(store, tg)
         except Exception:
             log.exception("deploy watch")
         time.sleep(20)
@@ -739,6 +756,50 @@ def _deploy_result(store: Store, tg: Tg) -> None:
     store.set_meta("deploy_notified", marker)
     tail = "\n".join(text.splitlines()[-25:])
     send_owner(store, tg, head + "\n\n" + redact(tail, secret_values())[-3000:])
+
+
+def _districts_result(store: Store, tg: Tg) -> None:
+    log_path = Path(HOST) / "data" / "telegram" / "districts.log"
+    pid_path = Path(HOST) / "data" / "telegram" / "districts.pid"
+    if not log_path.is_file():
+        return
+    if time.time() - log_path.stat().st_mtime > 24 * 3600:
+        return
+    pid = pid_path.read_text(encoding="utf-8").strip() if pid_path.is_file() else ""
+    if pid.isdigit():
+        try:
+            os.kill(int(pid), 0)
+            return
+        except OSError:
+            pass
+    text = log_path.read_text(encoding="utf-8", errors="replace")
+    if "Готово:" in text:
+        head = "Пересчёт районов закончился."
+    elif text.strip():
+        head = "Пересчёт районов остановился."
+    else:
+        return
+    marker = f"{pid}:{log_path.stat().st_mtime_ns}"
+    if store.get_meta("districts_notified") == marker:
+        return
+    store.set_meta("districts_notified", marker)
+    tail = "\n".join(text.splitlines()[-25:])
+    send_owner(store, tg, head + "\n\n" + redact(tail, secret_values())[-3000:])
+
+
+def do_districts(store: Store, tg: Tg, chat_id: int) -> None:
+    _code, output = run_host_script(DISTRICTS_SCRIPT, timeout=30)
+    if "ALREADY" in output:
+        tg.send(chat_id, "Пересчёт районов уже идёт.\n\n" + _districts_tail())
+        return
+    if "STARTED" in output:
+        tg.send(
+            chat_id,
+            "Пересчёт районов запущен. Сайт работает. "
+            "К адресам с домом пауза около секунды, поэтому это может занять долго. Когда закончится — напишу.",
+        )
+        return
+    tg.send(chat_id, "Не удалось запустить пересчёт районов.\n" + output[-1500:])
 
 
 def do_ack(store: Store, tg: Tg, chat_id: int) -> None:
@@ -868,6 +929,15 @@ def on_admin_text(store: Store, tg: Tg, chat_id: int, text: str) -> None:
             ]],
         ),
         "Ход пересборки": lambda: tg.send(chat_id, _deploy_tail()),
+        "Пересчитать районы": lambda: tg.send(
+            chat_id,
+            "Пересчитать районы заявок по адресу? Это не часть пересборки. "
+            "К картам идёт пауза, поэтому команда долгая, сайт при этом открыт.",
+            inline=[[
+                {"text": "Да, пересчитать", "callback_data": "go:districts"},
+                {"text": "Отмена", "callback_data": "no"},
+            ]],
+        ),
         "Статус": lambda: tg.send(
             chat_id,
             status_text(),
@@ -930,6 +1000,15 @@ def _arm_command(store: Store, tg: Tg, chat_id: int) -> None:
     tg.send(chat_id, "Напишите команду одним сообщением. Она выполнится на сервере после подтверждения.")
 
 
+def _districts_tail() -> str:
+    path = Path(HOST) / "data" / "telegram" / "districts.log"
+    if not path.is_file():
+        return "Журнала ещё нет."
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    body = "\n".join(lines[-30:])
+    return redact(body, secret_values())[-3500:] or "Журнал пуст."
+
+
 def _deploy_tail() -> str:
     path = Path(HOST) / "data" / "telegram" / "deploy.log"
     if not path.is_file():
@@ -957,6 +1036,8 @@ def on_callback(store: Store, tg: Tg, query: dict) -> None:
         tg.send(chat_id, "Отменил.")
     elif data == "go:deploy":
         do_deploy(store, tg, chat_id)
+    elif data == "go:districts":
+        do_districts(store, tg, chat_id)
     elif data == "go:cmd":
         do_command(store, tg, chat_id)
     elif data.startswith("ask:") and data[4:] in RESTARTS:

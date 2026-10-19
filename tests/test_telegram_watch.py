@@ -27,6 +27,12 @@ from watch.logic import (
 from watch.store import Store
 
 ROOT = Path(__file__).parents[1]
+
+
+def test_deploy_does_not_recalculate_districts():
+    text = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+    assert "repair-request-districts" not in text
+    assert "пересчёт районов" not in text.lower()
 site_link = SourceFileLoader("ks_telegram_link", str(ROOT / "site" / "telegram_link.py")).load_module()
 
 

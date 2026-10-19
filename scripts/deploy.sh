@@ -510,9 +510,6 @@ if (( ${#FAILED[@]} )); then
   exit 1
 fi
 
-echo "==> пересчёт районов заявок по адресу (OSM, с паузой)"
-compose exec -T web flask repair-request-districts || echo "WARN: repair-request-districts не выполнился"
-
 echo "==> проверяем, что critical containers созданы текущим deploy"
 for service in "${CRITICAL_SERVICES[@]}"; do
   created="$(docker inspect -f '{{.Created}}' "$(container_of "$service")")"
