@@ -50,8 +50,9 @@ def test_backdrop_filter_only_on_topbar_and_tabbar():
     css = re.sub(r"/\*.*?\*/", "", PREMIUM_CSS.read_text(encoding="utf-8"), flags=re.S)
     allowed = (".topbar", ".tabbar")
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
-        if "backdrop-filter" in body:
-            names = [re.sub(r"^html\[data-theme=\"\w+\"\]\s+", "", s.strip()) for s in selectors.split(",")]
+        blurs = [v.strip() for v in re.findall(r"(?:^|;)\s*(?:-webkit-)?backdrop-filter:([^;]*)", body)]
+        if any(v != "none" for v in blurs):
+            names = [re.sub(r"^(?:html\[data-theme=\"\w+\"\]|body\.has-ui-bg)\s+", "", s.strip()) for s in selectors.split(",")]
             assert all(n.startswith(allowed) and "__" not in n for n in names), selectors
 
 

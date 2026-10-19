@@ -771,6 +771,23 @@ html[data-theme="dark"] .irz-street-search__item.is-active { background: var(--o
 /* Маршрут плана */
 .plan-route__frame { border-radius: var(--opora-radius); overflow: hidden; }
 
+/* Обои: шапка и колонка остаются прозрачными, «таблетки» видны на фоне */
+body.has-ui-bg .topbar {
+    background: color-mix(in srgb, var(--opora-bg) 35%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+body.has-ui-bg .places-nav,
+body.has-ui-bg .topbar__logo,
+body.has-ui-bg .topbar__tools,
+body.has-ui-bg .topbar__profile,
+body.has-ui-bg .place-tabs__list { background: color-mix(in srgb, var(--opora-pill-bg) 90%, transparent); }
+@media (min-width: 992px) {
+    body.has-ui-bg .sidebar { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    body.has-ui-bg .sidebar__nav,
+    body.has-ui-bg .sidebar__rail-group { background: color-mix(in srgb, var(--opora-pill-bg) 90%, transparent); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
