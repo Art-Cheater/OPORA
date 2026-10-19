@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
+import uuid
 from pathlib import Path
 
 
@@ -47,6 +49,7 @@ class Store:
                 );
                 """
             )
+            self._ensure_outbox_columns(conn)
 
     def get_meta(self, key: str) -> str | None:
         with self._lock, self._connect() as conn:
@@ -83,11 +86,11 @@ class Store:
                 (phone, int(chat_id), linked_at),
             )
 
-    def enqueue(self, phone: str, body: str, created_at: str) -> None:
+    def enqueue(self, phone: str, body: str, created_at: str, files: str | None = None) -> None:
         with self._lock, self._connect() as conn:
             conn.execute(
-                "INSERT INTO outbox(phone, body, created_at) VALUES(?, ?, ?)",
-                (phone, body, created_at),
+                "INSERT INTO outbox(phone, body, created_at, files) VALUES(?, ?, ?, ?)",
+                (phone, body, created_at, files),
             )
 
     def pending(self, phone: str) -> list[tuple[int, str]]:
@@ -101,6 +104,100 @@ class Store:
     def mark_sent(self, item_id: int, sent_at: str) -> None:
         with self._lock, self._connect() as conn:
             conn.execute("UPDATE outbox SET sent_at = ? WHERE id = ?", (sent_at, int(item_id)))
+
+    def text_sent(self, item_id: int) -> bool:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT text_sent FROM outbox WHERE id = ?", (int(item_id),)).fetchone()
+        return bool(row and row["text_sent"])
+
+    def mark_text_sent(self, item_id: int) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("UPDATE outbox SET text_sent = 1 WHERE id = ?", (int(item_id),))
+
+    def file_meta(self, item_id: int) -> list[dict]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT files FROM outbox WHERE id = ?", (int(item_id),)).fetchone()
+        if row is None:
+            return []
+        return self.parse_files(row["files"])
+
+    def save_file_meta(self, item_id: int, items: list[dict]) -> None:
+        raw = json.dumps(items, ensure_ascii=False) if items else None
+        with self._lock, self._connect() as conn:
+            conn.execute("UPDATE outbox SET files = ? WHERE id = ?", (raw, int(item_id)))
+
+    def state_dir(self) -> Path:
+        return Path(self.path).parent
+
+    def resolve_file(self, rel: str) -> Path | None:
+        root = self.state_dir().resolve()
+        key = str(rel or "").replace("\\", "/").strip()
+        parts = [part for part in key.split("/") if part]
+        if not key or key.startswith("/") or any(part in {".", ".."} for part in parts):
+            return None
+        path = root.joinpath(*parts).resolve()
+        if not path.is_relative_to(root):
+            return None
+        return path
+
+    def stash_files(self, files: list[dict]) -> str:
+        """Кладёт байты на том пульта и возвращает JSON со ссылками, без содержимого."""
+        root = self.state_dir()
+        folder = root / "outbox" / uuid.uuid4().hex
+        folder.mkdir(parents=True, exist_ok=True)
+        saved: list[dict] = []
+        for item in files:
+            data = item.get("data") or b""
+            if not isinstance(data, (bytes, bytearray)) or not data:
+                continue
+            name = Path(str(item.get("name") or "file")).name.replace("\x00", "") or "file"
+            name = name.replace("\\", "_").replace("/", "_")
+            if len(name) > 180:
+                name = name[-180:]
+            dest = folder / f"{uuid.uuid4().hex}_{name}"
+            dest.write_bytes(bytes(data))
+            saved.append(
+                {
+                    "name": name,
+                    "rel": dest.relative_to(root).as_posix(),
+                    "kind": "photo" if item.get("kind") == "photo" else "document",
+                    "mime": str(item.get("mime") or "application/octet-stream"),
+                }
+            )
+        return json.dumps(saved, ensure_ascii=False)
+
+    def discard_files(self, meta_json: str | None) -> None:
+        folders: set[Path] = set()
+        for item in self.parse_files(meta_json):
+            path = self.resolve_file(str(item.get("rel") or ""))
+            if path is None:
+                continue
+            if path.is_file():
+                path.unlink()
+            folders.add(path.parent)
+        for folder in folders:
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+
+    @staticmethod
+    def parse_files(meta_json: str | None) -> list[dict]:
+        if not meta_json:
+            return []
+        try:
+            parsed = json.loads(meta_json)
+        except json.JSONDecodeError:
+            return []
+        return [item for item in parsed if isinstance(item, dict)] if isinstance(parsed, list) else []
+
+    @staticmethod
+    def _ensure_outbox_columns(conn: sqlite3.Connection) -> None:
+        cols = {str(row["name"]) for row in conn.execute("PRAGMA table_info(outbox)")}
+        if "files" not in cols:
+            conn.execute("ALTER TABLE outbox ADD COLUMN files TEXT")
+        if "text_sent" not in cols:
+            conn.execute("ALTER TABLE outbox ADD COLUMN text_sent INTEGER NOT NULL DEFAULT 0")
 
     def incident(self, key: str) -> dict | None:
         with self._lock, self._connect() as conn:

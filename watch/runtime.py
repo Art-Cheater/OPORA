@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -22,6 +23,7 @@ from watch.logic import (
     format_day_stats,
     format_reply,
     format_ticket,
+    media_kind,
     fresh,
     ignore_ips,
     minutes_down,
@@ -104,6 +106,40 @@ class Tg:
         elif keyboard is not None:
             payload["reply_markup"] = keyboard
         return self.call("sendMessage", payload)
+
+    def send_media(self, chat_id: int, path: Path, filename: str, kind: str, mime: str) -> dict:
+        method = "sendPhoto" if kind == "photo" else "sendDocument"
+        field = "photo" if kind == "photo" else "document"
+        try:
+            content = Path(path).read_bytes()
+        except OSError as exc:
+            return {"ok": False, "description": redact(str(exc), secret_values())}
+        safe_name = (filename or "file").replace('"', "").replace("\r", "").replace("\n", "") or "file"
+        boundary = f"----opora{os.urandom(8).hex()}"
+        head = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="chat_id"\r\n\r\n{int(chat_id)}\r\n'
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{field}"; filename="{safe_name}"\r\n'
+            f"Content-Type: {mime or 'application/octet-stream'}\r\n\r\n"
+        ).encode("utf-8")
+        body = head + content + f"\r\n--{boundary}--\r\n".encode("ascii")
+        url = f"https://api.telegram.org/bot{self.token}/{method}"
+        request = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+
+        def _read() -> dict:
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except Exception as exc:
+                return {"ok": False, "description": redact(str(exc), secret_values())}
+
+        with self._lock:
+            return _read()
 
 
 def secret_values() -> list[str]:
@@ -337,7 +373,66 @@ def nginx_lines() -> list[str]:
     return []
 
 
-def deliver_text(store: Store, tg: Tg | None, phone_raw: str, text: str, number: str) -> dict:
+def _upload_limits() -> tuple[int, int]:
+    try:
+        per_mb = int(os.environ.get("MAX_UPLOAD_FILE_MB", "32") or "32")
+    except ValueError:
+        per_mb = 32
+    try:
+        total_mb = int(os.environ.get("MAX_UPLOAD_MB", "64") or "64")
+    except ValueError:
+        total_mb = 64
+    return max(1, per_mb) * 1024 * 1024, max(1, total_mb) * 1024 * 1024
+
+
+def _decode_files(raw) -> tuple[list[dict], str | None]:
+    if not raw:
+        return [], None
+    if not isinstance(raw, list):
+        return [], "Файлы переданы не списком."
+    per_file, total_limit = _upload_limits()
+    try:
+        max_files = int(os.environ.get("MAX_UPLOAD_FILES", "20") or "20")
+    except ValueError:
+        max_files = 20
+    if len(raw) > max(1, max_files):
+        return [], "Слишком много файлов."
+    decoded: list[dict] = []
+    total = 0
+    for item in raw:
+        if not isinstance(item, dict):
+            return [], "Файл передан не тем форматом."
+        try:
+            blob = base64.b64decode(str(item.get("data") or ""), validate=True)
+        except Exception:
+            return [], "Файл повреждён."
+        if not blob:
+            continue
+        if len(blob) > per_file:
+            return [], "Файл больше лимита вложений заявки."
+        total += len(blob)
+        if total > total_limit:
+            return [], "Файлы вместе больше лимита вложений заявки."
+        mime = str(item.get("mime") or "application/octet-stream").split(";")[0].strip().lower()
+        decoded.append(
+            {
+                "name": str(item.get("name") or "file"),
+                "mime": mime or "application/octet-stream",
+                "kind": media_kind(mime),
+                "data": blob,
+            }
+        )
+    return decoded, None
+
+
+def deliver_text(
+    store: Store,
+    tg: Tg | None,
+    phone_raw: str,
+    text: str,
+    number: str,
+    files: list[dict] | None = None,
+) -> dict:
     phone = normalize_phone(phone_raw)
     if phone is None:
         return {"ok": False, "error": "Номер не похож на мобильный. Нужен формат +7…"}
@@ -346,23 +441,77 @@ def deliver_text(store: Store, tg: Tg | None, phone_raw: str, text: str, number:
     if not " ".join((text or "").split()):
         return {"ok": False, "error": "Пустой текст."}
     body = format_reply(number, text)
+    meta_json = store.stash_files(files) if files else None
     chat = store.chat_for_phone(phone)
     if chat:
         result = tg.send(chat, body)
         if not result.get("ok"):
+            store.discard_files(meta_json)
             return {"ok": False, "error": "Telegram не принял сообщение."}
+        failed = _send_saved_files(store, tg, chat, meta_json)
+        store.discard_files(meta_json)
+        if failed:
+            return {"ok": False, "error": failed}
         return {"ok": True, "delivered": True, "queued": False}
-    store.enqueue(phone, body, datetime.now(timezone.utc).isoformat())
+    store.enqueue(phone, body, datetime.now(timezone.utc).isoformat(), files=meta_json)
     return {"ok": True, "delivered": False, "queued": True}
+
+
+def _send_saved_files(store: Store, tg: Tg, chat_id: int, meta_json: str | None) -> str | None:
+    for item in store.parse_files(meta_json):
+        path = store.resolve_file(str(item.get("rel") or ""))
+        if path is None or not path.is_file():
+            return "Файл для отправки не найден."
+        result = tg.send_media(
+            chat_id,
+            path,
+            str(item.get("name") or "file"),
+            str(item.get("kind") or "document"),
+            str(item.get("mime") or "application/octet-stream"),
+        )
+        if not result.get("ok"):
+            return f"Текст ушёл, но Telegram не принял файл «{item.get('name') or 'файл'}»."
+    return None
 
 
 def flush_phone(store: Store, tg: Tg, chat_id: int, phone: str) -> int:
     sent = 0
     for item_id, body in store.pending(phone):
-        result = tg.send(chat_id, body)
-        if result.get("ok"):
-            store.mark_sent(item_id, datetime.now(timezone.utc).isoformat())
-            sent += 1
+        if not store.text_sent(item_id):
+            result = tg.send(chat_id, body)
+            if not result.get("ok"):
+                break
+            store.mark_text_sent(item_id)
+        remaining = store.file_meta(item_id)
+        failed = False
+        while remaining:
+            item = remaining[0]
+            path = store.resolve_file(str(item.get("rel") or ""))
+            if path is None or not path.is_file():
+                failed = True
+                break
+            result = tg.send_media(
+                chat_id,
+                path,
+                str(item.get("name") or "file"),
+                str(item.get("kind") or "document"),
+                str(item.get("mime") or "application/octet-stream"),
+            )
+            if not result.get("ok"):
+                failed = True
+                break
+            path.unlink(missing_ok=True)
+            parent = path.parent
+            remaining = remaining[1:]
+            store.save_file_meta(item_id, remaining)
+            try:
+                parent.rmdir()
+            except OSError:
+                pass
+        if failed:
+            break
+        store.mark_sent(item_id, datetime.now(timezone.utc).isoformat())
+        sent += 1
     return sent
 
 
@@ -936,7 +1085,8 @@ class _Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or "0")
         except ValueError:
             length = 0
-        if length <= 0 or length > 16000:
+        total_limit = _upload_limits()[1]
+        if length <= 0 or length > max(total_limit * 2, 1024 * 1024):
             self._json(400, {"ok": False, "error": "Пустое тело."})
             return
         body = self.rfile.read(length)
@@ -952,12 +1102,17 @@ class _Handler(BaseHTTPRequestHandler):
         if not fresh(payload.get("ts"), int(time.time())):
             self._json(400, {"ok": False, "error": "Запрос устарел."})
             return
+        files, file_error = _decode_files(payload.get("files"))
+        if file_error:
+            self._json(400, {"ok": False, "error": file_error})
+            return
         result = deliver_text(
             self.server.store,  # type: ignore[attr-defined]
             self.server.tg,  # type: ignore[attr-defined]
             str(payload.get("phone") or ""),
             str(payload.get("text") or ""),
             str(payload.get("number") or ""),
+            files or None,
         )
         self._json(200 if result.get("ok") else 400, result)
 

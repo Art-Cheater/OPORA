@@ -53,8 +53,41 @@ window.OporaRequestDetail = (() => {
     external(lat, lng); status(address ? `Точка: ${address}` : "");
   }
   function coords(node) { const lat = Number(node?.dataset.lat), lng = Number(node?.dataset.lng); return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null; }
+  function feedback(root = document) {
+    root.querySelectorAll("form[data-feedback-form]").forEach((form) => {
+      if (form.dataset.bound === "1") return;
+      form.dataset.bound = "1";
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const submit = form.querySelector("button[type='submit'], input[type='submit']");
+        const prior = form.querySelector(".js-feedback-error");
+        prior?.remove();
+        if (submit) submit.disabled = true;
+        try {
+          const response = await fetch(form.action, {
+            method: "POST",
+            body: new FormData(form),
+            credentials: "same-origin",
+            headers: { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" },
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok || !body.success) throw new Error(body.message || "Не удалось отправить обратную связь");
+          window.OporaNav?.invalidate?.("/requests/");
+          window.OporaNav?.go?.(window.location.href, "Обновление заявки");
+        } catch (error) {
+          const alert = document.createElement("div");
+          alert.className = "alert alert-danger js-feedback-error mb-2";
+          alert.textContent = error?.message || "Не удалось отправить обратную связь";
+          form.prepend(alert);
+        } finally {
+          if (submit) submit.disabled = false;
+        }
+      });
+    });
+  }
   async function init() {
     completion();
+    feedback();
     const node = document.getElementById("requestMap"); if (!node || inflight) return;
     const current = coords(node), address = node.dataset.address || "";
     if (current) return paint(current.lat, current.lng, address);
