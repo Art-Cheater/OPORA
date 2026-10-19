@@ -357,6 +357,7 @@ def _build_filters() -> RequestFilter:
         pp=request.args.get("pp", ""),
         for_beresnev=for_beresnev_raw in {"1", "true", "on", "yes", "y"},
         hide_completed=(request.args.get("hide_completed") or "").strip().lower() in {"1", "true", "on", "yes", "y"},
+        repeats_only=(request.args.get("repeats_only") or "").strip().lower() in {"1", "true", "on", "yes", "y"},
         journal_id=request.args.get("journal_id", ""),
         status_id=request.args.get("status_id", ""),
         priority=request.args.get("priority", ""),

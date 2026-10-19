@@ -119,13 +119,18 @@ window.OporaWorkPlanNew = {
       return true;
     }
 
+    function repeatMark(item) {
+      const count = Number(item.repeat_count || 0);
+      return count > 0 ? ` ×${count}` : "";
+    }
+
     function resultRow(item) {
       const type = item.entity_type || item.type;
       const id = item.entity_id || item.id;
       const already = hasItem(type, id) || item.in_plan;
       return `<article class="plan-row">
         <div>
-          <strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}</strong>
+          <strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}${repeatMark(item)}</strong>
           <small>${escapeHtml(item.type_label || (type === "defect" ? "Дефект" : "Заявка"))} · ${escapeHtml(item.address || "")}${item.pp ? ` · ПП ${escapeHtml(item.pp)}` : ""}</small>
         </div>
         ${already ? '<button type="button" disabled>В плане</button>' : item.can_add_to_plan === false ? '<button type="button" disabled>Только исполнитель</button>' : `<button type="button" class="js-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}" data-number="${escapeHtml(item.number)}" data-address="${escapeHtml(item.address || "")}" data-pp="${escapeHtml(item.pp || "")}" data-lat="${escapeHtml(item.lat ?? "")}" data-lng="${escapeHtml(item.lng ?? "")}" data-label="${escapeHtml(item.type_label || "")}">Добавить</button>`}
@@ -140,6 +145,8 @@ window.OporaWorkPlanNew = {
       if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind && kind !== "all") params.set("kind", kind);
+      if (searchForm?.repeats_only?.checked) params.set("repeats_only", "1");
+      if ((searchForm?.sort?.value || "") === "repeats") params.set("sort", "repeats");
       fetch(`${root.dataset.searchUrl}?${params}`, { headers: headers() })
         .then((res) => res.json())
         .then((data) => {

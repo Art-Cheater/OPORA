@@ -67,6 +67,17 @@
                         <option value="villages">Из деревень</option>
                     </select>
                 </label>
+                <label>
+                    <span>Сортировка</span>
+                    <select name="sort">
+                        <option value="number">По номеру</option>
+                        <option value="repeats">Повторные заявки</option>
+                    </select>
+                </label>
+                <label class="workbench-filters__check">
+                    <input type="checkbox" name="repeats_only" value="1">
+                    <span>Повторные заявки</span>
+                </label>
                 <button type="submit">Поиск</button>
             </form>
             <div id="workDetail" class="workbench-detail">

@@ -931,4 +931,37 @@ def test_order_blank_is_saved_without_number_and_counted_for_master(client, app)
         assert row.defects_closed >= 1
 
 
+def test_plan_search_filters_and_sorts_repeat_requests(client, app):
+    request_id, extra_id, defect_id, _, _ = _seed_work(app, suffix="84")
+    with app.app_context():
+        req = db.session.get(Request, request_id)
+        extra = db.session.get(Request, extra_id)
+        req.repeat_count = 4
+        extra.repeat_count = 1
+        db.session.commit()
+    _login(client, "master@test.local")
+
+    page = client.get("/work-orders/").get_data(as_text=True)
+    assert 'name="repeats_only"' in page
+    assert 'name="sort"' in page
+    assert "Повторные заявки" in page
+    create_page = client.get("/work-orders/plans/new").get_data(as_text=True)
+    assert 'name="repeats_only"' in create_page
+    assert "Повторные заявки" in create_page
+
+    only = client.get("/work-orders/items.json?repeats_only=1&q=26-84").get_json()["items"]
+    ids = {item["id"] for item in only}
+    assert request_id in ids
+    assert extra_id in ids
+    assert defect_id not in ids
+    assert all(item["repeat_count"] > 0 for item in only)
+
+    ordered = [
+        item["id"]
+        for item in client.get("/work-orders/items.json?sort=repeats&q=26-84").get_json()["items"]
+        if item["id"] in {request_id, extra_id, defect_id}
+    ]
+    assert ordered == [request_id, extra_id, defect_id]
+
+
 

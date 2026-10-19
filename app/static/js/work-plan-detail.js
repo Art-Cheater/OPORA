@@ -61,12 +61,17 @@ window.OporaWorkPlanDetail = {
         ${actions}</article>`;
     }
 
+    function repeatMark(item) {
+      const count = Number(item.repeat_count || 0);
+      return count > 0 ? ` ×${count}` : "";
+    }
+
     function choiceMarkup(item) {
       const type = item.entity_type || item.type;
       const id = item.entity_id || item.id;
       const label = item.type_label || (type === "defect" ? "Дефект" : "Заявка");
       return `<article class="plan-row">
-        <div><strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}</strong>
+        <div><strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}${repeatMark(item)}</strong>
         <small>${escapeHtml(label)} · ${escapeHtml(item.address || "")}${item.pp ? ` · ПП ${escapeHtml(item.pp)}` : ""}</small></div>
         ${item.can_add_to_plan === false ? '<button type="button" disabled>Только исполнитель</button>' : `<button type="button" class="js-plan-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}">Добавить</button>`}
       </article>`;
@@ -168,6 +173,8 @@ window.OporaWorkPlanDetail = {
       if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind !== "all") params.set("kind", kind);
+      if (addForm?.repeats_only?.checked) params.set("repeats_only", "1");
+      if ((addForm?.sort?.value || "") === "repeats") params.set("sort", "repeats");
       addResults.innerHTML = '<p class="plan-empty">Загрузка работ…</p>';
       return fetch(`${root.dataset.searchUrl}?${params}`, { headers: headers() })
         .then((res) => res.json())

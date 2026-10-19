@@ -61,6 +61,8 @@ class WorkOrderFilter:
     responsible_id: str = ""
     work_date: str = ""
     active_only: bool = True
+    repeats_only: bool = False
+    sort_by: str = "number"  # number | repeats
 
 
 def _uuid_or_none(value) -> uuid.UUID | None:
@@ -149,9 +151,9 @@ class WorkOrderService:
         points: list[dict] = []
         if include_requests and filters.kind in {"all", "request", "villages"}:
             points.extend(cls._request_points(filters, in_plan, with_coords=True, limit=500))
-        if include_defects and filters.kind in {"all", "defect"}:
+        if include_defects and not filters.repeats_only and filters.kind in {"all", "defect"}:
             points.extend(cls._defect_points(filters, in_plan, with_coords=True, limit=500))
-        points.sort(key=lambda row: (row.get("number") or ""))
+        cls._sort_rows(points, filters)
         return points
 
     @classmethod
@@ -168,12 +170,19 @@ class WorkOrderService:
         items: list[dict] = []
         if include_requests and filters.kind in {"all", "request", "villages"}:
             items.extend(cls._request_points(filters, in_plan, with_coords=False, limit=limit))
-        if include_defects and filters.kind in {"all", "defect"}:
+        if include_defects and not filters.repeats_only and filters.kind in {"all", "defect"}:
             items.extend(cls._defect_points(filters, in_plan, with_coords=False, limit=limit))
-        if filters.kind in {"all", "task"}:
+        if not filters.repeats_only and filters.kind in {"all", "task"}:
             items.extend(cls._task_points(filters, limit=limit))
-        items.sort(key=lambda row: (row.get("number") or ""))
+        cls._sort_rows(items, filters)
         return items[:limit]
+
+    @staticmethod
+    def _sort_rows(rows: list[dict], filters: WorkOrderFilter) -> None:
+        if filters.sort_by == "repeats":
+            rows.sort(key=lambda row: (-int(row.get("repeat_count") or 0), row.get("number") or ""))
+        else:
+            rows.sort(key=lambda row: (row.get("number") or ""))
 
     @staticmethod
     def _plan_keys(plan: Waybill | None) -> set[tuple[str, str]]:
@@ -215,6 +224,7 @@ class WorkOrderService:
                     Request.responsible_id,
                     Request.received_at,
                     Request.pp,
+                    Request.repeat_count,
                 ),
                 joinedload(Request.status),
                 joinedload(Request.journal),
@@ -247,6 +257,8 @@ class WorkOrderService:
             stmt = stmt.where(Request.pp.ilike(f"%{filters.pp.strip()}%"))
         if filters.district:
             stmt = stmt.where(Request.district == filters.district)
+        if filters.repeats_only:
+            stmt = stmt.where(Request.repeat_count > 0)
         if filters.kind == "villages":
             from app.modules.requests.journals import (
                 JOURNAL_LENINSKY_VILLAGES,
@@ -282,7 +294,15 @@ class WorkOrderService:
         bounds = _day_bounds(filters.work_date)
         if bounds:
             stmt = stmt.where(Request.received_at.between(bounds[0], bounds[1]))
-        stmt = stmt.order_by(Request.received_at.desc().nullslast(), Request.created_at.desc()).limit(limit)
+        if filters.sort_by == "repeats":
+            stmt = stmt.order_by(
+                Request.repeat_count.desc(),
+                Request.received_at.desc().nullslast(),
+                Request.created_at.desc(),
+            )
+        else:
+            stmt = stmt.order_by(Request.received_at.desc().nullslast(), Request.created_at.desc())
+        stmt = stmt.limit(limit)
         rows = []
         for item in db.session.scalars(stmt).unique():
             rows.append(cls._request_dict(item, in_plan))
@@ -417,6 +437,7 @@ class WorkOrderService:
             "journal": item.journal.name if item.journal else "",
             "district": item.district or "",
             "pp": item.pp or "",
+            "repeat_count": int(item.repeat_count or 0),
             "lat": lat,
             "lng": lng,
             "url": f"/requests/{item.id}?return_url=/work-orders/",

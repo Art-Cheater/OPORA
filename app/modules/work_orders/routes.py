@@ -82,6 +82,8 @@ def _filters_from_request() -> WorkOrderFilter:
         ),
         work_date=request.args.get("date") or "",
         active_only=active_raw not in {"0", "false", "no"},
+        repeats_only=(request.args.get("repeats_only") or "").strip().lower() in {"1", "true", "on", "yes", "y"},
+        sort_by="repeats" if (request.args.get("sort") or "").strip().lower() == "repeats" else "number",
     )
 
 

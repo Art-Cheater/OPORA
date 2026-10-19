@@ -887,14 +887,16 @@ a.opora-pin__btn:hover { background: #ffc94d; color: #14213d !important; }
   font-size: 0.95rem;
 }
 .workbench-filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
   padding: 0 1rem 0.75rem;
   align-items: end;
 }
 .workbench-filters label {
   display: flex;
+  flex: 1 1 8rem;
+  min-width: 0;
   flex-direction: column;
   gap: 0.2rem;
   font-size: 0.7rem;
@@ -902,7 +904,23 @@ a.opora-pin__btn:hover { background: #ffc94d; color: #14213d !important; }
   text-transform: uppercase;
   color: var(--opora-text-muted);
 }
-.workbench-filters input,
+.workbench-filters label.workbench-filters__check {
+  flex: 1 1 12rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  height: 38px;
+  text-transform: none;
+  font-size: 0.8rem;
+  letter-spacing: 0;
+}
+.workbench-filters__check input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  padding: 0;
+}
+.workbench-filters input:not([type="checkbox"]),
 .workbench-filters select,
 .workbench-filters button {
   height: 38px;

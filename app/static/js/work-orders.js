@@ -63,6 +63,8 @@ window.OporaWorkOrders = {
       if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind && kind !== "all") params.set("kind", kind);
+      if (filterForm?.repeats_only?.checked) params.set("repeats_only", "1");
+      if ((filterForm?.sort?.value || "") === "repeats") params.set("sort", "repeats");
       return params;
     }
 
@@ -86,6 +88,11 @@ window.OporaWorkOrders = {
       return `<button type="button" class="js-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}">Добавить</button>`;
     }
 
+    function repeatMark(item) {
+      const count = Number(item.repeat_count || 0);
+      return count > 0 ? ` ×${count}` : "";
+    }
+
     function renderItems(items) {
       if (!itemsBox) return;
       if (!items.length) {
@@ -98,7 +105,7 @@ window.OporaWorkOrders = {
           const already = item.in_plan || inPlan(type, item.id);
           return `<article class="workbench-hit">
             <div class="workbench-hit__body">
-              <strong>${typeDot(type)} ${typeLabel(type, item.number)}</strong>
+              <strong>${typeDot(type)} ${typeLabel(type, item.number)}${repeatMark(item)}</strong>
               <small>${escapeHtml(item.address || "")}${item.pp ? ` · ПП ${escapeHtml(item.pp)}` : ""}</small>
             </div>
             ${addButton(type, item.id, already)}
@@ -113,7 +120,7 @@ window.OporaWorkOrders = {
       // A multi-point marker has a synthetic point id; mutations still target
       // the single Request/Defect entity.
       const id = item.entity_id || item.id;
-      detailBox.innerHTML = `<article class="workbench-hit workbench-hit--detail"><div class="workbench-hit__body"><strong>${typeDot(type)} ${typeLabel(type, item.number)}</strong><small>${escapeHtml(item.address || "Адрес не указан")}</small><small>ПП: ${escapeHtml(item.pp || "не указан")} · Район: ${escapeHtml(item.district || "не указан")} · Статус: ${escapeHtml(item.status || "не указан")}</small>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><div class="workbench-detail__actions"><a class="btn btn-outline-secondary btn-sm" href="${escapeHtml(item.url || "#")}">Открыть ${type === "defect" ? "дефект" : "заявку"}</a>${addButton(type, id, item.in_plan || inPlan(type, id))}</div></article>`;
+      detailBox.innerHTML = `<article class="workbench-hit workbench-hit--detail"><div class="workbench-hit__body"><strong>${typeDot(type)} ${typeLabel(type, item.number)}${repeatMark(item)}</strong><small>${escapeHtml(item.address || "Адрес не указан")}</small><small>ПП: ${escapeHtml(item.pp || "не указан")} · Район: ${escapeHtml(item.district || "не указан")} · Статус: ${escapeHtml(item.status || "не указан")}</small>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><div class="workbench-detail__actions"><a class="btn btn-outline-secondary btn-sm" href="${escapeHtml(item.url || "#")}">Открыть ${type === "defect" ? "дефект" : "заявку"}</a>${addButton(type, id, item.in_plan || inPlan(type, id))}</div></article>`;
     }
 
     function renderNearby(hits, summary) {
@@ -137,7 +144,7 @@ window.OporaWorkOrders = {
           const badges = `${reason ? `<span class="workbench-nearby-badge">${escapeHtml(reason)}</span>` : ""}${dist ? `<span class="workbench-distance-badge" title="${reason.includes("≈") ? "Приблизительное расстояние по прямой" : "Расстояние до выбранной работы"}">${escapeHtml(dist)}</span>` : ""}`;
           return `<article class="workbench-hit">
             <div class="workbench-hit__body">
-              <strong>${typeDot(type)} ${typeLabel(type, item.number)}</strong>
+              <strong>${typeDot(type)} ${typeLabel(type, item.number)}${repeatMark(item)}</strong>
               <small>${escapeHtml(item.address || "")}</small>
             </div>
             <div class="workbench-nearby-actions">${badges}${addButton(type, id, already)}</div>

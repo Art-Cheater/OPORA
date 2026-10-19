@@ -86,7 +86,7 @@ body:has(#planCreate) .app-content {
   gap: 0.5rem;
   margin-bottom: 0.85rem;
 }
-.plan-search input {
+.plan-search input:not([type="checkbox"]) {
   flex: 1;
   min-width: 0;
   height: 44px;
@@ -107,11 +107,33 @@ body:has(#planCreate) .app-content {
   padding: 0 1rem;
 }
 .plan-search--filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr auto;
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
 }
-.plan-search--filters input,
+.plan-search--filters > input[type="search"] {
+  flex: 1 1 16rem;
+}
+.plan-search--filters > select {
+  flex: 1 1 10rem;
+  max-width: 16rem;
+}
+.plan-search__check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 44px;
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.plan-search__check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  padding: 0;
+}
+.plan-search--filters input:not([type="checkbox"]),
 .plan-search--filters select {
   height: 44px;
   border-radius: 12px;

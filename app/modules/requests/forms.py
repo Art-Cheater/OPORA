@@ -40,6 +40,7 @@ class RequestFilterForm(FlaskForm):
     pp = StringField("ПП", validators=[Optional(), Length(max=255)])
     for_beresnev = BooleanField("Для Береснева", default=False)
     hide_completed = BooleanField("Убрать выполненные", default=False)
+    repeats_only = BooleanField("Повторные заявки", default=False)
     status_id = SelectField("Статус", choices=[], validators=[Optional()])
     priority = SelectField(
         "Приоритет",
@@ -71,6 +72,7 @@ class RequestFilterForm(FlaskForm):
             ("created_at", "По дате создания"),
             ("updated_at", "По дате обновления"),
             ("number", "По номеру"),
+            ("repeat_count", "Повторные заявки"),
             ("priority", "По приоритету"),
             ("address", "По адресу"),
             ("pp", "По ПП"),
