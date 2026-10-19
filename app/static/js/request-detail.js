@@ -26,6 +26,7 @@ window.OporaRequestDetail = (() => {
         const body = await response.json().catch(() => ({}));
         if (!response.ok || !body.success) throw new Error(body.message || "Не удалось сохранить выполнение");
         window.OporaNav?.invalidate?.("/requests/");
+        window.OporaNav?.invalidate?.("/defects/");
         window.OporaNav?.go?.(window.location.href, "Обновление заявки");
       } catch (error) {
         const alert = document.createElement("div");

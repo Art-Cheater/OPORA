@@ -53,6 +53,7 @@ class DefectRepository:
                 joinedload(Defect.category),
                 joinedload(Defect.responsible),
                 joinedload(Defect.executor),
+                joinedload(Defect.completion_by),
             )
             .where(Defect.id == defect_id, Defect.active_filter())
         )

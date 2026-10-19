@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, ForeignKey, Index, Numeric, String, Text, Time
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, String, Text, Time
 from app.models.types import GUID, SearchVectorType
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
@@ -60,6 +60,12 @@ class Defect(BaseModel):
     geocode_quality: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reported_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     reported_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    completion_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completion_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    completion_form_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    completion_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     search_vector: Mapped[str | None] = deferred(
         mapped_column(SearchVectorType, nullable=True)
     )
@@ -102,6 +108,10 @@ class Defect(BaseModel):
     executor: Mapped[User | None] = relationship(
         "User",
         foreign_keys=[executor_id],
+    )
+    completion_by: Mapped[User | None] = relationship(
+        "User",
+        foreign_keys=[completion_by_id],
     )
     history: Mapped[list[DefectHistory]] = relationship(
         "DefectHistory",

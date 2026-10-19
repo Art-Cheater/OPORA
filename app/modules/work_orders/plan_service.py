@@ -28,7 +28,6 @@ from app.models.work_plans.work_plan import WorkPlan
 from app.models.work_plans.work_plan_history import WorkPlanHistory
 from app.models.work_plans.work_plan_item import WorkPlanItem
 from app.modules.defects.services import DefectService
-from app.modules.defects.workflow import STATUS_FIXED as DEFECT_FIXED
 from app.modules.defects.workflow import STATUS_IN_PROGRESS as DEFECT_IN_PROGRESS
 from app.modules.defects.workflow import STATUS_OPEN as DEFECT_OPEN
 from app.modules.requests.services import RequestService
@@ -658,7 +657,16 @@ class WorkPlanService:
                 raise NotFoundError("Дефект не найден.")
             if uploads:
                 DefectService.add_attachments(defect, uploads, user.id)
-            DefectService.change_status(defect, DEFECT_FIXED, user.id, comment=text, commit=False)
+            from app.modules.work_orders.blank_service import OrderBlankService
+
+            blank = OrderBlankService.for_plan(plan.id)
+            DefectService.complete_defect(
+                defect,
+                user.id,
+                comment=text,
+                completion_form_number=blank.order_number if blank else None,
+                commit=False,
+            )
         elif item.task_id:
             from app.modules.tasks.services import TaskService
 

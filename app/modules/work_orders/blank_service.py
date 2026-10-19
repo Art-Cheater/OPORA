@@ -60,6 +60,18 @@ class OrderBlankService:
         )
 
     @classmethod
+    def for_defect_direct(cls, defect_id: uuid.UUID) -> WorkOrderBlank | None:
+        return db.session.scalar(
+            select(WorkOrderBlank)
+            .options(joinedload(WorkOrderBlank.closed_by))
+            .where(
+                WorkOrderBlank.defect_id == defect_id,
+                WorkOrderBlank.plan_id.is_(None),
+                WorkOrderBlank.active_filter(),
+            )
+        )
+
+    @classmethod
     def for_request_direct(cls, request_id: uuid.UUID) -> WorkOrderBlank | None:
         return db.session.scalar(
             select(WorkOrderBlank)
@@ -121,6 +133,28 @@ class OrderBlankService:
         return cls.for_request_direct(request_id) or blank
 
     @classmethod
+    def save_defect(
+        cls,
+        defect_id: uuid.UUID,
+        user_id: uuid.UUID,
+        fields: dict[str, str],
+        *,
+        issued_on: date,
+        closed_by_id: uuid.UUID | None,
+    ) -> WorkOrderBlank:
+        blank = cls.for_defect_direct(defect_id) or WorkOrderBlank(
+            defect_id=defect_id,
+            created_by=user_id,
+        )
+        cls._apply_fields(blank, fields, issued_on=issued_on)
+        blank.closed_by_id = closed_by_id
+        blank.needs_update = False
+        blank.updated_by = user_id
+        db.session.add(blank)
+        db.session.commit()
+        return cls.for_defect_direct(defect_id) or blank
+
+    @classmethod
     def _apply_fields(cls, blank: WorkOrderBlank, fields: dict[str, str], *, issued_on: date) -> None:
         number = _clean(fields.get("order_number"), 100)
         blank.order_number = number or None
@@ -174,14 +208,31 @@ class OrderBlankService:
         return build_order_workbook({"items": [item]}, cls.fields_of(blank))
 
     @classmethod
+    def workbook_for_defect(cls, blank: WorkOrderBlank, defect: Defect) -> bytes:
+        item = {
+            "number": defect.number,
+            "pp": defect.pp or "",
+            "address": defect.address or "",
+            "description": defect.completion_description or defect.description or "",
+        }
+        return build_order_workbook({"items": [item]}, cls.fields_of(blank))
+
+    @classmethod
     def citation_for_request(cls, request_id: uuid.UUID) -> dict | None:
         blank = cls._latest_for_request(request_id)
         return cls._citation(blank, "заявка", "закрыта") if blank else None
 
     @classmethod
     def citation_for_defect(cls, defect_id: uuid.UUID) -> dict | None:
-        blank = cls._latest_plan_blank(defect_id=defect_id)
-        return cls._citation(blank, "дефект", "закрыт") if blank else None
+        found = [
+            row
+            for row in (cls.for_defect_direct(defect_id), cls._latest_plan_blank(defect_id=defect_id))
+            if row
+        ]
+        if not found:
+            return None
+        blank = max(found, key=lambda row: row.updated_at or row.created_at)
+        return cls._citation(blank, "дефект", "закрыт")
 
     @classmethod
     def _latest_for_request(cls, request_id: uuid.UUID) -> WorkOrderBlank | None:

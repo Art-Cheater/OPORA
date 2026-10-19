@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -25,7 +26,13 @@ from app.models.defects.defect_history import DefectHistory
 from app.models.enums import AuditAction, EntityType
 from app.models.files.attachment import Attachment
 from app.modules.defects.repositories import DefectRepository
-from app.modules.defects.workflow import STATUS_FIXED, STATUS_IN_PROGRESS, STATUS_OPEN, can_transition
+from app.modules.defects.workflow import (
+    STATUS_CANCELLED,
+    STATUS_FIXED,
+    STATUS_IN_PROGRESS,
+    STATUS_OPEN,
+    can_transition,
+)
 from app.modules.requests.services import RequestService
 
 
@@ -293,7 +300,10 @@ class DefectService:
         *,
         commit: bool = True,
         enforce_transition: bool = True,
+        allow_fixed: bool = False,
     ) -> Defect:
+        if status_code == STATUS_FIXED and not allow_fixed:
+            raise ValidationError("Чтобы закрыть дефект, заполните форму выполнения.")
         cls.assert_status_actor(item, user_id)
         new_status = DefectRepository.get_status_by_code(status_code)
         if new_status is None:
@@ -342,6 +352,70 @@ class DefectService:
             commit=False,
             enforce_transition=False,
         )
+
+    @staticmethod
+    def _normalize_text(value: str | None) -> str | None:
+        text = (value or "").strip()
+        return text or None
+
+    @classmethod
+    def complete_defect(
+        cls,
+        item: Defect,
+        user_id: uuid.UUID,
+        *,
+        completion_at: datetime | None = None,
+        completion_by_id: uuid.UUID | None = None,
+        completion_form_number: str | None = None,
+        completion_description: str | None = None,
+        comment: str | None = None,
+        commit: bool = True,
+    ) -> Defect:
+        """Сохранить форму выполнения и только затем перевести дефект в «Устранён»."""
+        cls.assert_status_actor(item, user_id)
+        current = item.status.code if item.status else ""
+        if current == STATUS_CANCELLED:
+            raise ValidationError("Отменённый дефект нельзя отметить выполненным.")
+        if current not in {STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_FIXED}:
+            raise ValidationError("Дефект в этом статусе нельзя отметить выполненным.")
+        legacy_comment = (comment or "").strip()
+        if legacy_comment:
+            completion_at = completion_at or datetime.now(ZoneInfo("Europe/Moscow"))
+            completion_by_id = completion_by_id or user_id
+            completion_description = completion_description or legacy_comment
+        if completion_at is None:
+            raise ValidationError("Укажите дату и время выполнения.")
+        if completion_by_id is None:
+            raise ValidationError("Выберите исполнителя.")
+        performer = db.session.get(User, completion_by_id)
+        if performer is None or performer.deleted_at is not None or not performer.is_active or performer.is_blocked:
+            raise ValidationError("Выбранный исполнитель не найден или неактивен.")
+        description = (completion_description or "").strip()
+        if not description:
+            raise ValidationError("Опишите выполненные работы.")
+        if completion_at.tzinfo is None:
+            completion_at = completion_at.replace(tzinfo=ZoneInfo("Europe/Moscow"))
+        completion_at = completion_at.astimezone(timezone.utc)
+        item.completion_at = completion_at
+        item.completion_by_id = performer.id
+        item.completion_form_number = cls._normalize_text(completion_form_number)
+        item.completion_description = description
+        history_comment = f"Дефект выполнен: {performer.full_name}"
+        if current == STATUS_FIXED:
+            item.updated_by = user_id
+            cls._log_history(item, user_id, "complete", history_comment, {"completion_description": description})
+        else:
+            cls.change_status(
+                item,
+                STATUS_FIXED,
+                user_id,
+                comment=history_comment,
+                commit=False,
+                allow_fixed=True,
+            )
+        if commit:
+            db.session.commit()
+        return item
 
     @classmethod
     def mark_fixed_in_session(cls, item: Defect, user_id: uuid.UUID, *, comment: str | None = None) -> bool:

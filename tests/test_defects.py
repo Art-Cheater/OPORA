@@ -183,8 +183,9 @@ def test_defect_list_status_action_and_permission(admin_client, client, app):
     defect_id = created.headers["Location"].rstrip("/").split("/")[-1]
     table = admin_client.get("/defects/table").get_json()["table_html"]
     assert 'data-opora-action="status"' in table
+    assert 'data-opora-action="complete"' in table
     assert "В работе" in table
-    assert "Выполнен" in table
+    assert "Выполнено" in table
     ajax = admin_client.post(
         f"/defects/{defect_id}/status",
         json={"status_code": STATUS_IN_PROGRESS, "comment": "Смена из списка"},
@@ -204,14 +205,39 @@ def test_defect_list_status_action_and_permission(admin_client, client, app):
             )
         )
         assert audit is not None
-    _login(client, "executor@test.local")
-    changed_by_executor = client.post(
+    blocked = admin_client.post(
         f"/defects/{defect_id}/status",
         json={"status_code": "fixed"},
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
-    # Исполнитель с актуальной матрицей requests.* может фиксировать дефект.
-    assert changed_by_executor.status_code == 200
+    assert blocked.status_code == 400
+    assert "форму выполнения" in blocked.get_json()["message"]
+    with app.app_context():
+        performer = db.session.scalar(db.select(User).where(User.email == "admin@opora.ru"))
+        performer_id = str(performer.id)
+        performer_name = performer.full_name
+    completed = admin_client.post(
+        f"/defects/{defect_id}/complete",
+        data={
+            "completion_date": "2026-02-20",
+            "completion_time": "14:30",
+            "completion_by_id": performer_id,
+            "completion_form_number": "12",
+            "order_producer": "Мастер QA",
+            "completion_description": "Заменили светильник",
+            "submit": "Сохранить выполнение",
+        },
+        follow_redirects=False,
+    )
+    assert completed.status_code == 302
+    page = admin_client.get(f"/defects/{defect_id}").get_data(as_text=True)
+    assert "Согласно бланку-распоряжению №12 от 20.02.2026" in page
+    assert f"дефект закрыт мастером {performer_name}" in page
+    assert "Скачать бланк-распоряжение" in page
+    assert "Заменили светильник" in page
+    _login(client, "executor@test.local")
+    detail = client.get(f"/defects/{defect_id}")
+    assert detail.status_code == 200
 
 
 def test_defect_files_and_list_shell(admin_client, app):

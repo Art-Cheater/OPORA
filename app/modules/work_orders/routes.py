@@ -34,7 +34,6 @@ from app.models.maps.work_map_point import WorkMapPoint
 from app.models.work_plans.work_plan import WorkPlan
 from app.models.work_plans.work_plan_item import WorkPlanItem
 from app.modules.defects.services import DefectService
-from app.modules.defects.workflow import STATUS_FIXED
 from app.modules.requests.repositories import RequestRepository
 from app.modules.requests.services import RequestService
 from app.modules.waybills.services import WaybillService
@@ -240,7 +239,7 @@ def complete_defect(defect_id: uuid.UUID):
     if item is None or item.deleted_at is not None:
         return ajax_error("Дефект не найден.", status=404)
     try:
-        DefectService.change_status(item, STATUS_FIXED, current_user.id, comment="Дефект отмечен выполненным")
+        DefectService.complete_defect(item, current_user.id, comment="Дефект отмечен выполненным")
         return ajax_ok(
             "Дефект отмечен выполненным.",
             item=WorkOrderService.serialize_defect_queue_item(item, current_user),
@@ -509,6 +508,13 @@ def download_saved_order(blank_id: uuid.UUID):
             if req is None:
                 abort(404)
             content = OrderBlankService.workbook_for_request(blank, req)
+        elif blank.defect_id:
+            from app.modules.defects.repositories import DefectRepository
+
+            defect = DefectRepository.get_by_id(blank.defect_id)
+            if defect is None:
+                abort(404)
+            content = OrderBlankService.workbook_for_defect(blank, defect)
         else:
             abort(404)
     except ValueError as exc:

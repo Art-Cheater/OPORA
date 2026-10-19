@@ -50,10 +50,15 @@
                                         data-url="{{ url_for('defects.edit', defect_id=item.id) }}">Редактировать</button>
                             </li>
                             {% endif %}
+                            {% if (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or current_user.has_permission('requests.edit') or current_user.is_admin or item.executor_id == current_user.id) and code in ['open', 'in_progress'] %}
+                            <li>
+                                <button type="button" class="dropdown-item" data-opora-action="complete" data-id="{{ item.id }}">Выполнено</button>
+                            </li>
+                            {% endif %}
                             {% if (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or item.executor_id == current_user.id) %}
                             {% set next_map = {
-                                'open': [('in_progress', 'В работе'), ('fixed', 'Выполнен'), ('cancelled', 'Отменён')],
-                                'in_progress': [('fixed', 'Выполнен'), ('cancelled', 'Отменён')],
+                                'open': [('in_progress', 'В работе'), ('cancelled', 'Отменён')],
+                                'in_progress': [('cancelled', 'Отменён')],
                             } %}
                             {% for next_code, next_label in next_map.get(code, []) %}
                             <li>
