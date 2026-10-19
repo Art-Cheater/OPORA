@@ -8,6 +8,8 @@ import json
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
+import pytest
+
 from watch.logic import (
     claims_admin,
     classify_line,
@@ -165,6 +167,17 @@ def test_store_queues_reply_until_phone_is_linked(tmp_path):
     assert "Свет включили" in body
     store.mark_sent(item_id, "2026-10-19T00:02:00+00:00")
     assert store.pending("79001112233") == []
+
+
+def test_post_reply_does_not_blame_the_token_when_the_container_is_down():
+    from app.core.exceptions import ValidationError
+    from app.modules.requests.telegram_bridge import post_reply
+
+    with pytest.raises(ValidationError) as caught:
+        post_reply("79001112233", "Готово", "Э-26-1", secret="s" * 16, url="http://127.0.0.1:1/reply")
+    text = str(caught.value)
+    assert "opora_telegram_watch" in text
+    assert "Вставьте токен" not in text
 
 
 def test_post_reply_reads_bot_result():

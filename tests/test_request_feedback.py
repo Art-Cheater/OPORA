@@ -220,3 +220,28 @@ def test_watch_keeps_files_until_the_phone_opens_the_bot(tmp_path):
     assert sent[2][1] == "act.txt"
     assert store.pending("79001112233") == []
     assert list((tmp_path / "outbox").rglob("*")) == []
+
+
+def test_linked_reply_does_not_block_on_slow_telegram(tmp_path):
+    import time
+
+    store = Store(str(tmp_path / "state.sqlite"))
+    store.init()
+    store.link_phone("79001112233", 7, "2026-10-19T00:01:00+00:00")
+
+    class SlowDesk:
+        def send(self, chat_id, text, keyboard=None, inline=None):
+            time.sleep(3)
+            return {"ok": True}
+
+        def send_media(self, chat_id, path, filename, kind, mime):
+            return {"ok": True}
+
+    started = time.time()
+    result = deliver_text(store, SlowDesk(), "+7 900 111-22-33", "Готово", "Э-26-4")
+    elapsed = time.time() - started
+    assert elapsed < 2.5
+    assert result["ok"] is True
+    assert result["queued"] is True
+    assert result["linked"] is True
+    assert store.pending("79001112233")

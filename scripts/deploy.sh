@@ -539,6 +539,11 @@ fi
 if compose build --pull=false telegram-watch || DOCKER_BUILDKIT=0 compose build --pull=false telegram-watch; then
   if compose up -d --no-build --no-deps --force-recreate telegram-watch; then
     wait_ready telegram-watch 120 || { echo "WARN: opora_telegram_watch не готов"; docker logs --tail 40 opora_telegram_watch || true; }
+    if compose exec -T web python -c "import urllib.request; print(urllib.request.urlopen('http://telegram-watch:8091/health', timeout=3).read().decode())"; then
+      echo "    сайт достучался до telegram-watch по сети Docker"
+    else
+      echo "WARN: сайт не видит telegram-watch:8091 — ответ заявителю из Опоры не уйдёт, пока не почините сеть контейнеров"
+    fi
   else
     echo "WARN: контейнер бота не запустился. Опора продолжает работу."
   fi

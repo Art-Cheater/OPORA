@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -120,7 +121,7 @@ class Tg:
             payload["reply_markup"] = {"inline_keyboard": inline}
         elif keyboard is not None:
             payload["reply_markup"] = keyboard
-        return self.call("sendMessage", payload)
+        return self.call("sendMessage", payload, timeout=12)
 
     def send_media(self, chat_id: int, path: Path, filename: str, kind: str, mime: str) -> dict:
         method = "sendPhoto" if kind == "photo" else "sendDocument"
@@ -441,6 +442,9 @@ def _decode_files(raw) -> tuple[list[dict], str | None]:
     return decoded, None
 
 
+_FLUSH = threading.Lock()
+
+
 def deliver_text(
     store: Store,
     tg: Tg | None,
@@ -459,38 +463,37 @@ def deliver_text(
     body = format_reply(number, text)
     meta_json = store.stash_files(files) if files else None
     chat = store.chat_for_phone(phone)
-    if chat:
-        result = tg.send(chat, body)
-        if not result.get("ok"):
-            store.discard_files(meta_json)
-            return {"ok": False, "error": "Telegram не принял сообщение."}
-        failed = _send_saved_files(store, tg, chat, meta_json)
-        store.discard_files(meta_json)
-        if failed:
-            return {"ok": False, "error": failed}
-        return {"ok": True, "delivered": True, "queued": False}
     store.enqueue(phone, body, datetime.now(timezone.utc).isoformat(), files=meta_json)
-    return {"ok": True, "delivered": False, "queued": True}
+    if not chat:
+        return {"ok": True, "delivered": False, "queued": True}
+    # Не держим HTTP сайта на вызове api.telegram.org: иначе Опора обрывает
+    # запрос и пишет «бот не отвечает», хотя токен и контейнер в порядке.
+    threading.Thread(
+        target=flush_phone,
+        args=(store, tg, chat, phone),
+        kwargs={"wait": True},
+        name="tg-flush",
+        daemon=True,
+    ).start()
+    deadline = time.time() + 1.5
+    while time.time() < deadline:
+        if not store.pending(phone):
+            return {"ok": True, "delivered": True, "queued": False}
+        time.sleep(0.1)
+    return {"ok": True, "delivered": False, "queued": True, "linked": True}
 
 
-def _send_saved_files(store: Store, tg: Tg, chat_id: int, meta_json: str | None) -> str | None:
-    for item in store.parse_files(meta_json):
-        path = store.resolve_file(str(item.get("rel") or ""))
-        if path is None or not path.is_file():
-            return "Файл для отправки не найден."
-        result = tg.send_media(
-            chat_id,
-            path,
-            str(item.get("name") or "file"),
-            str(item.get("kind") or "document"),
-            str(item.get("mime") or "application/octet-stream"),
-        )
-        if not result.get("ok"):
-            return f"Текст ушёл, но Telegram не принял файл «{item.get('name') or 'файл'}»."
-    return None
+def flush_phone(store: Store, tg: Tg, chat_id: int, phone: str, *, wait: bool = True) -> int:
+    locked = _FLUSH.acquire(blocking=wait)
+    if not locked:
+        return 0
+    try:
+        return _flush_locked(store, tg, chat_id, phone)
+    finally:
+        _FLUSH.release()
 
 
-def flush_phone(store: Store, tg: Tg, chat_id: int, phone: str) -> int:
+def _flush_locked(store: Store, tg: Tg, chat_id: int, phone: str) -> int:
     sent = 0
     for item_id, body in store.pending(phone):
         if not store.text_sent(item_id):
@@ -529,6 +532,18 @@ def flush_phone(store: Store, tg: Tg, chat_id: int, phone: str) -> int:
         store.mark_sent(item_id, datetime.now(timezone.utc).isoformat())
         sent += 1
     return sent
+
+
+def outbox_loop(store: Store, tg: Tg) -> None:
+    while True:
+        time.sleep(30)
+        try:
+            for phone in store.pending_phones():
+                chat = store.chat_for_phone(phone)
+                if chat:
+                    flush_phone(store, tg, chat, phone, wait=False)
+        except Exception:
+            log.exception("outbox")
 
 
 def send_owner(store: Store, tg: Tg, text: str, inline: list | None = None) -> None:
@@ -1150,7 +1165,7 @@ def poll_loop(store: Store, tg: Tg) -> None:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+    protocol_version = "HTTP/1.0"
 
     def do_GET(self) -> None:
         if self.path.split("?", 1)[0] != "/health":
@@ -1187,14 +1202,19 @@ class _Handler(BaseHTTPRequestHandler):
         if file_error:
             self._json(400, {"ok": False, "error": file_error})
             return
-        result = deliver_text(
-            self.server.store,  # type: ignore[attr-defined]
-            self.server.tg,  # type: ignore[attr-defined]
-            str(payload.get("phone") or ""),
-            str(payload.get("text") or ""),
-            str(payload.get("number") or ""),
-            files or None,
-        )
+        try:
+            result = deliver_text(
+                self.server.store,  # type: ignore[attr-defined]
+                self.server.tg,  # type: ignore[attr-defined]
+                str(payload.get("phone") or ""),
+                str(payload.get("text") or ""),
+                str(payload.get("number") or ""),
+                files or None,
+            )
+        except Exception:
+            log.exception("reply")
+            self._json(500, {"ok": False, "error": "Бот не смог сохранить ответ."})
+            return
         self._json(200 if result.get("ok") else 400, result)
 
     def log_message(self, fmt: str, *args) -> None:
@@ -1209,9 +1229,20 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
+class _V6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+    def server_bind(self) -> None:
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def serve(store: Store, tg: Tg | None) -> None:
     port = int(os.environ.get("WATCH_HTTP_PORT", "8091"))
-    server = ThreadingHTTPServer(("0.0.0.0", port), _Handler)
+    try:
+        server = _V6Server(("::", port), _Handler)
+    except OSError:
+        server = ThreadingHTTPServer(("0.0.0.0", port), _Handler)
     server.store = store  # type: ignore[attr-defined]
     server.tg = tg  # type: ignore[attr-defined]
     threading.Thread(target=server.serve_forever, name="watch-http", daemon=True).start()
@@ -1243,6 +1274,6 @@ def main() -> None:
         encoding="utf-8",
     )
     log.info("бот @%s", username)
-    for target in (monitor_loop, requests_loop, attack_loop, digest_loop, deploy_watch_loop):
+    for target in (monitor_loop, requests_loop, attack_loop, digest_loop, deploy_watch_loop, outbox_loop):
         threading.Thread(target=target, args=(store, tg), daemon=True).start()
     poll_loop(store, tg)

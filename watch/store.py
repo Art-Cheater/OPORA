@@ -93,6 +93,13 @@ class Store:
                 (phone, body, created_at, files),
             )
 
+    def pending_phones(self) -> list[str]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT phone FROM outbox WHERE sent_at IS NULL ORDER BY phone"
+            ).fetchall()
+        return [str(row["phone"]) for row in rows]
+
     def pending(self, phone: str) -> list[tuple[int, str]]:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
