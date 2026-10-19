@@ -515,10 +515,10 @@ select[multiple] option:checked { background: var(--opora-inner); color: var(--o
 .form-label-hint { color: var(--opora-text-faint); font-weight: 400; }
 
 /* —— Фильтры «Карты работ»: поиск во всю ширину, кнопка не вылезает за карточку —— */
-.workbench-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-.workbench-filters > label:first-child { grid-column: 1 / -1; }
-.workbench-filters label > input,
+.workbench-filters > label:first-child { flex-basis: 100%; }
+.workbench-filters label > input:not([type="checkbox"]),
 .workbench-filters label > select { width: 100%; min-width: 0; }
+.workbench-filters__check input { accent-color: var(--opora-primary); }
 .workbench-filters button {
     background: var(--opora-btn-bg);
     border-color: var(--opora-btn-bg);
@@ -600,6 +600,176 @@ select[multiple] option:checked { background: var(--opora-inner); color: var(--o
     .sidebar__link .sidebar__badge { position: static; margin-left: auto; }
     .sidebar__rail-group--end { margin-top: 0; }
 }
+
+/* ============================================================
+   Новые разделы из main (задачи, отчёт по работам, мессенджер,
+   карточки на картах, обследование опор) — в общем стиле.
+   ============================================================ */
+
+/* Таблицы внутри карточек без .table-opora — та же шапка */
+.card > .table-responsive > .table > thead th,
+.card .card-body > .table-responsive > .table > thead th {
+    background: var(--opora-table-head);
+    color: var(--opora-text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-bottom: none;
+}
+.card > .table-responsive > .table > tbody td { border-color: var(--opora-border-light); }
+
+/* Задачи */
+.task-compose, .task-panel, .task-hero, .task-card {
+    border: none;
+    border-radius: var(--opora-radius-lg);
+    box-shadow: var(--opora-shadow-tile);
+}
+.task-compose__eyebrow, .task-card__who {
+    color: var(--opora-text-muted);
+    font-size: 0.8125rem;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.task-compose h2, .task-hero h2 { font-weight: 600; letter-spacing: -0.02em; }
+.task-field span, .task-links__head span, .task-empty, .task-card__text, .task-card__links, .task-link-list span { color: var(--opora-text-muted); }
+.task-field small { color: var(--opora-text-faint); font-size: 0.75rem; }
+.task-field input, .task-field select, .task-field textarea,
+.task-links__row select, .task-links__row input,
+.task-done-form textarea { border-radius: var(--opora-radius-sm); }
+.task-field input:focus, .task-field select:focus, .task-field textarea:focus,
+.task-links__row select:focus, .task-links__row input:focus, .task-done-form textarea:focus {
+    outline: none;
+    border-color: var(--opora-text);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--opora-text) 10%, transparent);
+}
+.task-links__hits { border-color: var(--opora-border-light); border-radius: var(--opora-radius-sm); background: var(--opora-card); }
+.task-links__hits button { color: var(--opora-text); }
+.task-links__hits button:hover { background: var(--opora-inner); }
+.task-chip { background: var(--opora-inner); color: var(--opora-text); font-size: 0.8125rem; }
+.task-chip button { color: var(--opora-text-muted); }
+.task-drop {
+    border: 1.5px dashed var(--opora-input-border);
+    border-radius: var(--opora-radius);
+    background: var(--opora-inner);
+    color: var(--opora-text-muted);
+}
+.task-drop:hover { border-color: var(--opora-text-faint); }
+.task-scopes {
+    display: inline-flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--opora-pill-bg);
+    box-shadow: var(--opora-shadow-tile);
+    align-self: flex-start;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.task-scopes a {
+    flex: 0 0 auto;
+    padding: 0.4rem 0.9rem;
+    border: none;
+    background: transparent;
+    color: var(--opora-text-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.task-scopes a:hover { color: var(--opora-text); background: var(--opora-inner); }
+.task-scopes a.is-active,
+.task-scopes a.is-active:hover { background: var(--opora-nav-active-bg); color: var(--opora-nav-active-text); }
+.task-empty {
+    padding: 2.5rem 1rem;
+    border-radius: var(--opora-radius-lg);
+    background: var(--opora-card);
+    box-shadow: var(--opora-shadow-tile);
+    text-align: center;
+}
+.task-card { transition: box-shadow 0.15s, transform 0.15s; }
+.task-card:hover { box-shadow: var(--opora-shadow-hover); }
+.task-card.is-urgent { box-shadow: inset 0 3px 0 var(--opora-primary), var(--opora-shadow-tile); }
+.task-card h3 { font-weight: 600; letter-spacing: -0.01em; }
+.task-card__number { color: var(--opora-text-faint); font-variant-numeric: tabular-nums; }
+.task-card__status { background: var(--opora-inner); font-weight: 500; }
+.task-timer__ring { background: conic-gradient(var(--opora-text) calc(var(--progress) * 1%), var(--opora-inner) 0); }
+.task-files__doc, .task-report { background: var(--opora-inner); }
+.task-files__photo img { border-radius: var(--opora-radius-sm); }
+.task-card__text { font-size: 0.875rem; }
+.task-drop input[type="file"]::file-selector-button,
+.task-panel input[type="file"]::file-selector-button {
+    margin-right: 0.75rem;
+    padding: 0.45rem 0.95rem;
+    border: none;
+    border-radius: 999px;
+    background: var(--opora-btn2-bg);
+    color: var(--opora-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+@media (max-width: 900px) {
+    .task-card { grid-template-columns: minmax(0, 1fr) auto; }
+    .task-timer { min-width: 0; }
+    .task-timer__ring { width: 64px; height: 64px; }
+    .task-timer__value { width: 50px; height: 50px; font-size: 0.8125rem; }
+    .task-timer__caption { max-width: 80px; font-size: 0.6875rem; }
+}
+
+/* Карточки точек на картах: кнопка как в системе */
+.opora-pin-popup .maplibregl-popup-content { border-radius: var(--opora-radius); box-shadow: var(--opora-shadow-hover); }
+a.opora-pin__btn,
+a.opora-pin__btn:hover {
+    background: #141416;
+    color: #fff !important;
+    font-weight: 600;
+}
+a.opora-pin__btn:hover { background: #2a2a2e; }
+
+/* Обследование опор и фотоотчёт */
+.object-survey-editor { border: none; border-radius: var(--opora-radius); background: var(--opora-inner); }
+.object-survey-thumb { border: none; border-radius: var(--opora-radius-sm); }
+.object-survey-flag { background: var(--opora-inner); border: none; color: var(--opora-text-muted); }
+.object-survey-row.is-selected { outline-color: var(--opora-text); }
+.photo-report .file-card__img { border-radius: var(--opora-radius-sm); }
+
+/* Мессенджер: шапка списка чатов не сжимает кнопки, вкладки как везде */
+.tg-sidebar__header { flex-wrap: wrap; row-gap: 6px; }
+.tg-sidebar__profile { flex: 1 1 0; min-width: 0; }
+.tg-sidebar__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-sidebar__header .topbar__theme,
+.tg-push-button { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; border: none; background: var(--opora-inner); color: var(--opora-text-muted); }
+.tg-sidebar__header .topbar__theme:hover,
+.tg-push-button:hover:not(:disabled) { color: var(--opora-text); background: var(--opora-surface-hover); }
+.tg-push-control { display: contents; }
+.tg-push-status.is-visible { display: block; order: 10; flex-basis: 100%; max-width: none; padding-left: 48px; }
+.tg-sidebar__back { color: var(--opora-text); }
+.tg-sidebar__back:hover { background: var(--opora-inner); }
+.tg-tabs { margin: 0 12px 8px; padding: 4px; border-radius: 999px; background: var(--opora-inner); }
+.tg-tab { border-radius: 999px; }
+.tg-tab.active { background: var(--opora-nav-active-bg); color: var(--opora-nav-active-text); }
+.tg-chat__tool { border-radius: 50%; }
+.tg-gallery__tab.is-active { background: var(--opora-nav-active-bg); color: var(--opora-nav-active-text); }
+
+/* IRZ: поиск улицы и схемы */
+.irz-street-search__list,
+html[data-theme="dark"] .irz-street-search__list {
+    background: var(--opora-card);
+    color: var(--opora-text);
+    border: none;
+    border-radius: var(--opora-radius-sm);
+    box-shadow: var(--opora-shadow-hover);
+}
+.irz-street-search__item:hover, .irz-street-search__item.is-active,
+html[data-theme="dark"] .irz-street-search__item:hover,
+html[data-theme="dark"] .irz-street-search__item.is-active { background: var(--opora-inner); }
+.irz-street-search__empty { color: var(--opora-text-muted); }
+.irz-schemes__list, .irz-schemes__files, .irz-schemes__view { border-color: var(--opora-border-light); border-radius: var(--opora-radius); }
+.irz-schemes__list { background: var(--opora-card); }
+.irz-schemes__view { background: var(--opora-inner); }
+
+/* Маршрут плана */
+.plan-route__frame { border-radius: var(--opora-radius); overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

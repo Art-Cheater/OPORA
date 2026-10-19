@@ -12,31 +12,31 @@
 <form method="get" class="card mb-3">
     <div class="card-body">
         <div class="row g-3 align-items-end">
-            <div class="col-md-3">
+            <div class="col-md-6 col-xl">
                 {{ form.assignee_id.label(class="form-label") }}
                 {{ form.assignee_id(class="form-select") }}
             </div>
-            <div class="col-md-2">
+            <div class="col-6 col-md-3 col-xl">
                 {{ form.source.label(class="form-label") }}
                 {{ form.source(class="form-select") }}
             </div>
-            <div class="col-md-2">
+            <div class="col-6 col-md-3 col-xl">
                 {{ form.status.label(class="form-label") }}
                 {{ form.status(class="form-select") }}
             </div>
-            <div class="col-md-2">
+            <div class="col-6 col-md-3 col-xl">
                 {{ form.period.label(class="form-label") }}
                 {{ form.period(class="form-select") }}
             </div>
-            <div class="col-md-3">
+            <div class="col-6 col-md-3 col-xl">
                 {{ form.date_from.label(class="form-label") }}
                 {{ form.date_from(class="form-control", type="date") }}
             </div>
-            <div class="col-md-3">
+            <div class="col-6 col-md-3 col-xl">
                 {{ form.date_to.label(class="form-label") }}
                 {{ form.date_to(class="form-control", type="date") }}
             </div>
-            <div class="col-md-3">
+            <div class="col-md-3 col-xl-auto">
                 <button class="btn btn-primary" type="submit">Показать</button>
             </div>
         </div>
