@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 from datetime import datetime
@@ -63,6 +64,7 @@ from app.modules.requests.forms import (
 )
 from app.modules.requests.repositories import RequestFilter, RequestRepository
 from app.modules.requests.services import RequestPayload, RequestService
+from app.modules.requests.telegram_bridge import outcome_message, post_reply
 from app.modules.requests.workflow import (
     STATUS_NEW,
     available_actions,
@@ -1244,6 +1246,55 @@ def add_comment(request_id: uuid.UUID):
             errors=form.errors,
             status=422,
         )
+    return redirect(url_for("requests.detail", request_id=req.id))
+
+
+@requests_bp.route("/<uuid:request_id>/telegram", methods=["POST"])
+@login_required
+@any_permission_required(PERM_REQUESTS_EDIT, PERM_REQUESTS_DISPATCH)
+def telegram_reply(request_id: uuid.UUID):
+    req = RequestRepository.get_by_id(request_id)
+    if req is None:
+        if is_ajax():
+            return ajax_error("Заявка не найдена.", status=404)
+        flash("Заявка не найдена.", "danger")
+        return redirect(url_for("requests.index"))
+
+    text = (request.form.get("text") or "").strip()
+    if not text:
+        message = "Напишите текст ответа."
+    elif len(text) > 1000:
+        message = "Текст длиннее 1000 символов."
+    elif not (req.phone or "").strip():
+        message = "У заявки нет телефона."
+    else:
+        message = ""
+    if message:
+        if is_ajax():
+            return ajax_error(message, status=422)
+        flash(message, "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+
+    try:
+        result = post_reply(
+            req.phone or "",
+            text,
+            req.number,
+            secret=str(current_app.config.get("SECRET_KEY") or ""),
+            url=os.environ.get("TELEGRAM_WATCH_URL", "http://telegram-watch:8091/reply"),
+        )
+        message = outcome_message(result)
+    except ValidationError as exc:
+        if is_ajax():
+            return ajax_error(str(exc), status=422)
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+
+    status = "доставлено" if result.get("delivered") else "ждите, пока человек откроет бота"
+    RequestService.add_comment(req, f"Ответ в Telegram ({status}): {text}", current_user.id)
+    if is_ajax():
+        return ajax_ok(message)
+    flash(message, "success")
     return redirect(url_for("requests.detail", request_id=req.id))
 
 

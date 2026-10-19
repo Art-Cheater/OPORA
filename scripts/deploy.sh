@@ -535,6 +535,20 @@ if [[ "$OPORA_ENV" == "production" ]]; then
   finish_public_site_certificate
 fi
 
+echo "==> telegram-бот наблюдения"
+if ! awk -F= '$1 == "TELEGRAM_BOT_TOKEN" { value=$2 } END { gsub(/[ \r"]/, "", value); if (value == "") exit 1 }' "$ROOT/.env"; then
+  echo "    TELEGRAM_BOT_TOKEN пуст: контейнер поднимется и будет ждать токен в .env"
+fi
+if compose build --pull=false telegram-watch || DOCKER_BUILDKIT=0 compose build --pull=false telegram-watch; then
+  if compose up -d --no-build --no-deps --force-recreate telegram-watch; then
+    wait_ready telegram-watch 120 || { echo "WARN: opora_telegram_watch не готов"; docker logs --tail 40 opora_telegram_watch || true; }
+  else
+    echo "WARN: контейнер бота не запустился. Опора продолжает работу."
+  fi
+else
+  echo "WARN: образ бота не собрался. Опора продолжает работу."
+fi
+
 echo
 echo "COMMIT: $(git rev-parse HEAD)"
 echo "MIGRATION HEAD: $DB_HEADS"

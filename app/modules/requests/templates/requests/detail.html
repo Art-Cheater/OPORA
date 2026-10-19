@@ -124,6 +124,7 @@
                         <small class="text-muted">Телефон</small>
                         <div>{{ req.phone or "—" }}</div>
                     </div>
+                    {% include "requests/partials/telegram_reply.html" %}
                     <div class="col-md-6">
                         <small class="text-muted">Шлагбаум</small>
                         <div>

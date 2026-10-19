@@ -47,6 +47,7 @@ services:
       ROUTING_BASE_URL: ${ROUTING_BASE_URL:-https://router.project-osrm.org}
       IRZ_IMPORTS_HOST_PATH: ${IRZ_IMPORTS_HOST_PATH:-./data/imports}
       IRZ_IMPORTS_CONTAINER_PATH: /data/imports
+      TELEGRAM_WATCH_URL: http://telegram-watch:8091/reply
     expose:
       - "5000"
     volumes:
@@ -113,6 +114,7 @@ services:
       - kirovsvet_uploads:/site/uploads
       # Фото заявок с сайта лежат там же, откуда их открывает CRM.
       - uploads_data:/opora-uploads
+      - telegram_watch_data:/telegram-meta:ro
     depends_on:
       db:
         condition: service_healthy
@@ -247,7 +249,48 @@ services:
       modem-sniffer:
         condition: service_started
 
+  telegram-watch:
+    build:
+      context: ./watch
+      dockerfile: Dockerfile
+    image: opora-telegram-watch:latest
+    container_name: opora_telegram_watch
+    restart: unless-stopped
+    logging: *json-log
+    mem_limit: 256m
+    # Кнопки пульта выполняют команды на хосте. Контейнер не публикует порт наружу.
+    pid: host
+    privileged: true
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      DB_HOST: db
+      DB_PORT: "5432"
+      WATCH_STATE_DIR: /var/lib/opora-watch
+      OPORA_HOST_MOUNT: /opt/opora
+      WATCH_HTTP_PORT: "8091"
+    volumes:
+      - telegram_watch_data:/var/lib/opora-watch
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${OPORA_HOST_ROOT:-/opt/opora}:/opt/opora
+    expose:
+      - "8091"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=2).read()",
+        ]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+      start_period: 15s
+
 volumes:
   postgres_data:
   uploads_data:
   kirovsvet_uploads:
+  telegram_watch_data:
