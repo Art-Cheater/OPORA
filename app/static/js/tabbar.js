@@ -78,11 +78,23 @@
         }
     }
 
+    // На узком экране вкладки прокручиваются: показываем активную целиком.
+    function revealActiveTab() {
+        const nav = document.querySelector("#appContent > nav.place-tabs");
+        const tab = nav?.querySelector(".place-tabs__item.is-active");
+        if (!nav || !tab || nav.scrollWidth <= nav.clientWidth) return;
+        const navBox = nav.getBoundingClientRect();
+        const tabBox = tab.getBoundingClientRect();
+        const offset = tabBox.left - navBox.left + nav.scrollLeft;
+        nav.scrollLeft = Math.max(0, offset - (nav.clientWidth - tabBox.width) / 2);
+    }
+
     function syncAll() {
         markTabbar();
         const group = currentGroup();
         syncPlaces(group);
         syncPlaceTabs(group);
+        revealActiveTab();
     }
 
     function bind() {
@@ -94,6 +106,7 @@
             });
         }
         markTabbar();
+        revealActiveTab();
     }
 
     if (document.readyState === "loading") {
