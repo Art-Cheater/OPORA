@@ -788,6 +788,63 @@ body.has-ui-bg .place-tabs__list { background: color-mix(in srgb, var(--opora-pi
     body.has-ui-bg .sidebar__rail-group { background: color-mix(in srgb, var(--opora-pill-bg) 90%, transparent); }
 }
 
+/* Скрытые подписи внутри прокручиваемых лент не распирают страницу */
+.journal-tabs, .place-tabs, .task-scopes { position: relative; }
+
+/* Подсветка строк по статусу — лёгкая: тонкая полоса слева и едва заметный фон */
+.table-row-new,
+html[data-theme="dark"] .table-row-new { background: color-mix(in srgb, #DC3545 5%, transparent) !important; }
+.table-row-brigade, .table-row-master,
+html[data-theme="dark"] .table-row-brigade,
+html[data-theme="dark"] .table-row-master { background: color-mix(in srgb, #E6A700 6%, transparent) !important; }
+
+/* Журнал заявок на телефоне: строки становятся карточками */
+@media (max-width: 767.98px) {
+    .journal-filters__field { flex: 1 1 calc(50% - 0.35rem); min-width: 0; }
+    .journal-filters__field--search,
+    .journal-filters__field--dates,
+    .journal-filters__row > .journal-filters__field:nth-child(2) { flex-basis: 100%; }
+    .journal-filters__dates .form-control { flex: 1 1 0; }
+
+    .journal-page .table-responsive { overflow: visible; }
+    .journal-page .table-opora,
+    .journal-page .table-opora tbody { display: block; width: 100%; table-layout: auto; }
+    .journal-page .table-opora thead { display: none; }
+    .journal-page .table-opora tbody tr[data-opora-id] {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "rep num st act"
+            "date date date date"
+            "addr addr addr addr"
+            "desc desc desc desc"
+            "jr jr dist dist";
+        gap: 0.2rem 0.5rem;
+        align-items: center;
+        padding: 0.8rem 0.9rem;
+        border-bottom: 1px solid var(--opora-border-light);
+    }
+    .journal-page .table-opora tbody tr[data-opora-id] > td {
+        display: block;
+        width: auto;
+        padding: 0 !important;
+        border: 0;
+        overflow: visible;
+        background: transparent;
+    }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(1) { grid-area: rep; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(2) { grid-area: num; font-size: 0.9375rem; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(3) { display: none; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(4) { grid-area: date; font-size: 0.75rem; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(5) { grid-area: jr; color: var(--opora-text-faint); font-size: 0.75rem; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(6) { grid-area: addr; margin-top: 0.2rem; font-size: 0.875rem; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(7) { grid-area: dist; color: var(--opora-text-faint); font-size: 0.75rem; text-align: right; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(8) { grid-area: st; }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(9) { grid-area: desc; color: var(--opora-text-muted); }
+    .journal-page .table-opora tbody tr[data-opora-id] > td:nth-child(10) { grid-area: act; }
+    .journal-page .journal-date-cell br { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

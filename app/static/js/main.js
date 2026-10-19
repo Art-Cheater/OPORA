@@ -602,7 +602,10 @@ function initInstantNav(sidebar, closeSidebar) {
             const timer = window.setTimeout(finish, ASSET_TIMEOUT_MS);
             link.onload = finish;
             link.onerror = finish;
-            document.head.appendChild(link);
+            // Стили раздела — перед общим слоем оформления, чтобы он оставался последним.
+            const premium = document.querySelector("link[rel='stylesheet'][href*='css/theme-premium.css']");
+            if (premium) premium.before(link);
+            else document.head.appendChild(link);
         });
     }
 
