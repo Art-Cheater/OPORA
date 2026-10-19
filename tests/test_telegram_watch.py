@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import re
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -146,18 +145,9 @@ def test_request_page_has_telegram_reply(admin_client):
     )
     assert response.status_code == 200, response.get_data(as_text=True)[:500]
     page = response.get_data(as_text=True)
-    assert "Ответить в Telegram" in page
-    assert 'name="text"' in page
-    action = re.search(r'action="([^"]+/telegram)"', page)
-    assert action is not None
-    modal = admin_client.get(
-        action.group(1).rsplit("/telegram", 1)[0],
-        headers={"X-Requested-With": "XMLHttpRequest", "Accept": "text/html"},
-    )
-    modal_html = modal.get_data(as_text=True)
-    assert modal.status_code == 200
-    assert "Ответить в Telegram" in modal_html
-    assert "data-opora-detail-form" in modal_html
+    assert "Ответить в Telegram" not in page
+    assert "Дать обратную связь" not in page
+    assert "/telegram" not in page
 
 
 def test_store_queues_reply_until_phone_is_linked(tmp_path):

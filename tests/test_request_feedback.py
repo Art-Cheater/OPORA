@@ -10,6 +10,7 @@ from sqlalchemy.orm import close_all_sessions
 from app.extensions import db
 from app.models.communication.comment import Comment
 from app.models.requests.request import Request
+from app.models.requests.request_status import RequestStatus
 from app.modules.requests.feedback import feedback_message
 from watch.runtime import deliver_text, flush_phone
 from watch.store import Store
@@ -25,6 +26,7 @@ def test_feedback_text_fills_name_address_and_day_forms():
     assert "заявка Э-26-1" in named
     assert "адресу Ленина 1" in named
     assert "за 5 дней" in named
+    assert "06.10.2026" in named
     assert "отзыв на картах" in named
     assert "http" not in named
     assert "за 2 дня" in feedback_message("Анна", "Э-26-1", "Ленина 1", start, two)
@@ -62,6 +64,11 @@ def _prepare(app, address: str, *, complete: bool, phone: str | None) -> str:
         req.phone = phone
         req.received_at = datetime(2026, 10, 1, 7, 0, tzinfo=timezone.utc)
         req.completion_at = datetime(2026, 10, 6, 7, 0, tzinfo=timezone.utc) if complete else None
+        status = db.session.scalar(
+            db.select(RequestStatus).where(RequestStatus.code == ("completed" if complete else "new"))
+        )
+        assert status is not None
+        req.status_id = status.id
         db.session.commit()
         request_id = str(req.id)
         db.session.remove()
@@ -84,27 +91,33 @@ def test_feedback_button_is_only_for_admin_on_completed_request_with_phone(admin
     _create(admin_client, address)
     open_id = _prepare(app, address, complete=False, phone="+7 900 111-22-33")
     open_page = admin_client.get(f"/requests/{open_id}").get_data(as_text=True)
-    assert "Ответить в Telegram" in open_page
+    assert "Ответить в Telegram" not in open_page
     assert "Дать обратную связь" not in open_page
 
     done_id = _prepare(app, address, complete=True, phone="+7 900 111-22-33")
     done = admin_client.get(f"/requests/{done_id}")
     done_html = done.get_data(as_text=True)
+    assert "Ответить в Telegram" not in done_html
     assert "Дать обратную связь" in done_html
     assert "Здравствуйте, Анна!" in done_html
+    assert "по адресу Обратная связь 1" in done_html
+    assert "06.10.2026" in done_html
     assert "за 5 дней" in done_html
+    actions_at = done_html.find('bi-lightning-charge"></i>Действия')
+    button_at = done_html.find("Дать обратную связь")
+    files_at = done_html.find('bi-images"></i>Фото и файлы')
+    assert 0 <= actions_at < button_at < files_at
     assert f'action="/requests/{done_id}/feedback"' in done_html
     assert 'data-feedback-form' in done_html
+    assert 'name="text"' in done_html
 
     modal = admin_client.get(
         f"/requests/{done_id}",
         headers={"X-Requested-With": "XMLHttpRequest", "Accept": "text/html"},
     )
     modal_html = modal.get_data(as_text=True)
-    assert "Дать обратную связь" in modal_html
-    assert "data-opora-detail-form" in modal_html
-    assert f'action="/requests/{done_id}/feedback"' in modal_html
-    assert 'name="files"' in modal_html
+    assert "Дать обратную связь" not in modal_html
+    assert "Ответить в Telegram" not in modal_html
 
     no_phone = _prepare(app, address, complete=True, phone=None)
     assert "Дать обратную связь" not in admin_client.get(f"/requests/{no_phone}").get_data(as_text=True)

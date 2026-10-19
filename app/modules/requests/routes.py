@@ -1253,6 +1253,8 @@ def add_comment(request_id: uuid.UUID):
 @login_required
 @any_permission_required(PERM_REQUESTS_EDIT, PERM_REQUESTS_DISPATCH)
 def telegram_reply(request_id: uuid.UUID):
+    from app.modules.requests.feedback import is_completed
+
     req = RequestRepository.get_by_id(request_id)
     if req is None:
         if is_ajax():
@@ -1267,6 +1269,8 @@ def telegram_reply(request_id: uuid.UUID):
         message = "Текст длиннее 1000 символов."
     elif not (req.phone or "").strip():
         message = "У заявки нет телефона."
+    elif not is_completed(req):
+        message = "Ответ в Telegram доступен после статуса «Выполнено»."
     else:
         message = ""
     if message:
@@ -1314,7 +1318,7 @@ def request_feedback(request_id: uuid.UUID):
     import base64
 
     from app.core.upload_utils import UploadValidationError, resolve_storage_path, save_upload
-    from app.modules.requests.feedback import applicant_phone
+    from app.modules.requests.feedback import applicant_phone, is_completed
 
     if not getattr(current_user, "is_admin", False):
         message = "Обратную связь может отправить только администратор."
@@ -1336,7 +1340,7 @@ def request_feedback(request_id: uuid.UUID):
         message = "Текст длиннее 3500 символов."
     elif not applicant_phone(req.phone):
         message = "У заявки нет телефона."
-    elif req.completion_at is None:
+    elif not is_completed(req):
         message = "Заявка ещё не выполнена."
     else:
         message = ""

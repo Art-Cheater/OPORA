@@ -1,36 +1,26 @@
 {% if request_feedback_allowed(current_user, req) %}
-<div class="col-12" data-feedback>
-    <button type="button" class="btn btn-sm btn-outline-primary" data-feedback-open>
-        <i class="bi bi-chat-left-text"></i> Дать обратную связь
-    </button>
-    <div class="card mt-2" data-feedback-panel hidden>
-        <div class="card-body">
-            <form method="post"
-                  action="{{ url_for('requests.request_feedback', request_id=req.id) }}"
-                  enctype="multipart/form-data"
-                  {% if in_modal %}data-opora-detail-form{% else %}data-feedback-form{% endif %}>
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label class="form-label small mb-1" for="feedback-text-{{ req.id }}">Текст заявителю</label>
-                <textarea class="form-control form-control-sm"
-                          id="feedback-text-{{ req.id }}"
-                          name="text"
-                          rows="5"
-                          maxlength="3500"
-                          required>{{ request_feedback_draft(req) }}</textarea>
-                <label class="form-label small mt-2 mb-1" for="feedback-files-{{ req.id }}">Фото и файлы, можно несколько</label>
-                <input class="form-control form-control-sm"
-                       id="feedback-files-{{ req.id }}"
-                       type="file"
-                       name="files"
-                       multiple>
-                <div class="d-flex flex-wrap gap-2 mt-2">
-                    <button class="btn btn-sm btn-primary" type="submit">
-                        <i class="bi bi-send"></i> Отправить
-                    </button>
-                    <button class="btn btn-sm btn-outline-secondary" type="button" data-feedback-close>Закрыть</button>
-                </div>
-            </form>
-        </div>
-    </div>
+<div class="{% if actions %}mt-3 pt-3 border-top{% endif %}" data-feedback>
+    <form method="post"
+          action="{{ url_for('requests.request_feedback', request_id=req.id) }}"
+          enctype="multipart/form-data"
+          {% if in_modal %}data-opora-detail-form{% else %}data-feedback-form{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label small mb-1" for="feedback-text-{{ req.id }}">Текст заявителю</label>
+        <textarea class="form-control form-control-sm"
+                  id="feedback-text-{{ req.id }}"
+                  name="text"
+                  rows="5"
+                  maxlength="3500"
+                  required>{{ request_feedback_draft(req) }}</textarea>
+        <label class="form-label small mt-2 mb-1" for="feedback-files-{{ req.id }}">Фото и файлы, можно несколько</label>
+        <input class="form-control form-control-sm"
+               id="feedback-files-{{ req.id }}"
+               type="file"
+               name="files"
+               multiple>
+        <button class="btn btn-sm btn-primary mt-2" type="submit">
+            <i class="bi bi-chat-left-text"></i> Дать обратную связь
+        </button>
+    </form>
 </div>
 {% endif %}

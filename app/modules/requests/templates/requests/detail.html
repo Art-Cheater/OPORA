@@ -124,8 +124,6 @@
                         <small class="text-muted">Телефон</small>
                         <div>{{ req.phone or "—" }}</div>
                     </div>
-                    {% include "requests/partials/telegram_reply.html" %}
-                    {% include "requests/partials/feedback.html" %}
                     <div class="col-md-6">
                         <small class="text-muted">Шлагбаум</small>
                         <div>
@@ -186,47 +184,6 @@
                         <div class="mt-1">{{ req.description or "—" }}</div>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <div class="card mb-4">
-            <div class="card-header"><i class="bi bi-lightning-charge"></i>Действия</div>
-            <div class="card-body">
-                {% if actions %}
-                <div class="d-flex flex-wrap gap-2 align-items-start">
-                    {% for action in actions %}
-                        {% if action.needs_master %}
-                        <div class="w-100">
-                            <form method="POST" action="{{ url_for(action.endpoint, request_id=req.id) }}" class="row g-2 align-items-end">
-                                {{ assign_form.hidden_tag() }}
-                                <div class="col-md-8">
-                                    <label class="form-label">{{ assign_form.master_id.label.text }}</label>
-                                    {{ assign_form.master_id(class="form-select") }}
-                                </div>
-                                <div class="col-md-4">
-                                    <button type="submit" class="btn btn-{{ action.style }} w-100">
-                                        {{ action.label }}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                        {% else %}
-                        {% if action.code == 'complete' %}
-                        <button type="button" class="btn btn-{{ action.style }}" data-request-completion-open>
-                            {{ action.label }}
-                        </button>
-                        {% else %}
-                        <form method="POST" action="{{ url_for(action.endpoint, request_id=req.id) }}">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn btn-{{ action.style }}">{{ action.label }}</button>
-                        </form>
-                        {% endif %}
-                        {% endif %}
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="text-muted">Нет доступных действий для вашего роли и текущего статуса.</div>
-                {% endif %}
             </div>
         </div>
 
@@ -345,6 +302,48 @@
     </div>
 
     <div class="col-xl-4">
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-lightning-charge"></i>Действия</div>
+            <div class="card-body">
+                {% if actions %}
+                <div class="d-flex flex-wrap gap-2 align-items-start">
+                    {% for action in actions %}
+                        {% if action.needs_master %}
+                        <div class="w-100">
+                            <form method="POST" action="{{ url_for(action.endpoint, request_id=req.id) }}" class="row g-2 align-items-end">
+                                {{ assign_form.hidden_tag() }}
+                                <div class="col-12">
+                                    <label class="form-label">{{ assign_form.master_id.label.text }}</label>
+                                    {{ assign_form.master_id(class="form-select") }}
+                                </div>
+                                <div class="col-12">
+                                    <button type="submit" class="btn btn-{{ action.style }} w-100">
+                                        {{ action.label }}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                        {% else %}
+                        {% if action.code == 'complete' %}
+                        <button type="button" class="btn btn-{{ action.style }}" data-request-completion-open>
+                            {{ action.label }}
+                        </button>
+                        {% else %}
+                        <form method="POST" action="{{ url_for(action.endpoint, request_id=req.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-{{ action.style }}">{{ action.label }}</button>
+                        </form>
+                        {% endif %}
+                        {% endif %}
+                    {% endfor %}
+                </div>
+                {% elif not request_feedback_allowed(current_user, req) %}
+                <div class="text-muted">Нет доступных действий для вашего роли и текущего статуса.</div>
+                {% endif %}
+                {% include "requests/partials/feedback.html" %}
+            </div>
+        </div>
+
         <div class="card mb-4">
             <div class="card-header"><i class="bi bi-images"></i>Фото и файлы</div>
             <div class="card-body">

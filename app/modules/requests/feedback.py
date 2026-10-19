@@ -31,6 +31,13 @@ def _local_date(value: datetime | None):
     return value.astimezone(MOSCOW).date()
 
 
+def format_date(value: datetime | None) -> str:
+    day = _local_date(value)
+    if day is None:
+        return "—"
+    return day.strftime("%d.%m.%Y")
+
+
 def days_between(received_at: datetime | None, completion_at: datetime | None) -> str:
     start = _local_date(received_at)
     end = _local_date(completion_at)
@@ -61,10 +68,11 @@ def feedback_message(
     who = greeting(name)
     num = " ".join((number or "").split()) or "—"
     place = " ".join((address or "").split()) or "—"
+    when = format_date(completion_at)
     days = days_between(received_at, completion_at)
     return (
-        f"{who} Ваша заявка {num} по адресу {place} была отработана за {days} "
-        "и выполнена в полном объёме. Будем благодарны за отзыв на картах и вашу рекомендацию другим."
+        f"{who} Ваша заявка {num} по адресу {place} выполнена {when} "
+        f"(за {days}) в полном объёме. Будем благодарны за отзыв на картах и вашу рекомендацию другим."
     )
 
 
@@ -75,10 +83,15 @@ def applicant_phone(value: str | None) -> str:
     return text
 
 
+def is_completed(req) -> bool:
+    status = getattr(req, "status", None)
+    return getattr(status, "code", None) == "completed"
+
+
 def feedback_allowed(user, req) -> bool:
     return bool(
         getattr(user, "is_admin", False)
-        and getattr(req, "completion_at", None)
+        and is_completed(req)
         and applicant_phone(getattr(req, "phone", None))
     )
 
