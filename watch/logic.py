@@ -231,6 +231,14 @@ def delivery_note(result: dict) -> str:
     return str(result.get("error") or "Не удалось отправить ответ в Telegram.")
 
 
+def media_kind(mime: str) -> str:
+    """Картинки уходят фотографией, остальные вложения — документом."""
+    kind = (mime or "").split(";")[0].strip().lower()
+    if kind in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
+        return "photo"
+    return "document"
+
+
 def format_reply(number: str, text: str) -> str:
     body = " ".join((text or "").split())
     head = f"Кировсвет, заявка {number}" if number else "Кировсвет"

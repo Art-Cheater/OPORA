@@ -13,9 +13,14 @@ import urllib.request
 from app.core.exceptions import ValidationError
 
 
-def outcome_message(result: dict) -> str:
+def outcome_message(result: dict, *, with_files: bool = False) -> str:
     if result.get("delivered"):
         return "Сообщение ушло в Telegram на этот номер."
+    if result.get("queued") and with_files:
+        return (
+            "Номер ещё не открыл бота. Текст и файлы сохранены и уйдут сразу, "
+            "как человек нажмёт «Получать ответ в Telegram» после заявки."
+        )
     if result.get("queued"):
         return (
             "Номер ещё не открыл бота. Текст сохранён и уйдёт сразу, "
@@ -32,13 +37,14 @@ def post_reply(
     secret: str,
     url: str,
     opener=urllib.request.urlopen,
+    files: list[dict] | None = None,
 ) -> dict:
     if len(secret or "") < 8:
         raise ValidationError("Не настроен SECRET_KEY, ответ в Telegram не отправить.")
-    body = json.dumps(
-        {"phone": phone, "text": text, "number": number, "ts": int(time.time())},
-        ensure_ascii=False,
-    ).encode("utf-8")
+    payload = {"phone": phone, "text": text, "number": number, "ts": int(time.time())}
+    if files:
+        payload["files"] = files
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     sign = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
     request = urllib.request.Request(
         url,
@@ -46,7 +52,7 @@ def post_reply(
         headers={"Content-Type": "application/json", "X-Opora-Sign": sign},
     )
     try:
-        with opener(request, timeout=8) as response:
+        with opener(request, timeout=60 if files else 8) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8", "replace")

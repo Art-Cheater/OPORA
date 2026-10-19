@@ -1009,6 +1009,22 @@ window.OporaList = (() => {
     });
   }
 
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    if (!target) return;
+    const open = target.closest("[data-feedback-open]");
+    if (open) {
+      const panel = open.closest("[data-feedback]")?.querySelector("[data-feedback-panel]");
+      if (panel) panel.hidden = false;
+      return;
+    }
+    const close = target.closest("[data-feedback-close]");
+    if (close) {
+      const panel = close.closest("[data-feedback-panel]");
+      if (panel) panel.hidden = true;
+    }
+  });
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootPage);
   } else {

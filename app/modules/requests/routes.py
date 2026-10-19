@@ -1298,6 +1298,111 @@ def telegram_reply(request_id: uuid.UUID):
     return redirect(url_for("requests.detail", request_id=req.id))
 
 
+@requests_bp.context_processor
+def _feedback_templates():
+    from app.modules.requests.feedback import feedback_allowed, feedback_draft
+
+    return {
+        "request_feedback_allowed": feedback_allowed,
+        "request_feedback_draft": feedback_draft,
+    }
+
+
+@requests_bp.route("/<uuid:request_id>/feedback", methods=["POST"])
+@login_required
+def request_feedback(request_id: uuid.UUID):
+    import base64
+
+    from app.core.upload_utils import UploadValidationError, resolve_storage_path, save_upload
+    from app.modules.requests.feedback import applicant_phone
+
+    if not getattr(current_user, "is_admin", False):
+        message = "Обратную связь может отправить только администратор."
+        if is_ajax():
+            return ajax_error(message, status=403)
+        abort(403)
+
+    req = RequestRepository.get_by_id(request_id)
+    if req is None:
+        if is_ajax():
+            return ajax_error("Заявка не найдена.", status=404)
+        flash("Заявка не найдена.", "danger")
+        return redirect(url_for("requests.index"))
+
+    text = (request.form.get("text") or "").strip()
+    if not text:
+        message = "Напишите текст обратной связи."
+    elif len(text) > 3500:
+        message = "Текст длиннее 3500 символов."
+    elif not applicant_phone(req.phone):
+        message = "У заявки нет телефона."
+    elif req.completion_at is None:
+        message = "Заявка ещё не выполнена."
+    else:
+        message = ""
+    if message:
+        if is_ajax():
+            return ajax_error(message, status=422)
+        flash(message, "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+
+    uploads = [item for item in request.files.getlist("files") if item and item.filename]
+    max_files = int(current_app.config.get("MAX_UPLOAD_FILES", 20))
+    if len(uploads) > max_files:
+        message = f"Можно приложить не больше {max_files} файлов."
+        if is_ajax():
+            return ajax_error(message, status=422)
+        flash(message, "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+
+    stored: list[Path] = []
+    try:
+        prepared: list[dict] = []
+        total = 0
+        max_total = int(current_app.config.get("MAX_CONTENT_LENGTH") or 64 * 1024 * 1024)
+        for storage in uploads:
+            saved = save_upload(storage, relative_dir=f"feedback/{req.id}")
+            path = resolve_storage_path(saved.storage_key)
+            stored.append(path)
+            total += saved.file_size
+            if total > max_total:
+                raise UploadValidationError("Файлы вместе больше лимита вложений заявки.")
+            prepared.append(
+                {
+                    "name": saved.file_name,
+                    "mime": saved.mime_type,
+                    "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+                }
+            )
+        result = post_reply(
+            req.phone or "",
+            text,
+            req.number,
+            secret=str(current_app.config.get("SECRET_KEY") or ""),
+            url=os.environ.get("TELEGRAM_WATCH_URL", "http://telegram-watch:8091/reply"),
+            files=prepared or None,
+        )
+        note = outcome_message(result, with_files=bool(prepared))
+    except (ValidationError, UploadValidationError) as exc:
+        if is_ajax():
+            return ajax_error(str(exc), status=422)
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+    finally:
+        for path in stored:
+            path.unlink(missing_ok=True)
+
+    RequestService.add_comment(
+        req,
+        f"Администратор отправил обратную связь заявителю.\n\n{text}",
+        current_user.id,
+    )
+    if is_ajax():
+        return ajax_ok(note)
+    flash(note, "success")
+    return redirect(url_for("requests.detail", request_id=req.id))
+
+
 @requests_bp.route("/<uuid:request_id>/material", methods=["POST"])
 @login_required
 @permission_required(PERM_REQUESTS_EDIT)
