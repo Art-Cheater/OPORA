@@ -69,6 +69,10 @@
             <label class="form-label" for="{{ filter_form.status_id.id }}">Статус</label>
             {{ filter_form.status_id(class="form-select") }}
         </div>
+        <label class="journal-filters__check">
+            {{ filter_form.repeats_only(class="form-check-input", value="1") }}
+            {{ filter_form.repeats_only.label.text }}
+        </label>
         <div class="journal-filters__actions">
             <button type="reset" class="btn btn-outline-primary journal-filters__collect" data-request-filter-reset>Сброс</button>
             <button type="button" class="btn btn-outline-secondary journal-filters__more" id="requestFilterExtra" title="Дополнительные фильтры" aria-expanded="false">
@@ -123,7 +127,7 @@
      data-page-link-class="request-page-link"
      data-create-title="Новая заявка"
      data-edit-title="Редактирование заявки"
-     data-delete-message="Вы уверены, что хотите удалить эту заявку?"
+     data-delete-message="{% if current_user.is_admin %}Удалить заявку полностью? Она исчезнет из списков и планов, восстановить её будет нельзя.{% else %}Вы уверены, что хотите удалить эту заявку?{% endif %}"
      data-view-mode="page"
      data-load-on-start="true"
      data-sync-url="true"

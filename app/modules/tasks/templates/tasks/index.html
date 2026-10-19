@@ -1,0 +1,143 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+
+{% block title %}{{ page_title }} — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/tasks.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header(page_title, "Срок, исполнитель и всё, что нужно для работы", "list-check") %}
+{% if can_create %}
+<button type="button" class="btn btn-primary" data-task-compose-open>
+    <i class="bi bi-plus-lg"></i> Создать задачу
+</button>
+{% endif %}
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div id="taskDesk" class="task-desk" data-lookup-url="{{ url_for('tasks.lookup') }}">
+    {% if can_create %}
+    <section class="task-compose" data-task-compose hidden>
+        <header class="task-compose__head">
+            <div>
+                <p class="task-compose__eyebrow">Новое поручение</p>
+                <h2>Поставить задачу сотруднику</h2>
+            </div>
+            <button type="button" class="btn btn-outline-secondary" data-task-compose-close>Закрыть</button>
+        </header>
+        <form method="post" action="{{ url_for('tasks.create') }}" enctype="multipart/form-data" class="task-compose__form" data-task-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="task-compose__grid">
+                <label class="task-field task-field--wide">
+                    <span>Что сделать</span>
+                    <input name="title" required maxlength="500" placeholder="Например: проверить опоры на Ленина, 10">
+                </label>
+                <label class="task-field">
+                    <span>Сотрудник</span>
+                    <select name="assignee_id" required>
+                        <option value="">Выберите</option>
+                        {% for person in employees %}
+                        <option value="{{ person.id }}">{{ person.full_name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="task-field">
+                    <span>Срок</span>
+                    <input type="datetime-local" name="due_at">
+                    <small>Пусто — задача бессрочная</small>
+                </label>
+                <label class="task-field">
+                    <span>Важность</span>
+                    <select name="priority">
+                        {% for code, label in priorities.items() %}
+                        <option value="{{ code }}" {% if code == default_priority %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label class="task-field task-field--wide">
+                    <span>Пояснение</span>
+                    <textarea name="description" rows="3" placeholder="Что важно учесть"></textarea>
+                </label>
+            </div>
+
+            <div class="task-links" data-link-box>
+                <div class="task-links__head">
+                    <strong>Приложить из системы</strong>
+                    <span>заявка, дефект, письмо, проект, объект, контракт</span>
+                </div>
+                <div class="task-links__row">
+                    <select data-link-type>
+                        {% for code, label in link_types.items() %}
+                        <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="search" data-link-query placeholder="Номер, адрес, тема или название" autocomplete="off">
+                </div>
+                <div class="task-links__hits" data-link-hits hidden></div>
+                <div class="task-links__picked" data-link-picked></div>
+            </div>
+
+            <label class="task-drop">
+                <input type="file" name="files" multiple data-task-files>
+                <i class="bi bi-paperclip"></i>
+                <span>Фото и файлы — сколько нужно</span>
+                <small data-file-names>Ничего не выбрано</small>
+            </label>
+            <div class="task-compose__actions">
+                <button type="submit" class="btn btn-primary">Поставить задачу</button>
+            </div>
+        </form>
+    </section>
+    {% endif %}
+
+    <nav class="task-scopes" aria-label="Фильтр задач">
+        {% for code, label in [("open", "Открытые"), ("overdue", "Просроченные"), ("done", "Выполненные"), ("all", "Все")] %}
+        <a href="{{ url_for('tasks.index', scope=code) }}" class="{% if scope == code %}is-active{% endif %}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+
+    {% if not cards %}
+    <p class="task-empty">В этом списке задач пока нет.</p>
+    {% else %}
+    <div class="task-grid">
+        {% for task, card, links in cards %}
+        <article class="task-card {% if card.urgent %}is-urgent{% endif %}" data-status="{{ task.status }}">
+            <a class="task-card__main" href="{{ url_for('tasks.detail', task_id=task.id) }}">
+                <header>
+                    <span class="task-card__number">{{ task.number }}</span>
+                    <span class="task-card__status" data-status="{{ task.status }}">{{ card.status_label }}</span>
+                </header>
+                <h3>{{ task.title }}</h3>
+                <p class="task-card__who">{{ task.assignee.full_name if task.assignee else "—" }} · {{ card.source_label }}</p>
+                {% if task.description %}
+                <p class="task-card__text">{{ task.description|truncate(160) }}</p>
+                {% endif %}
+                {% if links %}
+                <ul class="task-card__links">
+                    {% for link in links[:3] %}
+                    <li>{{ link.type_label }}: {{ link.label }}</li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </a>
+            <div class="task-timer" data-due="{{ card.due_iso }}" data-created="{{ card.created_iso }}" data-open="{{ '1' if card.open else '0' }}" data-progress="{{ card.progress }}" data-status="{{ task.status }}">
+                <div class="task-timer__ring" style="--progress: {{ card.progress }}">
+                    <span class="task-timer__value">{{ card.progress }}%</span>
+                </div>
+                <div class="task-timer__caption">{% if card.indefinite %}бессрочная{% elif card.due_label %}до {{ card.due_label }}{% endif %}</div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/tasks.js') }}"></script>
+{% endblock %}

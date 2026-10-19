@@ -12,8 +12,10 @@ window.OporaWorkPlanDetail = {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
     const planList = root.querySelector(".plan-detail-list");
     const addPanel = document.getElementById("planAddPanel");
-    // Существующие пункты всегда идут раньше кандидатов и в DOM, и на экране.
-    if (planList && addPanel) planList.after(addPanel);
+    const split = root.querySelector(".plan-page__split");
+    // Форма добавления не должна вставать внутрь колонки со списком.
+    if (addPanel && split) split.after(addPanel);
+    else if (planList && addPanel) planList.after(addPanel);
     const addForm = document.getElementById("planAddSearch");
     const addResults = document.getElementById("planAddResults");
     const addRelatedWrap = document.getElementById("planAddRelatedWrap");
@@ -40,7 +42,8 @@ window.OporaWorkPlanDetail = {
     }
 
     function workMarkup(item) {
-      const number = item.entity_type === "defect" ? escapeHtml(item.number) : `№ ${escapeHtml(item.number)}`;
+      const numberText = `№ ${escapeHtml(item.number)}`;
+      const number = item.url ? `<a href="${escapeHtml(item.url)}">${numberText}</a>` : numberText;
       const actions = item.can_complete
         ? `<div class="plan-work__actions">
             <button type="button" class="desk-btn desk-btn--done js-plan-complete" data-item-id="${escapeHtml(item.id)}">Выполнить</button>
@@ -54,8 +57,13 @@ window.OporaWorkPlanDetail = {
         <p class="plan-work__meta">${item.pp ? `ПП ${escapeHtml(item.pp)}` : "ПП не указан"}${item.status ? ` · ${escapeHtml(item.status)}` : ""}</p>
         ${item.description ? `<p class="plan-work__desc">${escapeHtml(item.description)}</p>` : ""}
         ${item.exclude_reason_label ? `<p class="plan-work__note">Причина исключения: ${escapeHtml(item.exclude_reason_label)}${item.exclude_comment ? `. Комментарий: ${escapeHtml(item.exclude_comment)}` : ""}${item.excluded_by ? `. Исключил: ${escapeHtml(item.excluded_by)}` : ""}${item.excluded_at ? ` · ${escapeHtml(item.excluded_at)}` : ""}</p>` : ""}
-        ${(item.exclusion_files || []).length ? `<p class="plan-work__note">Файлы: ${(item.exclusion_files || []).map((file) => `<a href="${escapeHtml(file.url)}" target="_blank" rel="noopener">${escapeHtml(file.name)}</a>`).join(", ")}</p>` : ""}
+        ${(item.exclusion_files || []).length ? `<p class="plan-work__note">Файлы: ${(item.exclusion_files || []).map((file) => `<a href="${escapeHtml(file.url)}" target="_blank" rel="noopener">${escapeHtml(file.name)}</a>${file.author ? ` ${escapeHtml(file.author)}` : ""}`).join(", ")}</p>` : ""}
         ${actions}</article>`;
+    }
+
+    function repeatMark(item) {
+      const count = Number(item.repeat_count || 0);
+      return count > 0 ? ` ×${count}` : "";
     }
 
     function choiceMarkup(item) {
@@ -63,9 +71,9 @@ window.OporaWorkPlanDetail = {
       const id = item.entity_id || item.id;
       const label = item.type_label || (type === "defect" ? "Дефект" : "Заявка");
       return `<article class="plan-row">
-        <div><strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}</strong>
+        <div><strong>${type === "defect" ? "" : "№ "}${escapeHtml(item.number)}${repeatMark(item)}</strong>
         <small>${escapeHtml(label)} · ${escapeHtml(item.address || "")}${item.pp ? ` · ПП ${escapeHtml(item.pp)}` : ""}</small></div>
-        <button type="button" class="js-plan-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}">Добавить</button>
+        ${item.can_add_to_plan === false ? '<button type="button" disabled>Только исполнитель</button>' : `<button type="button" class="js-plan-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}">Добавить</button>`}
       </article>`;
     }
 
@@ -165,6 +173,8 @@ window.OporaWorkPlanDetail = {
       if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind !== "all") params.set("kind", kind);
+      if (addForm?.repeats_only?.checked) params.set("repeats_only", "1");
+      if ((addForm?.sort?.value || "") === "repeats") params.set("sort", "repeats");
       addResults.innerHTML = '<p class="plan-empty">Загрузка работ…</p>';
       return fetch(`${root.dataset.searchUrl}?${params}`, { headers: headers() })
         .then((res) => res.json())

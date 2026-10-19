@@ -9,6 +9,12 @@
 <a href="{{ back_url }}" class="btn btn-outline-secondary">
     ← {{ back_label }}
 </a>
+{% if current_user.is_admin or current_user.has_permission('requests.delete') %}
+<form method="post" action="{{ url_for('requests.delete', request_id=req.id) }}" class="d-inline" onsubmit="return confirm('{{ 'Удалить заявку полностью? Восстановить её будет нельзя.' if current_user.is_admin else 'Удалить заявку?' }}');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> {% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
+</form>
+{% endif %}
 {% if current_user.has_permission('requests.edit') %}
 <a href="{{ url_for('requests.edit', request_id=req.id) }}" class="btn btn-outline-primary">
     <i class="bi bi-pencil-square"></i> Редактировать
@@ -118,6 +124,7 @@
                         <small class="text-muted">Телефон</small>
                         <div>{{ req.phone or "—" }}</div>
                     </div>
+                    {% include "requests/partials/telegram_reply.html" %}
                     <div class="col-md-6">
                         <small class="text-muted">Шлагбаум</small>
                         <div>

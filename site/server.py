@@ -15,6 +15,7 @@ import content
 import dbmap
 import guard
 import intake
+import telegram_link
 
 _NEWS_SLUG = re.compile(r"^/novosti/([a-z0-9-]{1,80})/?$")
 _UPLOAD = re.compile(r"^/uploads/(news|works)/([a-f0-9]{32}\.(?:jpg|png|webp))$")
@@ -210,6 +211,13 @@ class Handler(BaseHTTPRequestHandler):
         kind = "repeat" if created.get("repeat") else "new"
         _mark_later(ip, kind)
         guard.note(ip, "/api/tickets", kind)
+        try:
+            url = telegram_link.start_url(str(fields.get("phone") or ""))
+        except Exception:
+            url = None
+        if url:
+            created = dict(created)
+            created["telegram_url"] = url
         self._bytes(200, json.dumps(created, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", cache="no-store")
 
     def _content(self):

@@ -14,7 +14,7 @@ from app.core.audit_service import AuditService
 from app.core.decorators import permission_required
 from app.models.auth.constants import PERM_REPORTS_EXPORT, PERM_REPORTS_VIEW
 from app.modules.reports.blueprint import reports_bp
-from app.modules.reports.forms import ObjectsReportForm, RequestsReportForm
+from app.modules.reports.forms import ObjectsReportForm, RequestsReportForm, TaskWorkReportForm
 from app.modules.reports.services import ReportsService, resolve_period
 
 
@@ -92,6 +92,59 @@ def requests_export():
         payload,
         mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@reports_bp.route("/works")
+@login_required
+@permission_required(PERM_REPORTS_VIEW)
+def works():
+    from app.modules.tasks.services import TaskService
+    from app.modules.tasks.workflow import SOURCE_LABELS, STATUS_LABELS
+
+    form = TaskWorkReportForm(request.args, meta={"csrf": False})
+    people = TaskService.employees()
+    form.assignee_id.choices = [("", "Все сотрудники")] + [(str(person.id), person.full_name) for person in people]
+    period_key = (form.period.data or request.args.get("period") or "all").strip().lower()
+    created_from = created_to = None
+    period_label = "Всё время"
+    if period_key != "all":
+        period = _period_from_request(form)
+        created_from = period.dt_from
+        created_to = period.dt_to
+        period_label = period.label
+        form.period.data = period.key
+    else:
+        form.period.data = "all"
+    assignee_id = None
+    raw_assignee = (form.assignee_id.data or "").strip()
+    if raw_assignee:
+        try:
+            import uuid
+
+            assignee_id = uuid.UUID(raw_assignee)
+        except ValueError:
+            assignee_id = None
+    from app.models.base import format_local_dt
+
+    rows = TaskService.work_report(
+        assignee_id=assignee_id,
+        source=(form.source.data or "").strip(),
+        status=(form.status.data or "").strip(),
+        created_from=created_from,
+        created_to=created_to,
+    )
+    prepared = [
+        (task, format_local_dt(task.due_at) if task.due_at else "Бессрочная")
+        for task in rows
+    ]
+    return render_template(
+        "reports/works.html",
+        form=form,
+        rows=prepared,
+        period_label=period_label,
+        source_labels=SOURCE_LABELS,
+        status_labels=STATUS_LABELS,
     )
 
 

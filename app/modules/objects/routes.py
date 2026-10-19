@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from flask import current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 
@@ -22,16 +22,38 @@ from app.models.auth.constants import (
     PERM_OBJECTS_VIEW,
 )
 from app.modules.objects.blueprint import objects_bp
+from app.models.base import format_local_dt
 from app.modules.objects.forms import (
     OBJECT_KIND_LABELS,
     OBJECT_STATUS_LABELS,
     ObjectFilterForm,
     ObjectForm,
     ObjectImportForm,
+    ObjectPhotoForm,
 )
 from app.modules.objects.repositories import ObjectFilter, ObjectRepository
 from app.modules.objects.services import ObjectPayload, ObjectService
-from app.modules.objects.survey_service import KIND_LABELS, TYPE_LABELS, ObjectSurveyService
+from app.modules.objects.survey_service import FLAG_LABELS, KIND_LABELS, TYPE_LABELS, ObjectSurveyService
+
+
+def _photo_items(obj, *, can_delete: bool) -> list[dict]:
+    return [
+        {
+            "name": photo.file_name,
+            "mime": photo.mime_type,
+            "preview_url": url_for(
+                "objects.download_photo",
+                object_id=obj.id,
+                attachment_id=photo.id,
+                inline=1,
+            ),
+            "download_url": url_for("objects.download_photo", object_id=obj.id, attachment_id=photo.id),
+            "delete_url": url_for("objects.delete_photo", object_id=obj.id, attachment_id=photo.id),
+            "can_delete": can_delete,
+            "created_at": format_local_dt(photo.created_at),
+        }
+        for photo in ObjectService.list_photos(obj.id)
+    ]
 
 
 def _payload(form: ObjectForm, obj=None) -> ObjectPayload:
@@ -385,6 +407,7 @@ def detail(object_id: uuid.UUID):
     )
     can_create_contract = ObjectService.can_create_contract_from_plan(obj) and linked_contract is None
     survey_summary = ObjectSurveyService.summary(obj.id)
+    can_edit_photos = current_user.has_permission(PERM_OBJECTS_EDIT)
     ctx = {
         "obj": obj,
         "status_labels": OBJECT_STATUS_LABELS,
@@ -401,6 +424,9 @@ def detail(object_id: uuid.UUID):
         "linked_tender": linked_tender,
         "linked_contract": linked_contract,
         "linked_contracts": linked_contracts,
+        "photo_form": ObjectPhotoForm(),
+        "photo_items": _photo_items(obj, can_delete=can_edit_photos),
+        "can_edit_photos": can_edit_photos,
     }
     if is_ajax() and not request.args.get("full"):
         return render_template("objects/partials/detail_modal.html", **ctx)
@@ -503,13 +529,14 @@ def survey_poles(object_id: uuid.UUID):
     obj = ObjectRepository.get_by_id(object_id)
     if obj is None:
         return ajax_error("Объект не найден.", status=404)
-    poles = ObjectSurveyService.list_poles(obj)
-    summary = ObjectSurveyService.summary(obj.id)
+    payload = ObjectSurveyService.payload_for(obj)
     return ajax_ok(
-        poles=[ObjectSurveyService.to_dict(item) for item in poles],
-        summary=summary,
+        poles=payload["poles"],
+        photos=payload["photos"],
+        summary=payload["summary"],
         kinds=KIND_LABELS,
         types=TYPE_LABELS,
+        flags=FLAG_LABELS,
         can_edit=current_user.has_permission(PERM_OBJECTS_EDIT),
     )
 
@@ -586,3 +613,157 @@ def survey_city_poles(object_id: uuid.UUID):
     payload = poles.poles_geojson(bbox, limit=min(poles.MAP_LIMIT, 1500))
     payload["ok"] = True
     return jsonify(payload)
+
+
+@objects_bp.route("/<uuid:object_id>/survey/photos", methods=["POST"])
+@login_required
+@permission_required(PERM_OBJECTS_EDIT)
+def survey_add_photos(object_id: uuid.UUID):
+    from app.core.upload_utils import collect_upload_files
+
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        return ajax_error("Объект не найден.", status=404)
+    files = collect_upload_files(None, request.files.getlist("files"))
+    try:
+        ObjectSurveyService.add_photos(obj, files, current_user.id)
+    except ValidationError as exc:
+        return ajax_error(str(exc))
+    payload = ObjectSurveyService.payload_for(obj)
+    return ajax_ok("Фотографии добавлены.", **payload)
+
+
+@objects_bp.route("/<uuid:object_id>/survey/poles/<uuid:pole_id>/photos", methods=["POST"])
+@login_required
+@permission_required(PERM_OBJECTS_EDIT)
+def survey_add_pole_photos(object_id: uuid.UUID, pole_id: uuid.UUID):
+    from app.core.upload_utils import collect_upload_files
+
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        return ajax_error("Объект не найден.", status=404)
+    files = collect_upload_files(None, request.files.getlist("files"))
+    try:
+        pole = ObjectSurveyService.get_pole(obj, pole_id)
+        ObjectSurveyService.add_photos(obj, files, current_user.id, pole=pole)
+    except NotFoundError as exc:
+        return ajax_error(str(exc), status=404)
+    except ValidationError as exc:
+        return ajax_error(str(exc))
+    payload = ObjectSurveyService.payload_for(obj)
+    pole_data = next((item for item in payload["poles"] if item["id"] == str(pole_id)), None)
+    return ajax_ok("Фотографии добавлены.", pole=pole_data, **payload)
+
+
+@objects_bp.route("/<uuid:object_id>/survey/photos/<uuid:attachment_id>")
+@login_required
+@permission_required(PERM_OBJECTS_VIEW)
+def survey_download_photo(object_id: uuid.UUID, attachment_id: uuid.UUID):
+    from app.core.upload_utils import resolve_download_filename, resolve_storage_path
+
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        abort(404)
+    try:
+        attachment = ObjectSurveyService.get_survey_photo(obj, attachment_id)
+        path = resolve_storage_path(attachment.storage_key)
+    except (NotFoundError, FileNotFoundError):
+        abort(404)
+    if not path.is_file():
+        abort(404)
+    download_name = resolve_download_filename(
+        attachment.file_name,
+        storage_key=attachment.storage_key,
+        mime_type=attachment.mime_type,
+    )
+    inline = request.args.get("inline") == "1"
+    return send_file(
+        path,
+        mimetype=attachment.mime_type or "application/octet-stream",
+        as_attachment=not inline,
+        download_name=download_name,
+    )
+
+
+@objects_bp.route("/<uuid:object_id>/survey/photos/<uuid:attachment_id>/delete", methods=["POST"])
+@login_required
+@permission_required(PERM_OBJECTS_EDIT)
+def survey_delete_photo(object_id: uuid.UUID, attachment_id: uuid.UUID):
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        return ajax_error("Объект не найден.", status=404)
+    try:
+        ObjectSurveyService.delete_photo(obj, attachment_id, current_user.id)
+    except NotFoundError as exc:
+        return ajax_error(str(exc), status=404)
+    payload = ObjectSurveyService.payload_for(obj)
+    return ajax_ok("Фотография удалена.", **payload)
+
+
+@objects_bp.route("/<uuid:object_id>/photos", methods=["POST"])
+@login_required
+@permission_required(PERM_OBJECTS_EDIT)
+def add_photos(object_id: uuid.UUID):
+    from app.core.upload_utils import collect_upload_files
+
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        flash("Объект не найден.", "danger")
+        return redirect(url_for("objects.index"))
+    form = ObjectPhotoForm()
+    files = collect_upload_files(form.files.data, request.files.getlist("files"))
+    if form.validate_on_submit() or files:
+        try:
+            created = ObjectService.add_photos(obj, files, current_user.id)
+            flash(f"В фотоотчёт загружено: {len(created)}.", "success")
+        except ValidationError as exc:
+            flash(str(exc), "danger")
+    else:
+        flash("Выберите фотографии для загрузки.", "danger")
+    return redirect(url_for("objects.detail", object_id=obj.id, full=1))
+
+
+@objects_bp.route("/<uuid:object_id>/photos/<uuid:attachment_id>")
+@login_required
+@permission_required(PERM_OBJECTS_VIEW)
+def download_photo(object_id: uuid.UUID, attachment_id: uuid.UUID):
+    from app.core.upload_utils import resolve_download_filename, resolve_storage_path
+
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        abort(404)
+    try:
+        attachment = ObjectService.get_photo(obj, attachment_id)
+        path = resolve_storage_path(attachment.storage_key)
+    except (NotFoundError, FileNotFoundError):
+        abort(404)
+    if not path.is_file():
+        abort(404)
+    download_name = resolve_download_filename(
+        attachment.file_name,
+        storage_key=attachment.storage_key,
+        mime_type=attachment.mime_type,
+    )
+    inline = request.args.get("inline") == "1"
+    return send_file(
+        path,
+        mimetype=attachment.mime_type or "application/octet-stream",
+        as_attachment=not inline,
+        download_name=download_name,
+    )
+
+
+@objects_bp.route("/<uuid:object_id>/photos/<uuid:attachment_id>/delete", methods=["POST"])
+@login_required
+@permission_required(PERM_OBJECTS_EDIT)
+def delete_photo(object_id: uuid.UUID, attachment_id: uuid.UUID):
+    obj = ObjectRepository.get_by_id(object_id)
+    if obj is None:
+        flash("Объект не найден.", "danger")
+        return redirect(url_for("objects.index"))
+    try:
+        ObjectService.delete_photo(obj, attachment_id, current_user.id)
+        flash("Фотография удалена.", "success")
+    except (ValidationError, NotFoundError) as exc:
+        flash(str(exc), "danger")
+    return redirect(url_for("objects.detail", object_id=obj.id, full=1))

@@ -151,3 +151,31 @@ def test_request_number_format_and_natural_sort(admin_client, app):
         expected = ["25-2", "25-13", "25-121", "25-149"]
         positions = {n: numbers.index(n) for n in expected}
         assert positions["25-2"] < positions["25-13"] < positions["25-121"] < positions["25-149"]
+
+
+def test_repeat_requests_filter_and_sort(admin_client, app):
+    _login(admin_client)
+    token = f"RPT{uuid.uuid4().hex[:6]}"
+    low_id = _create_request(admin_client, district="Ленинский", pp=token)
+    high_id = _create_request(admin_client, district="Ленинский", pp=token)
+    plain_id = _create_request(admin_client, district="Ленинский", pp=token)
+    with app.app_context():
+        low = db.session.get(Request, uuid.UUID(low_id))
+        high = db.session.get(Request, uuid.UUID(high_id))
+        low.repeat_count = 1
+        high.repeat_count = 5
+        db.session.commit()
+
+    page = admin_client.get("/requests/").get_data(as_text=True)
+    assert "Повторные заявки" in page
+    assert 'name="repeats_only"' in page
+
+    filtered = admin_client.get(f"/requests/table?pp={token}&repeats_only=1").get_json()["table_html"]
+    assert high_id in filtered
+    assert low_id in filtered
+    assert plain_id not in filtered
+
+    ordered = admin_client.get(
+        f"/requests/table?pp={token}&sort_by=repeat_count&sort_dir=desc"
+    ).get_json()["table_html"]
+    assert ordered.find(high_id) < ordered.find(low_id) < ordered.find(plain_id)

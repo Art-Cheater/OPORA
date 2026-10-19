@@ -56,6 +56,7 @@ from app.models.auth.constants import (
     PERM_WAYBILLS_EDIT,
     PERM_WAYBILLS_STATUS_CHANGE,
     PERM_WAYBILLS_VIEW,
+    PERM_WAYBILLS_VIEW_OTHERS,
     ROLE_ADMIN,
     ROLE_DIRECTOR,
     ROLE_DISPATCHER,
@@ -164,7 +165,7 @@ class ReferenceDataService:
             PERM_REQUESTS_DELETE, PERM_REQUESTS_APPROVE, PERM_REQUESTS_DISPATCH,
             PERM_DEFECTS_VIEW, PERM_DEFECTS_CREATE, PERM_DEFECTS_EDIT, PERM_DEFECTS_DELETE,
             PERM_DEFECTS_STATUS_CHANGE, "defects.export", "defects.print",
-            PERM_WAYBILLS_VIEW, PERM_WAYBILLS_CREATE, PERM_WAYBILLS_EDIT, PERM_WAYBILLS_DELETE,
+            PERM_WAYBILLS_VIEW, PERM_WAYBILLS_VIEW_OTHERS, PERM_WAYBILLS_CREATE, PERM_WAYBILLS_EDIT, PERM_WAYBILLS_DELETE,
             PERM_WAYBILLS_STATUS_CHANGE, "waybills.export", "waybills.print",
             PERM_OBJECTS_VIEW, PERM_OBJECTS_CREATE, PERM_OBJECTS_EDIT,
             PERM_PROJECTS_VIEW, PERM_PROJECTS_CREATE, PERM_PROJECTS_EDIT,
@@ -177,6 +178,8 @@ class ReferenceDataService:
             "materials.view", "reports.view",
             "contractors.view", "eis.view", "agreements.view", "agreements.create", "agreements.delete",
             "inquiries.view", "inquiries.edit", "inquiries.delete", "inquiries.sync",
+            "tasks.view", "tasks.create", "tasks.edit", "tasks.delete",
+            "tasks.status_change", "tasks.file_upload", "tasks.file_delete",
         ],
         ROLE_DISPATCHER: [
             PERM_PROFILE_VIEW, PERM_PROFILE_EDIT, PERM_USERS_VIEW,
@@ -192,6 +195,7 @@ class ReferenceDataService:
             "contractors.view",
             "agreements.view", "agreements.create",
             "inquiries.view", "inquiries.edit", "inquiries.sync",
+            "tasks.view",
         ],
         ROLE_MASTER: [
             PERM_PROFILE_VIEW, PERM_PROFILE_EDIT,
@@ -207,6 +211,7 @@ class ReferenceDataService:
             "contractors.view",
             "agreements.view",
             "inquiries.view",
+            "tasks.view", "tasks.status_change", "tasks.file_upload",
         ],
         ROLE_EXECUTOR: [
             PERM_PROFILE_VIEW, PERM_PROFILE_EDIT,
@@ -215,6 +220,7 @@ class ReferenceDataService:
             PERM_DEFECTS_VIEW, PERM_WAYBILLS_VIEW,
             PERM_OBJECTS_VIEW, PERM_PROJECTS_VIEW, PERM_MESSENGER_USE, PERM_DOCUMENTS_USE, PERM_SEARCH_USE,
             "inquiries.view",
+            "tasks.view", "tasks.status_change",
         ],
         ROLE_IRZ_DISPLAY: [PERM_IRZ_MAP_DISPLAY],
     }
@@ -228,6 +234,7 @@ class ReferenceDataService:
         cls._seed_defect_categories()
         cls._seed_security_catalog()
         cls._seed_roles_and_permissions()
+        cls._retire_builtin_telemecanic()
         db.session.commit()
         cls._clear_permission_cache()
         try:
@@ -248,6 +255,7 @@ class ReferenceDataService:
         )
         cls._seed_security_catalog()
         cls._ensure_system_roles()
+        cls._retire_builtin_telemecanic()
         cls._ensure_admin_full_access()
         cls._grant_missing_role_permissions()
         cls._grant_inherited_permissions(known_permissions)
@@ -262,6 +270,24 @@ class ReferenceDataService:
         for code, name, desc, is_system in cls.ROLES:
             if code not in existing:
                 db.session.add(Role(code=code, name=name, description=desc, is_system=is_system))
+        db.session.flush()
+
+    @classmethod
+    def _retire_builtin_telemecanic(cls) -> None:
+        """Удаляет системную роль и должность telemecanic.
+
+        Свою роль телемеханика (любой другой код, is_system=False) не трогает.
+        """
+        role = db.session.scalar(
+            db.select(Role).where(Role.code == "telemecanic", Role.active_filter())
+        )
+        if role is not None and role.is_system:
+            role.soft_delete()
+        position = db.session.scalar(
+            db.select(Position).where(Position.code == "telemecanic", Position.active_filter())
+        )
+        if position is not None:
+            position.soft_delete()
         db.session.flush()
 
     @classmethod
@@ -385,8 +411,11 @@ class ReferenceDataService:
             from app.core.permission_service import PermissionService
 
             PermissionService.clear_cache()
+            from app.core.builtin_field_service import BuiltinFieldService
             from app.core.field_catalog import clear_catalog_cache
             from app.models.auth import field_registry
+
+            BuiltinFieldService.clear_cache()
 
             clear_catalog_cache()
             field_registry.MODULE_LABELS = field_registry.get_module_labels()
@@ -435,7 +464,6 @@ class ReferenceDataService:
                     continue
                 hidden_defaults = {
                     "responsible_id",
-                    "executor_id",
                     "latitude",
                     "longitude",
                     "original_address",
@@ -447,6 +475,9 @@ class ReferenceDataService:
                     "address_source",
                     "address_external_id",
                 }
+                # executor_id скрыт у заявок. У дефектов это поле «Исполнитель» и должно быть на форме.
+                if module_code != "defects":
+                    hidden_defaults.add("executor_id")
                 db.session.add(
                     FieldDefinition(
                         module_id=mod.id,
@@ -457,6 +488,18 @@ class ReferenceDataService:
                     )
                 )
         db.session.flush()
+        defects_module = modules.get("defects")
+        if defects_module is not None:
+            executor_field = db.session.scalar(
+                db.select(FieldDefinition).where(
+                    FieldDefinition.module_id == defects_module.id,
+                    FieldDefinition.code == "executor_id",
+                    FieldDefinition.active_filter(),
+                )
+            )
+            if executor_field is not None and not executor_field.is_visible:
+                executor_field.is_visible = True
+                executor_field.name = "Исполнитель"
 
         existing_positions = {
             p.code: p

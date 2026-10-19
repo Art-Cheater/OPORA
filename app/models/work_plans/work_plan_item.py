@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from app.models.auth.user import User
     from app.models.defects.defect import Defect
     from app.models.requests.request import Request
+    from app.models.tasks.assigned_task import AssignedTask
     from app.models.work_plans.work_plan import WorkPlan
 
 
@@ -25,13 +26,15 @@ class WorkPlanItem(BaseModel):
     __tablename__ = "work_plan_items"
     __table_args__ = (
         CheckConstraint(
-            "(request_id IS NOT NULL AND defect_id IS NULL) "
-            "OR (request_id IS NULL AND defect_id IS NOT NULL)",
+            "(request_id IS NOT NULL AND defect_id IS NULL AND task_id IS NULL) "
+            "OR (request_id IS NULL AND defect_id IS NOT NULL AND task_id IS NULL) "
+            "OR (request_id IS NULL AND defect_id IS NULL AND task_id IS NOT NULL)",
             name="ck_work_plan_items_one_target",
         ),
         Index("ix_work_plan_items_plan_id", "plan_id"),
         Index("ix_work_plan_items_request_id", "request_id"),
         Index("ix_work_plan_items_defect_id", "defect_id"),
+        Index("ix_work_plan_items_task_id", "task_id"),
         Index("ix_work_plan_items_result", "result"),
         Index(
             "uq_work_plan_items_request",
@@ -49,6 +52,14 @@ class WorkPlanItem(BaseModel):
             postgresql_where=text("deleted_at IS NULL AND defect_id IS NOT NULL"),
             sqlite_where=text("deleted_at IS NULL AND defect_id IS NOT NULL"),
         ),
+        Index(
+            "uq_work_plan_items_task",
+            "plan_id",
+            "task_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL AND task_id IS NOT NULL"),
+            sqlite_where=text("deleted_at IS NULL AND task_id IS NOT NULL"),
+        ),
     )
 
     plan_id: Mapped[uuid.UUID] = mapped_column(
@@ -65,6 +76,11 @@ class WorkPlanItem(BaseModel):
     defect_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("defects.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    task_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("assigned_tasks.id", ondelete="RESTRICT"),
         nullable=True,
     )
     result: Mapped[str] = mapped_column(String(30), default="active", nullable=False)
@@ -104,6 +120,10 @@ class WorkPlanItem(BaseModel):
         "Defect",
         foreign_keys=[defect_id],
     )
+    task: Mapped[AssignedTask | None] = relationship(
+        "AssignedTask",
+        foreign_keys=[task_id],
+    )
     completed_by_user: Mapped[User | None] = relationship(
         "User",
         foreign_keys=[completed_by],
@@ -115,7 +135,11 @@ class WorkPlanItem(BaseModel):
 
     @property
     def entity_type(self) -> str:
-        return "request" if self.request_id else "defect"
+        if self.request_id:
+            return "request"
+        if self.defect_id:
+            return "defect"
+        return "task"
 
     def __repr__(self) -> str:
         return f"<WorkPlanItem {self.number_snapshot} {self.result}>"

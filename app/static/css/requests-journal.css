@@ -174,6 +174,7 @@
   max-width: 100%;
 }
 .journal-page .journal-number-col { width: 6rem; }
+.journal-page .journal-repeats-col { width: 9.5rem; }
 .journal-page .journal-date-col { width: 7.25rem; }
 .journal-page .journal-source-col { width: 8.5rem; }
 .journal-page .journal-address-col { width: 19%; }

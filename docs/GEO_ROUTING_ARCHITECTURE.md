@@ -1,13 +1,13 @@
 # Маршруты
 
-Routing postponed. Recommended architecture researched separately.
-В текущем этапе Valhalla, OSRM, GraphHopper, VROOM и OR-Tools не
-разворачиваются. Обычный `scripts/deploy.sh` от них не зависит.
-Кнопки «Построить маршрут» в интерфейсе нет: план мастера показывает
-точки выбранных работ и работы рядом, без линии маршрута.
-`flask geo-status` пишет `Disabled / not in current scope`.
-Код `RoutingService` и `docker-compose.routing.yml` оставлены как задел
-и ничего не запускают сами.
+По умолчанию линию дороги считает публичный OSRM
+(`https://router.project-osrm.org`). Обычный `scripts/deploy.sh` не ставит
+Valhalla и не скачивает PBF. Кнопка «Построить маршрут» есть на рабочем
+месте мастера; карта плана и карта путевого листа строят линию сами,
+если у работ есть минимум две разные точки. Прямая между точками не
+подставляется. `ROUTING_PROVIDER=off` выключает маршруты.
+`flask geo-status` пишет `Disabled / not in current scope`, только когда
+маршруты выключены.
 
 Фронтенд не знает, какой движок считает дорогу. Когда маршруты вернут
 в задачу, сервер вызывает `RoutingService`, карта рисует линию только если
@@ -87,7 +87,7 @@ docker compose -f docker-compose.yml -f docker-compose.routing.yml up -d
 ```
 
 `scripts/deploy.sh` этот override сам не поднимает и не скачивает PBF.
-Пока маршруты отложены, эти строки не задают и контейнер не запускают.
+Пока Valhalla не включена, маршрут считает публичный OSRM.
 
 Свой Photon для геокодера области — ещё около 1–2 ГБ RAM и выгрузка OSM
 той же области. Это отдельное решение, публичный Nominatim остаётся рабочим

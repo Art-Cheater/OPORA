@@ -26,6 +26,7 @@ window.OporaRequestDetail = (() => {
         const body = await response.json().catch(() => ({}));
         if (!response.ok || !body.success) throw new Error(body.message || "Не удалось сохранить выполнение");
         window.OporaNav?.invalidate?.("/requests/");
+        window.OporaNav?.invalidate?.("/defects/");
         window.OporaNav?.go?.(window.location.href, "Обновление заявки");
       } catch (error) {
         const alert = document.createElement("div");
@@ -45,7 +46,10 @@ window.OporaRequestDetail = (() => {
     try {
       detailMap = await kit.createMap(node, { center: [lng, lat], zoom: 16, onError: () => status("Не удалось загрузить карту.", true) });
     } catch { status("Карта недоступна: не удалось загрузить MapLibre.", true); return; }
-    new window.maplibregl.Marker({ color: "#dc3545" }).setLngLat([lng, lat]).setPopup(new window.maplibregl.Popup().setText(address || "Точка")).addTo(detailMap);
+    new window.maplibregl.Marker({ element: kit.pinElement({ type: "request", address }), anchor: "center" })
+      .setLngLat([lng, lat])
+      .setPopup(new window.maplibregl.Popup({ offset: 16, className: "opora-pin-popup" }).setHTML(kit.popupHtml({ type: "request", address: address || "Точка" })))
+      .addTo(detailMap);
     external(lat, lng); status(address ? `Точка: ${address}` : "");
   }
   function coords(node) { const lat = Number(node?.dataset.lat), lng = Number(node?.dataset.lng); return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null; }

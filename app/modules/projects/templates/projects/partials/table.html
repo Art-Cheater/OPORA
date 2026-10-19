@@ -53,7 +53,7 @@
                     —
                     {% if project.end_date %}{{ project.end_date.strftime('%d.%m.%Y') }}{% else %}—{% endif %}
                 </td>
-                <td class="text-muted">{{ project.updated_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                <td class="text-muted">{{ project.updated_at|local_dt }}</td>
                 <td class="text-end">
                     {{ table_actions(
                         view_url=url_for('projects.detail', project_id=project.id),

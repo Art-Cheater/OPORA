@@ -380,6 +380,7 @@ function init(form: HTMLFormElement) {
       term: data.term as string,
       repeat: Boolean(data.repeat),
       appeal: Number(data.appeal) || 0,
+      telegramUrl: typeof data.telegram_url === 'string' ? data.telegram_url : '',
     };
   };
   let submitting = false;
@@ -455,6 +456,12 @@ function init(form: HTMLFormElement) {
     $('[data-done-sms]')!.hidden = !d.contact?.phone;
     $('[data-done-nosms]')!.hidden = Boolean(d.contact?.phone);
     ($('[data-done-link]') as HTMLAnchorElement).href = ticketUrl(t);
+    const telegram = $('[data-done-telegram]');
+    const telegramLink = $('[data-done-telegram-link]') as HTMLAnchorElement | null;
+    if (telegram && telegramLink) {
+      telegram.hidden = !t.telegramUrl;
+      if (t.telegramUrl) telegramLink.href = t.telegramUrl;
+    }
     done.hidden = false;
     $<HTMLElement>('#done-title')?.focus();
     window.scrollTo({ top: 0, behavior: 'smooth' });

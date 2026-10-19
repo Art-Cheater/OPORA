@@ -10,6 +10,7 @@ from flask import Response, jsonify, render_template, request
 from flask_login import current_user, login_required
 
 from app.core.audit_service import AuditService
+from app.models.base import format_local_dt
 from app.core.decorators import permission_required
 from app.models.auth.constants import PERM_AUDIT_EXPORT, PERM_AUDIT_VIEW
 from app.modules.audit.blueprint import audit_bp
@@ -84,7 +85,7 @@ def export():
     for entry in rows:
         writer.writerow(
             [
-                entry.created_at.strftime("%d.%m.%Y %H:%M:%S") if entry.created_at else "",
+                format_local_dt(entry.created_at, "%d.%m.%Y %H:%M:%S") if entry.created_at else "",
                 entry.user.full_name if entry.user else "—",
                 entry.ip_address or "",
                 AuditService.action_label(entry.action),

@@ -108,6 +108,13 @@
         </div>
     </div>
     <div class="col-12">
+        <small class="text-muted">Фотоотчет</small>
+        <div>
+            {% if photo_items %}{{ photo_items|length }} фото{% else %}Нет фотографий{% endif %}
+            <a class="ms-2" href="{{ url_for('objects.detail', object_id=obj.id, full=1) }}#photo-report">Открыть галерею</a>
+        </div>
+    </div>
+    <div class="col-12">
         <small class="text-muted">Основание для проведения работ</small>
         <div>{{ obj.notes or "—" }}</div>
     </div>

@@ -18,6 +18,7 @@ from app.models.auth.webauthn import (
 from app.models.base import ActiveRecordMixin, BaseModel, utcnow
 from app.models.communication.comment import Comment
 from app.models.communication.message import Message
+from app.models.messenger.messenger_chat_setting import MessengerChatSetting
 from app.models.messenger.messenger_conversation import MessengerConversation
 from app.models.messenger.messenger_message import MessengerMessage
 from app.models.messenger.user_presence import UserPresence
@@ -50,6 +51,7 @@ from app.models.defects.defect import Defect
 from app.models.defects.defect_category import DefectCategory
 from app.models.defects.defect_history import DefectHistory
 from app.models.defects.defect_status import DefectStatus
+from app.models.tasks.assigned_task import AssignedTask, AssignedTaskLink
 from app.models.requests.request import Request
 from app.models.requests.request_dispatcher import RequestDispatcher
 from app.models.requests.request_history import RequestHistory
@@ -120,6 +122,8 @@ __all__ = [
     "DefectCategory",
     "DefectHistory",
     "DefectStatus",
+    "AssignedTask",
+    "AssignedTaskLink",
     "Waybill",
     "WaybillHistory",
     "WaybillMember",
@@ -153,6 +157,7 @@ __all__ = [
     "Inquiry",
     "InquiryMailboxState",
     "Message",
+    "MessengerChatSetting",
     "MessengerConversation",
     "MessengerMessage",
     "UserPresence",

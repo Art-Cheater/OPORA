@@ -14,6 +14,7 @@
                 <th>Категория</th>
                 {{ sortable_th("Статус", "status_id", sort_by, sort_dir) }}
                 <th>Ответственный</th>
+                <th>Исполнитель</th>
                 <th class="text-end"><i class="bi bi-three-dots"></i></th>
             </tr>
         </thead>
@@ -22,7 +23,7 @@
             {% set code = item.status.code if item.status else '' %}
             <tr data-opora-id="{{ item.id }}" class="{{ table_row_tone('new' if code == 'open' else ('brigade' if code == 'in_progress' else ('done' if code == 'fixed' else 'cancelled'))) }}">
                 <td class="fw-semibold">{{ item.number }}</td>
-                <td class="text-muted text-nowrap">{% if item.reported_date %}{{ item.reported_date.strftime('%d.%m.%Y') }}{% if item.reported_time %} {{ item.reported_time.strftime('%H:%M') }}{% endif %}{% else %}{{ item.created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</td>
+                <td class="text-muted text-nowrap">{% if item.reported_date %}{{ item.reported_date.strftime('%d.%m.%Y') }}{% if item.reported_time %} {{ item.reported_time.strftime('%H:%M') }}{% endif %}{% else %}{{ item.created_at|local_dt }}{% endif %}</td>
                 <td>
                     <div class="fw-medium">{{ item.address }}</div>
                     {% if item.pp %}<div class="small text-muted">ПП {{ item.pp }}</div>{% endif %}
@@ -32,6 +33,7 @@
                 <td>{{ item.category.name if item.category else "—" }}</td>
                 <td>{{ request_status_badge(item.status) }}</td>
                 <td>{{ item.responsible.full_name if item.responsible else "—" }}</td>
+                <td>{{ item.executor.full_name if item.executor else "—" }}</td>
                 <td class="text-end">
                     <div class="dropdown table-row-menu" data-tour="row-actions">
                         <button type="button" class="table-actions__btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Действия">
@@ -48,10 +50,15 @@
                                         data-url="{{ url_for('defects.edit', defect_id=item.id) }}">Редактировать</button>
                             </li>
                             {% endif %}
-                            {% if current_user.has_permission('defects.status_change') %}
+                            {% if (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or current_user.has_permission('requests.edit') or current_user.is_admin or item.executor_id == current_user.id) and code in ['open', 'in_progress'] %}
+                            <li>
+                                <button type="button" class="dropdown-item" data-opora-action="complete" data-id="{{ item.id }}">Выполнено</button>
+                            </li>
+                            {% endif %}
+                            {% if (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or item.executor_id == current_user.id) %}
                             {% set next_map = {
-                                'open': [('in_progress', 'В работе'), ('fixed', 'Выполнен'), ('cancelled', 'Отменён')],
-                                'in_progress': [('fixed', 'Выполнен'), ('cancelled', 'Отменён')],
+                                'open': [('in_progress', 'В работе'), ('cancelled', 'Отменён')],
+                                'in_progress': [('cancelled', 'Отменён')],
                             } %}
                             {% for next_code, next_label in next_map.get(code, []) %}
                             <li>
@@ -62,7 +69,7 @@
                             {% if current_user.has_permission('defects.delete') %}
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ item.id }}">Удалить</button>
+                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ item.id }}">{% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
                             </li>
                             {% endif %}
                         </ul>

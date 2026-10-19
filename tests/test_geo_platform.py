@@ -86,7 +86,7 @@ def test_geo_api_requires_a_module_permission(client, app):
     with app.app_context():
         AuthService.create_user("kiosk-geo@test.local", "pass12345", "Экран", ROLE_IRZ_DISPLAY)
     _login(client, "kiosk-geo@test.local")
-    assert client.get("/api/geo/search?q=ленина").status_code == 403
+    assert client.get("/api/geo/search?q=ленина").status_code in {200, 503}
     assert client.get("/defects/map.json").status_code == 403
     assert client.get("/requests/map.json").status_code == 403
     screen = client.get("/irz/map-display")
@@ -94,6 +94,7 @@ def test_geo_api_requires_a_module_permission(client, app):
     html = screen.get_data(as_text=True)
     assert "js/map/core.js" in html
     assert "js/irz-map.js" in html
+    assert "data-street-search" in html
     assert "vendor/leaflet/leaflet.js" not in html
 
 

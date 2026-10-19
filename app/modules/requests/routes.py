@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 from datetime import datetime
@@ -63,6 +64,7 @@ from app.modules.requests.forms import (
 )
 from app.modules.requests.repositories import RequestFilter, RequestRepository
 from app.modules.requests.services import RequestPayload, RequestService
+from app.modules.requests.telegram_bridge import outcome_message, post_reply
 from app.modules.requests.workflow import (
     STATUS_NEW,
     available_actions,
@@ -357,6 +359,7 @@ def _build_filters() -> RequestFilter:
         pp=request.args.get("pp", ""),
         for_beresnev=for_beresnev_raw in {"1", "true", "on", "yes", "y"},
         hide_completed=(request.args.get("hide_completed") or "").strip().lower() in {"1", "true", "on", "yes", "y"},
+        repeats_only=(request.args.get("repeats_only") or "").strip().lower() in {"1", "true", "on", "yes", "y"},
         journal_id=request.args.get("journal_id", ""),
         status_id=request.args.get("status_id", ""),
         priority=request.args.get("priority", ""),
@@ -769,6 +772,7 @@ def create():
                     form=form,
                     form_action=url_for("requests.create"),
                     mode="create",
+                    error_message=str(exc),
                     **_cf_form(),
                 )
                 return ajax_error(str(exc), html=html)
@@ -783,19 +787,21 @@ def create():
                     form=form,
                     form_action=url_for("requests.create"),
                     mode="create",
+                    error_message=message,
                     **_cf_form(),
                 )
                 return ajax_error(message, html=html)
             flash(message, "danger")
     elif is_ajax() and request.method == "POST":
-        html = render_template(
+        message = form_errors_message(form)
+        return ajax_error(message, html=render_template(
             "requests/partials/form_modal.html",
             form=form,
             form_action=url_for("requests.create"),
             mode="create",
+            error_message=message,
             **_cf_form(),
-        )
-        return ajax_error(form_errors_message(form), html=html)
+        ))
 
     if is_ajax():
         return render_template(
@@ -925,6 +931,7 @@ def detail(request_id: uuid.UUID):
             ),
             "can_delete": can_edit_files,
             "created_at": format_local_dt(f.created_at),
+            "uploader": f.uploader.full_name if f.uploader else "",
         }
         for f in attachments
     ]
@@ -1062,12 +1069,26 @@ def edit(request_id: uuid.UUID):
 def delete(request_id: uuid.UUID):
     req = RequestRepository.get_by_id(request_id)
     if req is None:
-        return ajax_error("Заявка не найдена.", status=404)
+        if is_ajax():
+            return ajax_error("Заявка не найдена.", status=404)
+        flash("Заявка не найдена.", "danger")
+        return redirect(url_for("requests.index"))
     try:
-        RequestService.delete_request(req, current_user.id)
-        return ajax_ok("Заявка удалена.")
+        if current_user.is_admin:
+            RequestService.purge_request(req, current_user.id)
+            message = "Заявка удалена полностью."
+        else:
+            RequestService.delete_request(req, current_user.id)
+            message = "Заявка удалена."
     except ValidationError as exc:
-        return ajax_error(str(exc))
+        if is_ajax():
+            return ajax_error(str(exc))
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=request_id))
+    if is_ajax():
+        return ajax_ok(message)
+    flash(message, "success")
+    return redirect(url_for("requests.index"))
 
 
 @requests_bp.route("/<uuid:request_id>/emergency-departed", methods=["POST"])
@@ -1225,6 +1246,55 @@ def add_comment(request_id: uuid.UUID):
             errors=form.errors,
             status=422,
         )
+    return redirect(url_for("requests.detail", request_id=req.id))
+
+
+@requests_bp.route("/<uuid:request_id>/telegram", methods=["POST"])
+@login_required
+@any_permission_required(PERM_REQUESTS_EDIT, PERM_REQUESTS_DISPATCH)
+def telegram_reply(request_id: uuid.UUID):
+    req = RequestRepository.get_by_id(request_id)
+    if req is None:
+        if is_ajax():
+            return ajax_error("Заявка не найдена.", status=404)
+        flash("Заявка не найдена.", "danger")
+        return redirect(url_for("requests.index"))
+
+    text = (request.form.get("text") or "").strip()
+    if not text:
+        message = "Напишите текст ответа."
+    elif len(text) > 1000:
+        message = "Текст длиннее 1000 символов."
+    elif not (req.phone or "").strip():
+        message = "У заявки нет телефона."
+    else:
+        message = ""
+    if message:
+        if is_ajax():
+            return ajax_error(message, status=422)
+        flash(message, "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+
+    try:
+        result = post_reply(
+            req.phone or "",
+            text,
+            req.number,
+            secret=str(current_app.config.get("SECRET_KEY") or ""),
+            url=os.environ.get("TELEGRAM_WATCH_URL", "http://telegram-watch:8091/reply"),
+        )
+        message = outcome_message(result)
+    except ValidationError as exc:
+        if is_ajax():
+            return ajax_error(str(exc), status=422)
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+
+    status = "доставлено" if result.get("delivered") else "ждите, пока человек откроет бота"
+    RequestService.add_comment(req, f"Ответ в Telegram ({status}): {text}", current_user.id)
+    if is_ajax():
+        return ajax_ok(message)
+    flash(message, "success")
     return redirect(url_for("requests.detail", request_id=req.id))
 
 

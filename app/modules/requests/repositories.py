@@ -47,6 +47,7 @@ class RequestFilter:
     pp: str = ""
     for_beresnev: bool = False
     hide_completed: bool = False
+    repeats_only: bool = False
     journal_id: str = ""
     status_id: str = ""
     priority: str = ""
@@ -66,6 +67,7 @@ class RequestRepository:
         "updated_at": Request.updated_at,
         "received_at": Request.received_at,
         "number": Request.number,
+        "repeat_count": Request.repeat_count,
         "priority": Request.priority,
         "address": Request.address,
         "title": Request.title,
@@ -506,6 +508,8 @@ class RequestRepository:
             stmt = stmt.where(Request.for_beresnev.is_(True))
         if filters.hide_completed:
             stmt = stmt.where(RequestStatus.code != STATUS_COMPLETED)
+        if filters.repeats_only:
+            stmt = stmt.where(Request.repeat_count > 0)
         if filters.journal_id:
             try:
                 stmt = stmt.where(Request.journal_id == uuid.UUID(filters.journal_id))
@@ -583,6 +587,12 @@ class RequestRepository:
                 stmt = stmt.order_by(year_key.desc(), seq_key.desc(), number_key.desc())
             else:
                 stmt = stmt.order_by(year_key.asc(), seq_key.asc(), number_key.asc())
+        elif filters.sort_by == "repeat_count":
+            count = Request.repeat_count
+            if filters.sort_dir == "asc":
+                stmt = stmt.order_by(count.asc(), Request.received_at.desc().nullslast(), Request.created_at.desc())
+            else:
+                stmt = stmt.order_by(count.desc(), Request.received_at.desc().nullslast(), Request.created_at.desc())
         else:
             sort_col = cls.SORT_FIELDS.get(filters.sort_by, Request.created_at)
             sort_expr = sort_col.desc() if filters.sort_dir == "desc" else sort_col.asc()

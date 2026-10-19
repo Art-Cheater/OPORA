@@ -123,8 +123,8 @@ def test_work_orders_access(client):
     assert 'id="opsMap"' in html
     assert "js/ops-map.js" in html
     assert "vendor/leaflet/leaflet.js" not in html
-    assert "Построить маршрут" not in html
-    assert 'id="workRouteBtn"' not in html
+    assert "Построить маршрут" in html
+    assert 'id="workRouteBtn"' in html
     assert "js/ops-map.js" in html
     assert "/work-orders/plans/new" not in html
     _login(client, "executor@test.local")
@@ -157,7 +157,7 @@ def test_routing_service_returns_geojson_or_safe_unavailable(app, monkeypatch):
         assert route["geometry"]["type"] == "LineString"
         assert route["distance_m"] == 12450
         assert route["duration_s"] == 1240
-        app.config["ROUTING_BASE_URL"] = ""
+        app.config.update(ROUTING_PROVIDER="off", ROUTING_BASE_URL="")
         assert RoutingService.route([(58.603, 49.668), (58.605, 49.67)]) is None
 
 
@@ -786,9 +786,52 @@ def test_director_tracking_filters_plans(client, app):
     assert 'name="district"' in html
     assert "Нагрузка по мастерам" in html
     assert "Работы по районам" in html
+    assert f'/work-orders/plans/{created.get_json()["plan"]["id"]}' in html
 
     _login(client, "master@test.local")
     assert client.get("/work-orders/tracking/").status_code == 403
+
+
+def test_director_views_another_masters_plan_without_editing(client, app):
+    from app.modules.auth.services import AuthService
+
+    request_id, _, _, _, _ = _seed_work(app, suffix="91")
+    _login(client, "master@test.local")
+    created = client.post(
+        "/work-orders/plans/",
+        json={"items": [{"entity_type": "request", "entity_id": request_id}]},
+    )
+    assert created.status_code == 200
+    plan = created.get_json()["plan"]
+    plan_id = plan["id"]
+
+    with app.app_context():
+        AuthService.create_user("director-plans@test.local", "pass12345", "Директор планы", "director")
+
+    _login(client, "director-plans@test.local")
+    page = client.get(f"/work-orders/plans/{plan_id}")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "26-911" in html
+    assert f"/requests/{request_id}" in html
+    assert "Заявка" in html
+    assert "js-plan-complete" not in html
+    assert 'id="opsMap"' in html
+    assert 'data-kind="plan"' in html
+    assert 'id="planRouteSummary"' in html
+    assert "может быть неточной" in html
+    index = client.get("/work-orders/plans/").get_data(as_text=True)
+    assert "Планы работ" in index
+    assert plan["number"] in index
+    denied = client.post(
+        f"/work-orders/plans/{plan_id}/items/{plan_id}/complete",
+        json={},
+    )
+    assert denied.status_code == 400
+    assert "только свои" in denied.get_json()["message"]
+
+    _login(client, "dispatcher@test.local")
+    assert client.get(f"/work-orders/plans/{plan_id}").status_code == 403
 
 
 def test_request_detail_shows_only_active_master_plan(client, app):
@@ -886,6 +929,39 @@ def test_order_blank_is_saved_without_number_and_counted_for_master(client, app)
         row = next(item for item in report.by_master if item.user_id == str(master.id))
         assert row.completed >= 1
         assert row.defects_closed >= 1
+
+
+def test_plan_search_filters_and_sorts_repeat_requests(client, app):
+    request_id, extra_id, defect_id, _, _ = _seed_work(app, suffix="84")
+    with app.app_context():
+        req = db.session.get(Request, request_id)
+        extra = db.session.get(Request, extra_id)
+        req.repeat_count = 4
+        extra.repeat_count = 1
+        db.session.commit()
+    _login(client, "master@test.local")
+
+    page = client.get("/work-orders/").get_data(as_text=True)
+    assert 'name="repeats_only"' in page
+    assert 'name="sort"' in page
+    assert "Повторные заявки" in page
+    create_page = client.get("/work-orders/plans/new").get_data(as_text=True)
+    assert 'name="repeats_only"' in create_page
+    assert "Повторные заявки" in create_page
+
+    only = client.get("/work-orders/items.json?repeats_only=1&q=26-84").get_json()["items"]
+    ids = {item["id"] for item in only}
+    assert request_id in ids
+    assert extra_id in ids
+    assert defect_id not in ids
+    assert all(item["repeat_count"] > 0 for item in only)
+
+    ordered = [
+        item["id"]
+        for item in client.get("/work-orders/items.json?sort=repeats&q=26-84").get_json()["items"]
+        if item["id"] in {request_id, extra_id, defect_id}
+    ]
+    assert ordered == [request_id, extra_id, defect_id]
 
 
 

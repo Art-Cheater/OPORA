@@ -9,7 +9,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import func, select
 
 from app.extensions import db
-from app.models.base import utcnow
+from app.models.base import format_local_dt, utcnow
 from app.models.communication.notification import Notification
 from app.modules.notifications.blueprint import notifications_bp
 from app.modules.notifications.push_service import PushNotificationService
@@ -79,7 +79,7 @@ def unread_api():
             "message": row.message,
             "type": row.type,
             "link": row.link or "#",
-            "created_at": row.created_at.strftime("%d.%m.%Y %H:%M") if row.created_at else "",
+            "created_at": format_local_dt(row.created_at) if row.created_at else "",
         }
         for row in rows
     ]

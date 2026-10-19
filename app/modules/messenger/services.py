@@ -228,8 +228,85 @@ class MessengerService:
             raise NotFoundError("Файл не найден.")
         return path
 
+    @classmethod
+    def edit_message(
+        cls,
+        conversation: MessengerConversation,
+        message: MessengerMessage,
+        *,
+        user_id: uuid.UUID,
+        body: str | None,
+    ) -> MessengerMessage:
+        if message.sender_id != user_id:
+            raise ValidationError("Можно изменить только своё сообщение.")
+        text = (body or "").strip()
+        if len(text) > 8000:
+            raise ValidationError("Сообщение слишком длинное.")
+        if not text and not message.has_attachment and not message.has_card:
+            raise ValidationError("Текст сообщения не может быть пустым.")
+        now = datetime.now(timezone.utc)
+        message.body = text or None
+        message.edited_at = now
+        message.updated_by = user_id
+        if MessengerRepository.latest_message_id(conversation.id) == message.id:
+            conversation.last_message_preview = cls._preview(text or None, message.file_name, message.card_title)
+            conversation.updated_by = user_id
+        db.session.commit()
+        return MessengerRepository.get_message(message.id) or message
+
+    @classmethod
+    def pin_message(
+        cls,
+        conversation: MessengerConversation,
+        message: MessengerMessage,
+        *,
+        user_id: uuid.UUID,
+        pinned: bool,
+    ) -> MessengerMessage:
+        if message.conversation_id != conversation.id:
+            raise NotFoundError("Сообщение не найдено.")
+        if pinned:
+            if message.pinned_at is None and MessengerRepository.pinned_count(conversation.id) >= 5:
+                raise ValidationError("Можно закрепить не больше 5 сообщений.")
+            message.pinned_at = datetime.now(timezone.utc)
+            message.pinned_by = user_id
+        else:
+            message.pinned_at = None
+            message.pinned_by = None
+        message.updated_by = user_id
+        db.session.commit()
+        return MessengerRepository.get_message(message.id) or message
+
+    @classmethod
+    def set_background(
+        cls,
+        conversation: MessengerConversation,
+        *,
+        user_id: uuid.UUID,
+        background: str,
+        scope: str,
+    ) -> str:
+        from app.modules.messenger.backgrounds import CHAT_BACKGROUNDS
+
+        key = (background or "").strip()
+        if key not in CHAT_BACKGROUNDS:
+            raise ValidationError("Такой фон недоступен.")
+        if scope == "all":
+            MessengerRepository.clear_chat_background_overrides(user_id)
+            MessengerRepository.save_chat_background(user_id, None, key)
+        else:
+            MessengerRepository.save_chat_background(user_id, conversation.id, key)
+        db.session.commit()
+        return MessengerRepository.chat_background(user_id, conversation.id)
+
     @staticmethod
-    def heartbeat(user_id: uuid.UUID) -> None:
-        MessengerRepository.touch_presence(user_id)
+    def heartbeat(user_id: uuid.UUID, client_id: str | None = None) -> None:
+        MessengerRepository.touch_presence(user_id, client_id=client_id)
         if db.session.new or db.session.dirty:
+            db.session.commit()
+
+    @staticmethod
+    def go_offline(user_id: uuid.UUID, client_id: str | None = None) -> None:
+        MessengerRepository.mark_offline(user_id, client_id=client_id)
+        if db.session.dirty:
             db.session.commit()

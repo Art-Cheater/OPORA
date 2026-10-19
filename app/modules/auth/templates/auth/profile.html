@@ -29,7 +29,7 @@
                 {% if current_user.last_login_at %}
                 <div class="profile-meta">
                     Последний вход:<br>
-                    <strong>{{ current_user.last_login_at.strftime('%d.%m.%Y %H:%M') }}</strong>
+                    <strong>{{ current_user.last_login_at|local_dt }}</strong>
                 </div>
                 {% endif %}
             </div>
@@ -176,7 +176,7 @@
                     <tbody>
                         {% for log in login_logs %}
                         <tr>
-                            <td class="text-muted">{{ log.created_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                            <td class="text-muted">{{ log.created_at|local_dt('%d.%m.%Y %H:%M:%S') }}</td>
                             <td>{{ log.ip_address or '—' }}</td>
                             <td>{{ success_badge(log.success) }}</td>
                             <td class="text-muted">{{ log.failure_reason or '—' }}</td>

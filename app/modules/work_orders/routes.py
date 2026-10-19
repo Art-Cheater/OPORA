@@ -34,7 +34,6 @@ from app.models.maps.work_map_point import WorkMapPoint
 from app.models.work_plans.work_plan import WorkPlan
 from app.models.work_plans.work_plan_item import WorkPlanItem
 from app.modules.defects.services import DefectService
-from app.modules.defects.workflow import STATUS_FIXED
 from app.modules.requests.repositories import RequestRepository
 from app.modules.requests.services import RequestService
 from app.modules.waybills.services import WaybillService
@@ -61,6 +60,8 @@ def _filters_from_request() -> WorkOrderFilter:
         "requests": "request",
         "defect": "defect",
         "defects": "defect",
+        "task": "task",
+        "tasks": "task",
         "villages": "villages",
         "village": "villages",
     }
@@ -80,6 +81,8 @@ def _filters_from_request() -> WorkOrderFilter:
         ),
         work_date=request.args.get("date") or "",
         active_only=active_raw not in {"0", "false", "no"},
+        repeats_only=(request.args.get("repeats_only") or "").strip().lower() in {"1", "true", "on", "yes", "y"},
+        sort_by="repeats" if (request.args.get("sort") or "").strip().lower() == "repeats" else "number",
     )
 
 
@@ -236,7 +239,7 @@ def complete_defect(defect_id: uuid.UUID):
     if item is None or item.deleted_at is not None:
         return ajax_error("Дефект не найден.", status=404)
     try:
-        DefectService.change_status(item, STATUS_FIXED, current_user.id, comment="Дефект отмечен выполненным")
+        DefectService.complete_defect(item, current_user.id, comment="Дефект отмечен выполненным")
         return ajax_ok(
             "Дефект отмечен выполненным.",
             item=WorkOrderService.serialize_defect_queue_item(item, current_user),
@@ -250,11 +253,13 @@ def complete_defect(defect_id: uuid.UUID):
 @login_required
 @permission_required(PERM_WAYBILLS_VIEW)
 def plans_index():
+    sees_all_plans = WorkPlanService.can_view_others(current_user)
     return render_template(
         "work_orders/plans_index.html",
-        plans=WorkPlanService.my_plans(current_user),
+        plans=WorkPlanService.my_plans(current_user, include_others=sees_all_plans),
         can_manage_plans=current_user.has_permission(PERM_WAYBILLS_EDIT),
         can_track_plans=_can_track_plans(),
+        sees_all_plans=sees_all_plans,
     )
 
 
@@ -328,7 +333,12 @@ def plans_create():
 @login_required
 @permission_required(PERM_WAYBILLS_VIEW)
 def plans_json():
-    return jsonify({"plans": WorkPlanService.my_plans(current_user)})
+    return jsonify({
+        "plans": WorkPlanService.my_plans(
+            current_user,
+            include_others=WorkPlanService.can_view_others(current_user),
+        )
+    })
 
 
 @work_orders_bp.route("/plans/draft", methods=["POST"])
@@ -346,12 +356,22 @@ def plans_draft():
 @permission_required(PERM_WAYBILLS_VIEW)
 def plan_detail_json(plan_id: uuid.UUID):
     try:
-        plan = WorkPlanService.get_owned(plan_id, current_user)
+        plan = WorkPlanService.get_readable(plan_id, current_user)
         return jsonify(WorkPlanService.serialize_plan(plan, current_user))
     except NotFoundError as exc:
         return ajax_error(str(exc), status=404)
     except ValidationError as exc:
         return ajax_error(str(exc), status=403)
+
+
+def _entity_page_url(entity_type: str | None, entity_id: str | None) -> str:
+    if not entity_id:
+        return ""
+    if entity_type == "defect":
+        return f"/defects/{entity_id}"
+    if entity_type == "task":
+        return f"/tasks/{entity_id}"
+    return f"/requests/{entity_id}"
 
 
 @work_orders_bp.route("/plans/<uuid:plan_id>/map.json")
@@ -360,7 +380,7 @@ def plan_detail_json(plan_id: uuid.UUID):
 def plan_map_json(plan_id: uuid.UUID):
     """Точки сохранённого плана в совместимом map JSON."""
     try:
-        plan = WorkPlanService.get_owned(plan_id, current_user)
+        plan = WorkPlanService.get_readable(plan_id, current_user)
     except NotFoundError as exc:
         return ajax_error(str(exc), status=404)
     except ValidationError as exc:
@@ -370,11 +390,27 @@ def plan_map_json(plan_id: uuid.UUID):
         {
             "id": item["entity_id"], "type": item["entity_type"], "number": item["number"],
             "address": item.get("address"), "lat": item.get("lat"), "lng": item.get("lng"),
-            "status": item.get("status"), "pp": item.get("pp"), "in_plan": True, "color": "green",
+            "status": item.get("status"), "status_code": item.get("status_code"), "pp": item.get("pp"),
+            "in_plan": True, "result": item.get("result"),
+            "url": _entity_page_url(item.get("entity_type"), item.get("entity_id")),
+            "routable": item.get("result") != "excluded",
         }
         for item in payload["items"] if item.get("lat") is not None and item.get("lng") is not None
     ]
-    return jsonify({"points": points, "without_coordinates": payload["total"] - len(points)})
+    body = {"points": points, "without_coordinates": payload["total"] - len(points)}
+    routable = [point for point in points if point.get("routable") is not False]
+    if len(routable) >= 2:
+        from app.core.routing import RoutingError, RoutingService
+
+        try:
+            route = RoutingService.build_route([(point["lat"], point["lng"]) for point in routable])
+        except RoutingError as exc:
+            body["route_error"] = exc.message
+        else:
+            body["geometry"] = route["geometry"]
+            body["distance_m"] = route["distance_m"]
+            body["duration_s"] = route["duration_s"]
+    return jsonify(body)
 
 
 @work_orders_bp.route("/plans/<uuid:plan_id>")
@@ -384,16 +420,17 @@ def plan_page(plan_id: uuid.UUID):
     from app.modules.requests.districts import district_choices
 
     try:
-        plan = WorkPlanService.get_owned(plan_id, current_user)
+        plan = WorkPlanService.get_readable(plan_id, current_user)
     except NotFoundError:
         abort(404)
     except ValidationError:
         abort(403)
+    owns_plan = plan.master_id == current_user.id
     payload = WorkPlanService.serialize_plan(plan, current_user)
     order_blank = OrderBlankService.for_plan(plan.id)
     percent = int(round((payload["done"] + payload["excluded"]) * 100 / payload["total"])) if payload["total"] else 0
     report_recipients = []
-    can_use_report = current_user.has_permission(PERM_MESSENGER_USE)
+    can_use_report = owns_plan and current_user.has_permission(PERM_MESSENGER_USE)
     if can_use_report:
         from app.modules.messenger.repositories import MessengerRepository
 
@@ -408,8 +445,8 @@ def plan_page(plan_id: uuid.UUID):
         works=payload["items"],
         percent=percent,
         exclude_reasons=EXCLUDE_REASONS,
-        can_manage_plans=current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] == "in_progress",
-        can_create_order=current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] in {"in_progress", "completed"},
+        can_manage_plans=owns_plan and current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] == "in_progress",
+        can_create_order=owns_plan and current_user.has_permission(PERM_WAYBILLS_EDIT) and payload["status"] in {"in_progress", "completed"},
         can_use_report=can_use_report,
         order_blank=order_blank,
         order_fields=OrderBlankService.fields_of(order_blank),
@@ -471,6 +508,13 @@ def download_saved_order(blank_id: uuid.UUID):
             if req is None:
                 abort(404)
             content = OrderBlankService.workbook_for_request(blank, req)
+        elif blank.defect_id:
+            from app.modules.defects.repositories import DefectRepository
+
+            defect = DefectRepository.get_by_id(blank.defect_id)
+            if defect is None:
+                abort(404)
+            content = OrderBlankService.workbook_for_defect(blank, defect)
         else:
             abort(404)
     except ValueError as exc:
@@ -560,13 +604,15 @@ def plan_add_item(plan_id: uuid.UUID):
     payload = request.get_json(silent=True) or request.form
     entity_type = (payload.get("entity_type") or "").strip()
     entity_id = _uuid_or_none(payload.get("entity_id"))
-    if entity_id is None or entity_type not in {"request", "defect"}:
-        return ajax_error("Выберите заявку или дефект.")
+    if entity_id is None or entity_type not in {"request", "defect", "task"}:
+        return ajax_error("Выберите заявку, дефект или задачу.")
     try:
         plan = WorkPlanService.get_owned(plan_id, current_user)
         WorkPlanService.add_item(plan, entity_type=entity_type, entity_id=entity_id, user=current_user)
         plan = WorkPlanService.get_owned(plan_id, current_user)
-        related = WorkPlanService.related_works(entity_type=entity_type, entity_id=entity_id, plan=plan)
+        related = WorkPlanService.related_works(
+            entity_type=entity_type, entity_id=entity_id, plan=plan, user=current_user
+        )
         return ajax_ok(
             "Добавлено в план.",
             plan=WorkPlanService.serialize_plan(plan, current_user),
@@ -671,7 +717,12 @@ def download_exclusion_attachment(item_id: uuid.UUID, attachment_id: uuid.UUID):
     item = db.session.get(WorkPlanItem, item_id)
     if item is None or item.deleted_at is not None:
         abort(404)
-    WorkPlanService.get_owned(item.plan_id, current_user)
+    try:
+        WorkPlanService.get_readable(item.plan_id, current_user)
+    except NotFoundError:
+        abort(404)
+    except ValidationError:
+        abort(403)
     attachment = db.session.get(Attachment, attachment_id)
     if (
         attachment is None
@@ -715,6 +766,7 @@ def related_json():
                 plan=plan,
                 extra_skip_requests=extra_skip_requests,
                 extra_skip_defects=extra_skip_defects,
+                user=current_user,
             )
         )
     except (NotFoundError, ValidationError):

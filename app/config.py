@@ -279,9 +279,10 @@ class Config:
     MAP_MIN_ZOOM = _env_float("MAP_MIN_ZOOM", 8)
     MAP_MAX_ZOOM = _env_float("MAP_MAX_ZOOM", 20)
     MAP_ENTRANCE_MIN_ZOOM = _env_float("MAP_ENTRANCE_MIN_ZOOM", 17)
-    # Routing выключен, пока production явно не укажет provider и внутренний URL.
-    ROUTING_PROVIDER = os.getenv("ROUTING_PROVIDER", "").strip().lower()
-    ROUTING_BASE_URL = os.getenv("ROUTING_BASE_URL", "").strip()
+    # По умолчанию дорогу считает публичный OSRM. Свой Valhalla задаётся в .env.
+    # ROUTING_PROVIDER=off выключает маршруты, не подменяя их прямой линией.
+    ROUTING_PROVIDER = os.getenv("ROUTING_PROVIDER", "osrm").strip().lower()
+    ROUTING_BASE_URL = os.getenv("ROUTING_BASE_URL", "https://router.project-osrm.org").strip()
     VALHALLA_BASE_URL = os.getenv("VALHALLA_BASE_URL", "").strip()
     ROUTING_TIMEOUT_SECONDS = float(os.getenv("ROUTING_TIMEOUT_SECONDS", "8"))
     ROUTING_RETRIES = int(os.getenv("ROUTING_RETRIES", "1"))
@@ -357,6 +358,10 @@ class TestingConfig(Config):
     TESTING = True
     DEBUG = True
     WTF_CSRF_ENABLED = False
+    # Тесты не ходят в публичный OSRM. Пустые значения — маршруты выключены.
+    ROUTING_PROVIDER = ""
+    ROUTING_BASE_URL = ""
+    VALHALLA_BASE_URL = ""
     # Тесты не читают production origin из окружения разработчика.
     WEBAUTHN_RP_ID = "localhost"
     WEBAUTHN_RP_NAME = "ОПОРА"

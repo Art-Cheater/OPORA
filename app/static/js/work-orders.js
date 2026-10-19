@@ -30,6 +30,9 @@ window.OporaWorkOrders = {
     let plan = { stops: [], editable: true, status: null };
     let nearbyHits = [];
     let lastAdded = null;
+    let routeFetch = null;
+    let routeTimer = 0;
+    let routeSeq = 0;
 
     function headers(json) {
       const result = { "X-Requested-With": "XMLHttpRequest", Accept: "application/json" };
@@ -60,6 +63,8 @@ window.OporaWorkOrders = {
       if (q) params.set("q", q);
       if (district) params.set("district", district);
       if (kind && kind !== "all") params.set("kind", kind);
+      if (filterForm?.repeats_only?.checked) params.set("repeats_only", "1");
+      if ((filterForm?.sort?.value || "") === "repeats") params.set("sort", "repeats");
       return params;
     }
 
@@ -83,6 +88,11 @@ window.OporaWorkOrders = {
       return `<button type="button" class="js-add" data-type="${escapeHtml(type)}" data-id="${escapeHtml(id)}">Добавить</button>`;
     }
 
+    function repeatMark(item) {
+      const count = Number(item.repeat_count || 0);
+      return count > 0 ? ` ×${count}` : "";
+    }
+
     function renderItems(items) {
       if (!itemsBox) return;
       if (!items.length) {
@@ -95,7 +105,7 @@ window.OporaWorkOrders = {
           const already = item.in_plan || inPlan(type, item.id);
           return `<article class="workbench-hit">
             <div class="workbench-hit__body">
-              <strong>${typeDot(type)} ${typeLabel(type, item.number)}</strong>
+              <strong>${typeDot(type)} ${typeLabel(type, item.number)}${repeatMark(item)}</strong>
               <small>${escapeHtml(item.address || "")}${item.pp ? ` · ПП ${escapeHtml(item.pp)}` : ""}</small>
             </div>
             ${addButton(type, item.id, already)}
@@ -110,7 +120,7 @@ window.OporaWorkOrders = {
       // A multi-point marker has a synthetic point id; mutations still target
       // the single Request/Defect entity.
       const id = item.entity_id || item.id;
-      detailBox.innerHTML = `<article class="workbench-hit workbench-hit--detail"><div class="workbench-hit__body"><strong>${typeDot(type)} ${typeLabel(type, item.number)}</strong><small>${escapeHtml(item.address || "Адрес не указан")}</small><small>ПП: ${escapeHtml(item.pp || "не указан")} · Район: ${escapeHtml(item.district || "не указан")} · Статус: ${escapeHtml(item.status || "не указан")}</small>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><div class="workbench-detail__actions"><a class="btn btn-outline-secondary btn-sm" href="${escapeHtml(item.url || "#")}">Открыть ${type === "defect" ? "дефект" : "заявку"}</a>${addButton(type, id, item.in_plan || inPlan(type, id))}</div></article>`;
+      detailBox.innerHTML = `<article class="workbench-hit workbench-hit--detail"><div class="workbench-hit__body"><strong>${typeDot(type)} ${typeLabel(type, item.number)}${repeatMark(item)}</strong><small>${escapeHtml(item.address || "Адрес не указан")}</small><small>ПП: ${escapeHtml(item.pp || "не указан")} · Район: ${escapeHtml(item.district || "не указан")} · Статус: ${escapeHtml(item.status || "не указан")}</small>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ""}</div><div class="workbench-detail__actions"><a class="btn btn-outline-secondary btn-sm" href="${escapeHtml(item.url || "#")}">Открыть ${type === "defect" ? "дефект" : "заявку"}</a>${addButton(type, id, item.in_plan || inPlan(type, id))}</div></article>`;
     }
 
     function renderNearby(hits, summary) {
@@ -134,7 +144,7 @@ window.OporaWorkOrders = {
           const badges = `${reason ? `<span class="workbench-nearby-badge">${escapeHtml(reason)}</span>` : ""}${dist ? `<span class="workbench-distance-badge" title="${reason.includes("≈") ? "Приблизительное расстояние по прямой" : "Расстояние до выбранной работы"}">${escapeHtml(dist)}</span>` : ""}`;
           return `<article class="workbench-hit">
             <div class="workbench-hit__body">
-              <strong>${typeDot(type)} ${typeLabel(type, item.number)}</strong>
+              <strong>${typeDot(type)} ${typeLabel(type, item.number)}${repeatMark(item)}</strong>
               <small>${escapeHtml(item.address || "")}</small>
             </div>
             <div class="workbench-nearby-actions">${badges}${addButton(type, id, already)}</div>
@@ -172,6 +182,8 @@ window.OporaWorkOrders = {
       // Любое изменение состава делает ранее построенную геометрию неактуальной.
       window.OporaOpsMap?.clearRoute?.();
       renderPlan();
+      window.clearTimeout(routeTimer);
+      routeTimer = window.setTimeout(() => buildPlanRoute(false), 250);
     }
 
     function refreshMap({ fit = false } = {}) {
@@ -334,19 +346,38 @@ window.OporaWorkOrders = {
       list.hidden = !stops.length;
     }
 
-    routeBtn?.addEventListener("click", () => {
-      if (routeBtn.disabled) return;
-      const initialLabel = routeBtn.textContent;
-      routeBtn.disabled = true;
-      routeBtn.setAttribute("aria-busy", "true");
-      routeBtn.textContent = "Строим маршрут…";
-      fetch(root.dataset.routeUrl, { method: "POST", headers: headers(true), body: JSON.stringify({}) })
+    function roadGeometry(geometry) {
+      if (!geometry || !Array.isArray(geometry.coordinates)) return false;
+      if (geometry.type === "LineString") return geometry.coordinates.length > 1;
+      if (geometry.type === "MultiLineString") return geometry.coordinates.some((line) => Array.isArray(line) && line.length > 1);
+      return false;
+    }
+
+    function buildPlanRoute(manual) {
+      const seq = ++routeSeq;
+      const ready = (plan.stops || []).filter((stop) => stop.lat != null && stop.lng != null).length;
+      if (ready < 2) {
+        routeFetch?.abort();
+        const routeList = document.getElementById("workRouteList");
+        if (routeList) { routeList.replaceChildren(); routeList.hidden = true; }
+        return;
+      }
+      const initialLabel = routeBtn?.textContent || "Построить маршрут";
+      if (routeBtn && manual) {
+        routeBtn.disabled = true;
+        routeBtn.setAttribute("aria-busy", "true");
+        routeBtn.textContent = "Строим маршрут…";
+      }
+      routeFetch?.abort();
+      routeFetch = new AbortController();
+      fetch(root.dataset.routeUrl, { method: "POST", headers: headers(true), body: JSON.stringify({}), signal: routeFetch.signal })
         .then((res) => res.json())
         .then((data) => {
+          if (seq !== routeSeq) return;
           const count = (data.points || []).filter((point) => point.lat != null && point.lng != null).length;
           const excluded = Array.isArray(data.excluded) ? data.excluded : [];
           const geometry = data.geometry || data.route?.geometry;
-          const hasRoadGeometry = ["LineString", "MultiLineString"].includes(geometry?.type) && Array.isArray(geometry.coordinates) && geometry.coordinates.length > 1;
+          const hasRoadGeometry = roadGeometry(geometry);
           if (!data.ok || count < 2 || !hasRoadGeometry) {
             window.OporaOpsMap?.clearRoute?.();
             const routeList = document.getElementById("workRouteList");
@@ -355,21 +386,32 @@ window.OporaWorkOrders = {
             toast((data.message || (count < 2 ? "Для маршрута нужно минимум две точки с координатами." : "Не удалось построить дорожный маршрут.")) + missingText, false);
           } else {
             window.OporaOpsMap?.init?.();
-            window.OporaOpsMap?.setRoute?.(data.points || [], geometry);
+            window.OporaOpsMap?.setRoute?.(data.points || [], geometry, data);
             renderRoute(data);
-            const distance = Number(data.distance_m || data.route?.distance_m || 0);
-            const duration = Number(data.duration_s || data.route?.duration_s || 0);
-            const meta = `${distance ? ` · ${(distance / 1000).toFixed(1).replace('.', ',')} км` : ""}${duration ? ` · ${Math.ceil(duration / 60)} мин.` : ""}`;
-            const missingText = excluded.length ? ` Не вошли в маршрут без координат: ${excluded.map((item) => `№${item.number || "—"}`).join(", ")}.` : "";
-            toast(`Маршрут построен по ${count} точкам.${meta}${missingText}`);
+            if (manual) {
+              const distance = Number(data.distance_m || data.route?.distance_m || 0);
+              const duration = Number(data.duration_s || data.route?.duration_s || 0);
+              const meta = `${distance ? ` · ${(distance / 1000).toFixed(1).replace('.', ',')} км` : ""}${duration ? ` · ${Math.ceil(duration / 60)} мин.` : ""}`;
+              const missingText = excluded.length ? ` Не вошли в маршрут без координат: ${excluded.map((item) => `№${item.number || "—"}`).join(", ")}.` : "";
+              toast(`Маршрут построен по ${count} точкам.${meta}${missingText}`);
+            }
           }
         })
-        .catch(() => toast("Не удалось построить маршрут.", false))
+        .catch((error) => {
+          if (error.name === "AbortError") return;
+          if (manual) toast("Не удалось построить маршрут.", false);
+        })
         .finally(() => {
+          if (seq !== routeSeq || !routeBtn) return;
           routeBtn.disabled = plan.stops.filter((stop) => stop.lat != null && stop.lng != null).length < 2;
           routeBtn.removeAttribute("aria-busy");
-          routeBtn.textContent = initialLabel;
+          routeBtn.textContent = initialLabel === "Строим маршрут…" ? "Построить маршрут" : initialLabel;
         });
+    }
+
+    routeBtn?.addEventListener("click", () => {
+      if (routeBtn.disabled) return;
+      buildPlanRoute(true);
     });
 
     root.addEventListener("opora:add-to-plan", (event) => {

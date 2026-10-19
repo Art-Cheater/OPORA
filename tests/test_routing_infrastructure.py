@@ -106,6 +106,26 @@ def test_check_routing_hides_connection_traceback(app, monkeypatch):
     assert "Traceback" not in result.output
 
 
+def test_public_osrm_is_the_default_and_nearby_does_not_call_it(app, monkeypatch):
+    from app.core.routing import RoutingService
+    import app.core.routing as routing
+
+    def explode(*_args, **_kwargs):
+        raise AssertionError("поиск работ рядом не должен вызывать публичный OSRM")
+
+    with app.app_context():
+        app.config.update(ROUTING_PROVIDER="osrm", ROUTING_BASE_URL="", VALHALLA_BASE_URL="")
+        assert RoutingService.is_configured() is True
+        assert RoutingService._base_url() == "https://router.project-osrm.org"
+        monkeypatch.setattr(routing, "urlopen", explode)
+        assert RoutingService.route_distance((58.60, 49.66), (58.61, 49.67)) is None
+
+        app.config.update(ROUTING_PROVIDER="valhalla", ROUTING_BASE_URL="https://router.project-osrm.org", VALHALLA_BASE_URL="http://valhalla:8002")
+        assert RoutingService._base_url() == "http://valhalla:8002"
+        app.config.update(ROUTING_PROVIDER="off", ROUTING_BASE_URL="https://router.project-osrm.org", VALHALLA_BASE_URL="")
+        assert RoutingService.is_configured() is False
+
+
 def test_routing_uses_primary_url_and_never_fakes_a_straight_line(app):
     from app.core.routing import RoutingError, RoutingService
 

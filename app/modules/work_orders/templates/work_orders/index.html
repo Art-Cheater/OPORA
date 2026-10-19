@@ -67,6 +67,17 @@
                         <option value="villages">Из деревень</option>
                     </select>
                 </label>
+                <label>
+                    <span>Сортировка</span>
+                    <select name="sort">
+                        <option value="number">По номеру</option>
+                        <option value="repeats">Повторные заявки</option>
+                    </select>
+                </label>
+                <label class="workbench-filters__check">
+                    <input type="checkbox" name="repeats_only" value="1">
+                    <span>Повторные заявки</span>
+                </label>
                 <button type="submit">Поиск</button>
             </form>
             <div id="workDetail" class="workbench-detail">
@@ -78,8 +89,10 @@
     <section class="workbench__plan card">
         <h2>Мой план работ</h2>
         <div id="workPlan" class="workbench-plan"></div>
+        <ul id="workRouteList" class="workbench-route" hidden></ul>
         <div class="workbench__plan-actions">
             <button type="button" class="btn btn-outline-secondary" id="workFitBtn">Показать все</button>
+            <button type="button" class="btn btn-outline-secondary" id="workRouteBtn" disabled>Построить маршрут</button>
             {% if can_edit_plan %}
             <button type="button" class="btn btn-primary" id="workSaveBtn" disabled>Создать план</button>
             {% endif %}

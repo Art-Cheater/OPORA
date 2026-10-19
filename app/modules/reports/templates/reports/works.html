@@ -1,0 +1,79 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+
+{% block title %}Отчёты по работам — {{ app_name }}{% endblock %}
+
+{% block page_header %}
+{% call page_header("Отчёты по работам", period_label, "list-check") %}{% endcall %}
+{% endblock %}
+
+{% block content %}
+{% include "reports/partials/nav.html" %}
+<form method="get" class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-3">
+                {{ form.assignee_id.label(class="form-label") }}
+                {{ form.assignee_id(class="form-select") }}
+            </div>
+            <div class="col-md-2">
+                {{ form.source.label(class="form-label") }}
+                {{ form.source(class="form-select") }}
+            </div>
+            <div class="col-md-2">
+                {{ form.status.label(class="form-label") }}
+                {{ form.status(class="form-select") }}
+            </div>
+            <div class="col-md-2">
+                {{ form.period.label(class="form-label") }}
+                {{ form.period(class="form-select") }}
+            </div>
+            <div class="col-md-3">
+                {{ form.date_from.label(class="form-label") }}
+                {{ form.date_from(class="form-control", type="date") }}
+            </div>
+            <div class="col-md-3">
+                {{ form.date_to.label(class="form-label") }}
+                {{ form.date_to(class="form-control", type="date") }}
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-primary" type="submit">Показать</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Задача</th>
+                    <th>Сотрудник</th>
+                    <th>Тип</th>
+                    <th>Статус</th>
+                    <th>Срок</th>
+                    <th>Отчёт</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task, due_label in rows %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('tasks.detail', task_id=task.id) }}">{{ task.number }}</a>
+                        <div class="small text-muted">{{ task.title }}</div>
+                    </td>
+                    <td>{{ task.assignee.full_name if task.assignee else "—" }}</td>
+                    <td>{{ source_labels.get(task.source, task.source) }}</td>
+                    <td>{{ status_labels.get(task.status, task.status) }}</td>
+                    <td>{{ due_label }}</td>
+                    <td>{{ task.completion_note or "—" }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-muted">Задач по этому фильтру нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

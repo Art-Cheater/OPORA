@@ -348,6 +348,7 @@ html[data-theme="dark"] {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  position: relative;
 }
 
 .tg-chat__header {
@@ -867,9 +868,10 @@ html[data-theme="dark"] {
 
 .tg-card-picker__tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   flex: 1;
+  overflow-x: auto;
 }
 
 .tg-card-picker__tab {
@@ -880,6 +882,7 @@ html[data-theme="dark"] {
   padding: 4px 10px;
   font-size: 12px;
   cursor: pointer;
+  flex: 0 0 auto;
 }
 
 .tg-card-picker__tab.is-active {
@@ -938,6 +941,315 @@ html[data-theme="dark"] {
 .tg-msg--highlight .tg-bubble {
   outline: 2px solid var(--tg-accent);
   outline-offset: 2px;
+}
+
+.tg-chat__peer {
+  min-width: 0;
+  flex: 1;
+}
+
+.tg-chat__tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tg-chat__tool {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tg-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tg-chat__tool:hover,
+.tg-chat__tool.is-active {
+  background: var(--tg-hover);
+  color: var(--tg-accent);
+}
+
+.tg-pinbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--tg-sidebar-bg);
+  border-bottom: 1px solid var(--tg-sidebar-border);
+}
+
+.tg-pinbar__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--tg-text);
+  text-align: left;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.tg-pinbar__main i {
+  color: var(--tg-accent);
+}
+
+.tg-pinbar__main span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.tg-pinbar__unpin {
+  border: none;
+  background: transparent;
+  color: var(--tg-text-muted);
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.tg-pinlist {
+  background: var(--tg-sidebar-bg);
+  border-bottom: 1px solid var(--tg-sidebar-border);
+  max-height: 180px;
+  overflow: auto;
+}
+
+.tg-pinlist__item {
+  display: flex;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 8px 14px;
+  cursor: pointer;
+  color: var(--tg-text);
+  font-size: 13px;
+}
+
+.tg-pinlist__item:hover {
+  background: var(--tg-hover);
+}
+
+.tg-chat-search,
+.tg-gallery,
+.tg-bg-picker {
+  position: absolute;
+  z-index: 5;
+  background: var(--tg-sidebar-bg);
+  border: 1px solid var(--tg-sidebar-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.tg-chat-search {
+  top: 58px;
+  left: 12px;
+  right: 12px;
+  border-radius: 12px;
+  padding: 8px;
+}
+
+.tg-chat-search__input {
+  width: calc(100% - 40px);
+  border: none;
+  background: var(--tg-input-bg);
+  color: var(--tg-text);
+  border-radius: 8px;
+  padding: 8px 10px;
+  outline: none;
+}
+
+.tg-chat-search__results {
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 6px;
+}
+
+.tg-chat-search__hit {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--tg-text);
+}
+
+.tg-chat-search__hit:hover {
+  background: var(--tg-hover);
+}
+
+.tg-chat-search__hit small {
+  display: block;
+  color: var(--tg-text-muted);
+}
+
+.tg-gallery,
+.tg-bg-picker {
+  top: 58px;
+  right: 12px;
+  width: min(420px, calc(100% - 24px));
+  border-radius: 12px;
+  padding: 10px 12px 12px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+}
+
+.tg-gallery__head,
+.tg-bg-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.tg-gallery__tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tg-gallery__tab {
+  border: none;
+  background: var(--tg-hover);
+  color: var(--tg-text);
+  border-radius: 14px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.tg-gallery__tab.is-active {
+  background: var(--tg-accent);
+  color: #fff;
+}
+
+.tg-gallery__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.tg-gallery__grid img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--tg-hover);
+}
+
+.tg-gallery__file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+  color: var(--tg-accent);
+  text-decoration: none;
+  border-bottom: 1px solid var(--tg-sidebar-border);
+}
+
+.tg-bg-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.tg-bg-swatch {
+  border: 2px solid transparent;
+  border-radius: 10px;
+  height: 54px;
+  cursor: pointer;
+  color: #243042;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tg-bg-swatch.is-active {
+  border-color: var(--tg-accent);
+}
+
+.tg-bg-picker__all {
+  margin-top: 10px;
+  width: 100%;
+  border: none;
+  background: var(--tg-hover);
+  color: var(--tg-text);
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.tg-messages[data-bg="dots"] {
+  background-color: #e7eef6;
+  background-image: radial-gradient(rgba(51, 144, 236, 0.28) 1.1px, transparent 1.1px);
+  background-size: 16px 16px;
+}
+
+.tg-messages[data-bg="grid"] {
+  background-color: #eef2f6;
+  background-image:
+    linear-gradient(rgba(51, 144, 236, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(51, 144, 236, 0.12) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.tg-messages[data-bg="paper"] {
+  background-color: #f4efe4;
+  background-image: none;
+}
+
+.tg-messages[data-bg="mint"] {
+  background-color: #e5f6ee;
+  background-image: none;
+}
+
+.tg-messages[data-bg="sky"] {
+  background-color: #e3f1fb;
+  background-image: none;
+}
+
+.tg-messages[data-bg="sand"] {
+  background-color: #f8ead3;
+  background-image: none;
+}
+
+.tg-messages[data-bg="night"] {
+  background-color: #1c2430;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+html[data-theme="dark"] .tg-messages[data-bg="dots"],
+html[data-theme="dark"] .tg-messages[data-bg="grid"] {
+  background-color: #121820;
+}
+
+html[data-theme="dark"] .tg-messages[data-bg="paper"] { background-color: #2a261f; }
+html[data-theme="dark"] .tg-messages[data-bg="mint"] { background-color: #173028; }
+html[data-theme="dark"] .tg-messages[data-bg="sky"] { background-color: #163044; }
+html[data-theme="dark"] .tg-messages[data-bg="sand"] { background-color: #3a2e22; }
+
+.tg-bubble__edited {
+  font-style: italic;
+}
+
+.tg-msg__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 @media (max-width: 991px) {

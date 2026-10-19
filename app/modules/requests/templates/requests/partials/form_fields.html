@@ -1,5 +1,8 @@
 {% from "macros/forms.html" import modal_field, form_errors_alert with context %}
 {% from "macros/custom_fields.html" import custom_fields_form with context %}
+{% if error_message %}
+<div class="alert alert-danger py-2 px-3 small mb-3" role="alert">{{ error_message }}</div>
+{% endif %}
 {{ form_errors_alert(form) }}
 <div class="row g-3">
     {{ modal_field(form.number, col=4, module='requests') }}

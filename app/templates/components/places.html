@@ -20,6 +20,8 @@
      'active': (ep.startswith('work_orders.') or ep.startswith('waybills.')) and ep != 'work_orders.tracking'},
     {'label': 'Отслеживание работы', 'url': url_for('work_orders.tracking'), 'tour': '', 'icon': 'bi-bar-chart-line',
      'ok': current_user.has_any_role('admin', 'director'), 'active': ep == 'work_orders.tracking'},
+    {'label': 'Постановка задач' if current_user.has_permission('tasks.create') else 'Задачи', 'url': url_for('tasks.index'), 'tour': '', 'icon': 'bi-list-check',
+     'ok': current_user.has_permission('tasks.view'), 'active': ep.startswith('tasks.'), 'badge': 'tasksOpenBadge'},
     {'label': 'Обращения', 'url': url_for('inquiries.index'), 'tour': 'inquiries', 'icon': 'bi-envelope',
      'ok': current_user.has_permission('inquiries.view'), 'active': ep.startswith('inquiries.')},
   ]},

@@ -56,7 +56,7 @@
      data-page-link-class="defect-page-link"
      data-create-title="Новый дефект"
      data-edit-title="Редактирование дефекта"
-     data-delete-message="Удалить дефект?"
+     data-delete-message="{% if current_user.is_admin %}Удалить дефект полностью? Он исчезнет из списков и планов, восстановить его будет нельзя.{% else %}Удалить дефект?{% endif %}"
      data-view-mode="page"
      data-load-on-start="true"
      data-sync-url="true"

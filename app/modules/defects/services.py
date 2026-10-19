@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, time
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -17,13 +18,21 @@ from app.core.exceptions import NotFoundError, ValidationError
 from app.core.geo.quality import quality_for
 from app.core.upload_utils import save_upload
 from app.extensions import db
+from app.models.auth.constants import PERM_DEFECTS_STATUS_CHANGE, PERM_REQUESTS_EDIT
+from app.models.auth.user import User
 from app.models.communication.comment import Comment
 from app.models.defects.defect import Defect
 from app.models.defects.defect_history import DefectHistory
 from app.models.enums import AuditAction, EntityType
 from app.models.files.attachment import Attachment
 from app.modules.defects.repositories import DefectRepository
-from app.modules.defects.workflow import STATUS_FIXED, STATUS_IN_PROGRESS, STATUS_OPEN, can_transition
+from app.modules.defects.workflow import (
+    STATUS_CANCELLED,
+    STATUS_FIXED,
+    STATUS_IN_PROGRESS,
+    STATUS_OPEN,
+    can_transition,
+)
 from app.modules.requests.services import RequestService
 
 
@@ -45,6 +54,8 @@ class DefectPayload:
     latitude: Decimal | None
     longitude: Decimal | None
     responsible_id: uuid.UUID | None
+    executor_id: uuid.UUID | None = None
+    due_at: datetime | None = None
     pp: str | None = None
     reported_date: date | None = None
     reported_time: time | None = None
@@ -59,6 +70,7 @@ class DefectService:
         "address",
         "district",
         "responsible_id",
+        "executor_id",
         "status_id",
         "pp",
     ]
@@ -114,6 +126,7 @@ class DefectService:
             "status_id": str(item.status_id),
             "category_id": str(item.category_id),
             "responsible_id": str(item.responsible_id) if item.responsible_id else None,
+            "executor_id": str(item.executor_id) if item.executor_id else None,
             "pp": item.pp,
         }
 
@@ -138,6 +151,10 @@ class DefectService:
         RequestService._prepare_address(payload)
         if payload.category_id is None:
             raise ValidationError("Укажите категорию дефекта.")
+        if payload.executor_id is not None:
+            from app.modules.tasks.services import TaskService
+
+            TaskService._ensure_executor(payload.executor_id)
 
     @classmethod
     def create(cls, payload: DefectPayload, user_id: uuid.UUID) -> Defect:
@@ -174,6 +191,7 @@ class DefectService:
             reported_time=payload.reported_time,
             category_id=payload.category_id,
             responsible_id=payload.responsible_id,
+            executor_id=payload.executor_id,
             pp=(payload.pp or "").strip() or None,
             status_id=status.id,
             created_by=user_id,
@@ -188,6 +206,9 @@ class DefectService:
         from app.core.address.work_map_point_service import WorkMapPointService
         from app.modules.requests.services import RequestService
         WorkMapPointService.sync(item, "defect", RequestService._geocode_latlng, user_id)
+        from app.modules.tasks.services import TaskService
+
+        TaskService.sync_from_defect(item, user_id, payload.due_at)
         cls._log_audit(user_id, AuditAction.CREATE.value, item.id, f"Создан дефект {item.number}", None, cls._snapshot(item))
         cls._log_history(item, user_id, "create", "Создан дефект")
         db.session.commit()
@@ -217,15 +238,57 @@ class DefectService:
         item.reported_time = payload.reported_time
         item.category_id = payload.category_id
         item.responsible_id = payload.responsible_id
+        item.executor_id = payload.executor_id
         item.pp = (payload.pp or "").strip() or None
         item.updated_by = user_id
         from app.core.address.work_map_point_service import WorkMapPointService
         from app.modules.requests.services import RequestService
         WorkMapPointService.sync(item, "defect", RequestService._geocode_latlng, user_id)
+        from app.modules.tasks.services import TaskService
+
+        TaskService.sync_from_defect(item, user_id, payload.due_at)
         cls._log_audit(user_id, AuditAction.UPDATE.value, item.id, f"Изменён дефект {item.number}", old, cls._snapshot(item))
         cls._log_history(item, user_id, "update", "Изменение дефекта", {"old": old, "new": cls._snapshot(item)})
         db.session.commit()
         return item
+
+    @staticmethod
+    def _executor_name(item: Defect) -> str:
+        executor = item.executor
+        if executor is not None and executor.full_name:
+            return executor.full_name
+        return "назначенный исполнитель"
+
+    @classmethod
+    def can_change_status(cls, item: Defect, user_id: uuid.UUID) -> bool:
+        """Исполнитель, а если он не назначен — любой, кому уже можно менять статус."""
+        if item.executor_id is not None:
+            return item.executor_id == user_id
+        user = db.session.get(User, user_id)
+        if user is None:
+            return False
+        return bool(
+            user.is_admin
+            or user.has_any_permission(PERM_REQUESTS_EDIT, PERM_DEFECTS_STATUS_CHANGE)
+        )
+
+    @classmethod
+    def assert_status_actor(cls, item: Defect, user_id: uuid.UUID) -> None:
+        if cls.can_change_status(item, user_id):
+            return
+        if item.executor_id is not None:
+            raise ValidationError(
+                f"Статус дефекта может менять только исполнитель: {cls._executor_name(item)}."
+            )
+        raise ValidationError("Недостаточно прав для смены статуса дефекта.")
+
+    @classmethod
+    def assert_can_add_to_plan(cls, item: Defect, user_id: uuid.UUID) -> None:
+        if item.executor_id is None or item.executor_id == user_id:
+            return
+        raise ValidationError(
+            f"В план этот дефект может добавить только исполнитель: {cls._executor_name(item)}."
+        )
 
     @classmethod
     def change_status(
@@ -237,7 +300,11 @@ class DefectService:
         *,
         commit: bool = True,
         enforce_transition: bool = True,
+        allow_fixed: bool = False,
     ) -> Defect:
+        if status_code == STATUS_FIXED and not allow_fixed:
+            raise ValidationError("Чтобы закрыть дефект, заполните форму выполнения.")
+        cls.assert_status_actor(item, user_id)
         new_status = DefectRepository.get_status_by_code(status_code)
         if new_status is None:
             raise ValidationError("Статус не найден.")
@@ -256,6 +323,9 @@ class DefectService:
             {"status": status_code},
         )
         cls._log_history(item, user_id, "status_change", comment, {"from": current, "to": status_code}, previous_id)
+        from app.modules.tasks.services import TaskService
+
+        TaskService.on_defect_status(item, status_code, user_id)
         if commit:
             db.session.commit()
         return item
@@ -283,9 +353,75 @@ class DefectService:
             enforce_transition=False,
         )
 
+    @staticmethod
+    def _normalize_text(value: str | None) -> str | None:
+        text = (value or "").strip()
+        return text or None
+
+    @classmethod
+    def complete_defect(
+        cls,
+        item: Defect,
+        user_id: uuid.UUID,
+        *,
+        completion_at: datetime | None = None,
+        completion_by_id: uuid.UUID | None = None,
+        completion_form_number: str | None = None,
+        completion_description: str | None = None,
+        comment: str | None = None,
+        commit: bool = True,
+    ) -> Defect:
+        """Сохранить форму выполнения и только затем перевести дефект в «Устранён»."""
+        cls.assert_status_actor(item, user_id)
+        current = item.status.code if item.status else ""
+        if current == STATUS_CANCELLED:
+            raise ValidationError("Отменённый дефект нельзя отметить выполненным.")
+        if current not in {STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_FIXED}:
+            raise ValidationError("Дефект в этом статусе нельзя отметить выполненным.")
+        legacy_comment = (comment or "").strip()
+        if legacy_comment:
+            completion_at = completion_at or datetime.now(ZoneInfo("Europe/Moscow"))
+            completion_by_id = completion_by_id or user_id
+            completion_description = completion_description or legacy_comment
+        if completion_at is None:
+            raise ValidationError("Укажите дату и время выполнения.")
+        if completion_by_id is None:
+            raise ValidationError("Выберите исполнителя.")
+        performer = db.session.get(User, completion_by_id)
+        if performer is None or performer.deleted_at is not None or not performer.is_active or performer.is_blocked:
+            raise ValidationError("Выбранный исполнитель не найден или неактивен.")
+        description = (completion_description or "").strip()
+        if not description:
+            raise ValidationError("Опишите выполненные работы.")
+        if completion_at.tzinfo is None:
+            completion_at = completion_at.replace(tzinfo=ZoneInfo("Europe/Moscow"))
+        completion_at = completion_at.astimezone(timezone.utc)
+        item.completion_at = completion_at
+        item.completion_by_id = performer.id
+        item.completion_form_number = cls._normalize_text(completion_form_number)
+        item.completion_description = description
+        history_comment = f"Дефект выполнен: {performer.full_name}"
+        if current == STATUS_FIXED:
+            item.updated_by = user_id
+            cls._log_history(item, user_id, "complete", history_comment, {"completion_description": description})
+        else:
+            cls.change_status(
+                item,
+                STATUS_FIXED,
+                user_id,
+                comment=history_comment,
+                commit=False,
+                allow_fixed=True,
+            )
+        if commit:
+            db.session.commit()
+        return item
+
     @classmethod
     def mark_fixed_in_session(cls, item: Defect, user_id: uuid.UUID, *, comment: str | None = None) -> bool:
         """Закрывает дефект без commit. Для завершения путевого листа."""
+        if not cls.can_change_status(item, user_id):
+            return False
         current = item.status.code if item.status else ""
         if not can_transition(current, STATUS_FIXED):
             return False
@@ -318,6 +454,74 @@ class DefectService:
         number = item.number
         item.soft_delete(deleted_by=user_id)
         cls._log_audit(user_id, AuditAction.SOFT_DELETE.value, item.id, f"Удалён дефект {number}")
+        db.session.commit()
+
+    @classmethod
+    def purge(cls, item: Defect, user_id: uuid.UUID) -> None:
+        """Полностью убирает дефект, его задачу и строки планов. Только для администратора."""
+        from sqlalchemy import delete, or_
+
+        from app.models.communication.comment import Comment
+        from app.models.communication.notification import Notification
+        from app.models.defects.defect_history import DefectHistory
+        from app.models.files.attachment import Attachment
+        from app.models.maps.work_map_point import WorkMapPoint
+        from app.models.tasks.assigned_task import AssignedTask, AssignedTaskLink
+        from app.models.waybills.waybill_stop import WaybillStop
+        from app.models.work_plans.work_plan_item import WorkPlanItem
+
+        number = item.number
+        defect_id = item.id
+        task_ids = list(
+            db.session.scalars(db.select(AssignedTask.id).where(AssignedTask.defect_id == defect_id))
+        )
+        db.session.execute(
+            delete(WorkPlanItem).where(
+                or_(
+                    WorkPlanItem.defect_id == defect_id,
+                    WorkPlanItem.task_id.in_(task_ids or [uuid.UUID(int=0)]),
+                )
+            )
+        )
+        db.session.execute(delete(WaybillStop).where(WaybillStop.defect_id == defect_id))
+        db.session.execute(delete(WorkMapPoint).where(WorkMapPoint.entity_type == "defect", WorkMapPoint.entity_id == defect_id))
+        db.session.execute(
+            delete(Comment).where(Comment.entity_type == EntityType.DEFECT.value, Comment.entity_id == defect_id)
+        )
+        db.session.execute(
+            delete(Attachment).where(Attachment.entity_type == EntityType.DEFECT.value, Attachment.entity_id == defect_id)
+        )
+        db.session.execute(
+            delete(Notification).where(
+                Notification.entity_type == EntityType.DEFECT.value,
+                Notification.entity_id == defect_id,
+            )
+        )
+        if task_ids:
+            db.session.execute(delete(AssignedTaskLink).where(AssignedTaskLink.task_id.in_(task_ids)))
+            db.session.execute(
+                delete(Attachment).where(
+                    Attachment.entity_type == EntityType.ASSIGNED_TASK.value,
+                    Attachment.entity_id.in_(task_ids),
+                )
+            )
+            db.session.execute(
+                delete(Notification).where(
+                    Notification.entity_type == EntityType.ASSIGNED_TASK.value,
+                    Notification.entity_id.in_(task_ids),
+                )
+            )
+            db.session.execute(delete(AssignedTask).where(AssignedTask.id.in_(task_ids)))
+        db.session.execute(
+            delete(AssignedTaskLink).where(
+                AssignedTaskLink.entity_type == "defect",
+                AssignedTaskLink.entity_id == defect_id,
+            )
+        )
+        db.session.execute(delete(DefectHistory).where(DefectHistory.defect_id == defect_id))
+        db.session.expunge(item)
+        db.session.execute(delete(Defect).where(Defect.id == defect_id))
+        cls._log_audit(user_id, AuditAction.DELETE.value, defect_id, f"Дефект {number} удалён полностью")
         db.session.commit()
 
     @classmethod

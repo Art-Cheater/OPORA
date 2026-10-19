@@ -16,6 +16,12 @@
 {% if current_user.has_permission('defects.edit') %}
 <a href="{{ url_for('defects.edit', defect_id=item.id) }}" class="btn btn-outline-primary"><i class="bi bi-pencil-square"></i> Редактировать</a>
 {% endif %}
+{% if current_user.is_admin or current_user.has_permission('defects.delete') %}
+<form method="post" action="{{ url_for('defects.delete', defect_id=item.id) }}" class="d-inline" onsubmit="return confirm('{{ 'Удалить дефект полностью? Восстановить его будет нельзя.' if current_user.is_admin else 'Удалить дефект?' }}');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> {% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
+</form>
+{% endif %}
 {% endcall %}
 {% endblock %}
 
@@ -37,13 +43,23 @@
         </section>
     </div>
     {% endif %}
-    {% if completion_blank %}
+    {% if item.completion_at or completion_blank %}
     <div class="col-12">
-        <section class="card border-success mb-0" aria-label="Бланк-распоряжение">
-            <div class="card-header text-success"><i class="bi bi-file-earmark-spreadsheet"></i> Закрытие по бланку</div>
+        <section class="card border-success mb-0" aria-label="Выполнение дефекта">
+            <div class="card-header text-success"><i class="bi bi-check2-circle"></i> Выполнение</div>
             <div class="card-body py-3">
+                {% if item.completion_at %}
+                <div class="row g-3 mb-2">
+                    <div class="col-md-4"><small class="text-muted">Дата и время</small><div class="fw-medium">{{ item.completion_at|local_dt }}</div></div>
+                    <div class="col-md-4"><small class="text-muted">Кто выполнил</small><div class="fw-medium">{{ item.completion_by.full_name if item.completion_by else "—" }}</div></div>
+                    <div class="col-md-4"><small class="text-muted">Номер бланка</small><div class="fw-medium">{{ item.completion_form_number or "без номера" }}</div></div>
+                    <div class="col-12"><small class="text-muted">Описание</small><div class="mt-1">{{ item.completion_description }}</div></div>
+                </div>
+                {% endif %}
+                {% if completion_blank %}
                 <div class="fw-medium">{{ completion_blank.text }}</div>
                 <a class="btn btn-sm btn-outline-success mt-2" href="{{ completion_blank.download_url }}">Скачать бланк-распоряжение</a>
+                {% endif %}
             </div>
         </section>
     </div>
@@ -60,10 +76,81 @@
                 <div class="col-12"><small class="text-muted">Точки на карте ({{ map_points|length }})</small><ol class="mb-0 ps-3 small">{% for point in map_points %}<li>{{ point.address_part }}{% if point.is_primary %} <span class="badge text-bg-primary">основная</span>{% endif %}</li>{% endfor %}</ol></div>
                 {% endif %}
                 <div class="col-md-6"><small class="text-muted">Ответственный</small><div>{{ item.responsible.full_name if item.responsible else "—" }}</div></div>
+                <div class="col-md-6"><small class="text-muted">Исполнитель</small><div>{{ item.executor.full_name if item.executor else "—" }}{% if linked_task %} · <a href="{{ url_for('tasks.detail', task_id=linked_task.id) }}">задача {{ linked_task.number }}</a>{% endif %}</div></div>
                 <div class="col-12"><small class="text-muted">Описание</small><div>{{ item.description }}</div></div>
             </div>
         </div>
-        {% if current_user.has_permission('defects.status_change') and status_form.status_code.choices %}
+        {% if can_complete %}
+        <div class="card mb-4">
+            <div class="card-header"><i class="bi bi-lightning-charge"></i> Действия</div>
+            <div class="card-body">
+                <button type="button" class="btn btn-{{ 'outline-success' if item.status and item.status.code == 'fixed' else 'success' }}" data-request-completion-open>
+                    {{ 'Изменить выполнение' if item.status and item.status.code == 'fixed' else 'Выполнено' }}
+                </button>
+            </div>
+        </div>
+        <section id="requestCompletionPanel" class="card mb-4" hidden data-request-completion>
+            <div class="card-header"><i class="bi bi-check2-square"></i> Форма выполнения дефекта</div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('defects.complete_defect', defect_id=item.id) }}" class="row g-3">
+                    {{ completion_form.hidden_tag() }}
+                    <div class="col-md-3">
+                        <label class="form-label" for="{{ completion_form.completion_date.id }}">{{ completion_form.completion_date.label.text }}</label>
+                        {{ completion_form.completion_date(class="form-control") }}
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="{{ completion_form.completion_time.id }}">{{ completion_form.completion_time.label.text }}</label>
+                        {{ completion_form.completion_time(class="form-control") }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ completion_form.completion_by_id.id }}">{{ completion_form.completion_by_id.label.text }}</label>
+                        {{ completion_form.completion_by_id(class="form-select") }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ completion_form.completion_form_number.id }}">{{ completion_form.completion_form_number.label.text }}</label>
+                        {{ completion_form.completion_form_number(class="form-control", placeholder="Можно оставить пустым") }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ completion_form.order_producer.id }}">{{ completion_form.order_producer.label.text }}</label>
+                        {{ completion_form.order_producer(class="form-control", placeholder="Мастер, если отличается от исполнителя") }}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ completion_form.order_crew_count.id }}">{{ completion_form.order_crew_count.label.text }}</label>
+                        {{ completion_form.order_crew_count(class="form-control") }}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ completion_form.order_crew_lead.id }}">{{ completion_form.order_crew_lead.label.text }}</label>
+                        {{ completion_form.order_crew_lead(class="form-control") }}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ completion_form.order_lift_responsible.id }}">{{ completion_form.order_lift_responsible.label.text }}</label>
+                        {{ completion_form.order_lift_responsible(class="form-control") }}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="{{ completion_form.order_crew_members.id }}">{{ completion_form.order_crew_members.label.text }}</label>
+                        {{ completion_form.order_crew_members(class="form-control") }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ completion_form.order_issuer.id }}">{{ completion_form.order_issuer.label.text }}</label>
+                        {{ completion_form.order_issuer(class="form-control") }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ completion_form.order_briefing.id }}">{{ completion_form.order_briefing.label.text }}</label>
+                        {{ completion_form.order_briefing(class="form-control") }}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="{{ completion_form.completion_description.id }}">{{ completion_form.completion_description.label.text }}</label>
+                        {{ completion_form.completion_description(class="form-control", rows=3, required=true, placeholder="Что выполнено по дефекту") }}
+                    </div>
+                    <div class="col-12 d-flex gap-2">
+                        {{ completion_form.submit(class="btn btn-success") }}
+                        <button type="button" class="btn btn-outline-secondary" data-request-completion-cancel>Отмена</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+        {% endif %}
+        {% if (not item.executor_id or item.executor_id == current_user.id) and (current_user.has_permission('defects.status_change') or item.executor_id == current_user.id) and status_form.status_code.choices %}
         <div class="card mb-4">
             <div class="card-header">Смена статуса</div>
             <div class="card-body">
@@ -79,15 +166,13 @@
         <div class="card mb-4">
             <div class="card-header">Комментарии</div>
             <div class="card-body">
-                {% if current_user.has_permission('defects.edit') %}
                 <form method="POST" action="{{ url_for('defects.add_comment', defect_id=item.id) }}" class="mb-3">
                     {{ comment_form.hidden_tag() }}
                     {{ comment_form.body(class="form-control mb-2", rows=3) }}
                     {{ comment_form.submit(class="btn btn-primary btn-sm") }}
                 </form>
-                {% endif %}
                 {% for c in comments %}
-                <div class="border-bottom py-2"><div class="small text-muted">{{ c.created_at.strftime('%d.%m.%Y %H:%M') }}</div>{{ c.body }}</div>
+                <div class="border-bottom py-2"><div class="small text-muted">{{ c.author.full_name if c.author else "—" }} · {{ c.created_at|local_dt }}</div>{{ c.body }}</div>
                 {% else %}
                 <p class="text-muted mb-0">Комментариев нет.</p>
                 {% endfor %}
@@ -106,8 +191,11 @@
                 {% if attachments %}
                 <ul class="list-unstyled mb-0">
                     {% for f in attachments %}
-                    <li class="d-flex justify-content-between py-1">
-                        <a href="{{ url_for('defects.download_attachment', defect_id=item.id, attachment_id=f.id) }}">{{ f.file_name }}</a>
+                    <li class="d-flex justify-content-between align-items-start gap-2 py-1">
+                        <div>
+                            <a href="{{ url_for('defects.download_attachment', defect_id=item.id, attachment_id=f.id) }}">{{ f.file_name }}</a>
+                            <div class="small text-muted">{{ f.uploader.full_name if f.uploader else "—" }} · {{ f.created_at|local_dt }}</div>
+                        </div>
                         {% if current_user.has_permission('defects.file_delete') %}
                         <form method="POST" action="{{ url_for('defects.delete_attachment', defect_id=item.id, attachment_id=f.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -144,7 +232,7 @@
             <div class="card-body">
                 {% for h in history %}
                 <div class="small border-bottom py-2">
-                    <div class="text-muted">{{ h.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ h.action }}</div>
+                    <div class="text-muted">{{ h.created_at|local_dt }}{% if h.changed_by_user %} · {{ h.changed_by_user.full_name }}{% endif %} · {{ h.action }}</div>
                     <div>{{ h.comment or "" }}</div>
                 </div>
                 {% else %}

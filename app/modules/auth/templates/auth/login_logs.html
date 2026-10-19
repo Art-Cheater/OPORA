@@ -28,7 +28,7 @@
         <tbody>
             {% for log in login_logs %}
             <tr>
-                <td class="text-muted">{{ log.created_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                <td class="text-muted">{{ log.created_at|local_dt('%d.%m.%Y %H:%M:%S') }}</td>
                 <td>{{ log.email }}</td>
                 <td>{{ log.user.full_name if log.user else '—' }}</td>
                 <td>{{ log.ip_address or '—' }}</td>

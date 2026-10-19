@@ -24,29 +24,27 @@ window.OporaAgreementMap = {
     };
     const esc = window.OporaMapKit.escapeHtml;
     const popupHtml = (point) => {
-      const number = point.number ? `№ ${esc(point.number)}` : esc(point.title);
-      const fileLink = point.file_url ? `<div class="mt-2"><a href="${esc(point.file_url)}">Скачать договор</a></div>` : "";
-      return `<div class="agreement-map-popup"><div class="fw-semibold">${esc(point.customer)}</div><div class="mt-1"><a href="${esc(point.url)}">${number}</a></div>${point.subject ? `<div class="text-muted small mt-1">${esc(point.subject)}</div>` : ""}<div class="small mt-2"><span class="text-muted">Срок:</span> ${esc(point.period)}</div><div class="mt-2">${esc(point.address)}</div><div class="small mt-2">Крепления: ${esc(point.mounts ?? "—")} · Опоры: ${esc(point.poles ?? "—")}</div>${point.note ? `<div class="small mt-1">${esc(point.note)}</div>` : ""}${fileLink}</div>`;
+      const style = window.OporaMapKit.markerStyle({ ...point, type: "agreement" });
+      const number = point.number ? `№ ${esc(point.number)}` : esc(point.title || "Договор");
+      const fileLink = point.file_url ? `<a class="opora-pin__btn" href="${esc(point.file_url)}">Скачать договор</a>` : "";
+      const open = point.url ? `<a class="opora-pin__btn" href="${esc(point.url)}">Открыть договор</a>` : "";
+      return `<div class="opora-pin"><div class="opora-pin__head"><span class="opora-pin__dot" style="background:${esc(style.color)};border-color:${esc(style.stroke)};box-shadow:0 0 0 4px ${esc(style.halo)}"></span><strong>${esc(point.customer || number)}</strong></div><div class="opora-pin__addr">${number}</div>${point.subject ? `<div class="opora-pin__addr">${esc(point.subject)}</div>` : ""}<div class="opora-pin__meta">Срок: ${esc(point.period || "—")}</div><div class="opora-pin__addr">${esc(point.address || "")}</div><div class="opora-pin__meta">Крепления: ${esc(point.mounts ?? "—")} · Опоры: ${esc(point.poles ?? "—")}</div>${point.note ? `<div class="opora-pin__meta">${esc(point.note)}</div>` : ""}<div class="opora-pin__actions">${open}${fileLink}</div></div>`;
     };
     const paint = (data) => {
       if (!this._map?.getSource("agreements")) return;
-      const placed = new Map();
       const features = [];
       (data.points || []).forEach((point) => {
         const lat = Number(point.lat);
         const lng = Number(point.lng);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-        const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-        const n = placed.get(key) || 0;
-        placed.set(key, n + 1);
-        const angle = n * 0.9;
-        const dist = 0.0002 * n;
+        const style = window.OporaMapKit.markerStyle({ ...point, type: "agreement", color: colorFor(point.customer) });
         features.push({
           type: "Feature",
-          geometry: { type: "Point", coordinates: [lng + Math.sin(angle) * dist, lat + Math.cos(angle) * dist] },
-          properties: { ...point, color: colorFor(point.customer) },
+          geometry: { type: "Point", coordinates: [lng, lat] },
+          properties: { ...point, type: "agreement", color: style.color, stroke: style.stroke, halo: style.halo, pin: style.kind },
         });
       });
+      window.OporaMapKit.clearSpider(this._map, "agreements");
       this._map.getSource("agreements").setData({ type: "FeatureCollection", features });
       if (features.length === 1) this._map.jumpTo({ center: features[0].geometry.coordinates, zoom: 15 });
       else if (features.length > 1) {
@@ -89,25 +87,39 @@ window.OporaAgreementMap = {
         return;
       }
       this._map = map;
-      map.addSource("agreements", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      map.addLayer({
-        id: "agreements-points",
-        type: "circle",
-        source: "agreements",
-        paint: {
-          "circle-radius": 8,
-          "circle-color": ["get", "color"],
-          "circle-stroke-width": 1,
-          "circle-stroke-color": "#ffffff",
-        },
+      map.addSource("agreements", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+        cluster: true,
+        clusterMaxZoom: 16,
+        clusterRadius: 48,
+        clusterProperties: { alarm: ["+", ["case", ["==", ["get", "pin"], "alarm"], 1, 0]] },
       });
-      map.on("click", "agreements-points", (event) => {
+      window.OporaMapKit.addClusterLayers(map, "agreements", "agreements");
+      let card = null;
+      let opening = false;
+      const openAgreement = (event) => {
+        if (opening) return;
+        opening = true;
+        queueMicrotask(() => { opening = false; });
         const feature = event.features?.[0];
         if (!feature) return;
-        new window.maplibregl.Popup({ maxWidth: "320px" }).setLngLat(feature.geometry.coordinates).setHTML(popupHtml(feature.properties)).addTo(map);
+        card?.remove();
+        card = new window.maplibregl.Popup({ maxWidth: "320px", offset: 16, className: "opora-pin-popup" })
+          .setLngLat(feature.geometry.coordinates)
+          .setHTML(popupHtml(feature.properties))
+          .addTo(map);
+      };
+      map.on("click", "agreements-clusters", (event) => {
+        const feature = event.features?.[0];
+        if (feature?.properties?.cluster_id) window.OporaMapKit.openCluster(map, "agreements", "agreements", feature);
       });
-      map.on("mouseenter", "agreements-points", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "agreements-points", () => { map.getCanvas().style.cursor = ""; });
+      map.on("click", "agreements-points", openAgreement);
+      map.on("click", "agreements-spider-points", openAgreement);
+      ["agreements-clusters", "agreements-points", "agreements-spider-points"].forEach((layer) => {
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+      });
       load();
     }).catch(() => setStatus("Карта недоступна: не удалось загрузить MapLibre."));
   },

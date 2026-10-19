@@ -9,6 +9,7 @@
             <tr>
                 <th class="journal-repeat-col" title="Повторная запись"></th>
                 {{ sortable_th("Номер", "number", sort_by, sort_dir, "journal-number-col") }}
+                {{ sortable_th("Повторные заявки", "repeat_count", sort_by, sort_dir, "journal-repeats-col", "desc") }}
                 {{ sortable_th("Дата", "received_at", sort_by, sort_dir, "journal-date-col") }}
                 <th class="journal-source-col">Журнал</th>
                 {{ sortable_th("Адрес", "address", sort_by, sort_dir, "journal-address-col") }}
@@ -35,6 +36,7 @@
                         {% endif %}
                     </span>
                 </td>
+                <td class="text-nowrap">{% if req.repeat_count %}×{{ req.repeat_count }}{% else %}—{% endif %}</td>
                 <td class="text-muted journal-date-cell">
                     {% if req.received_at %}
                         {{ req.received_at|local_dt }}
@@ -79,7 +81,7 @@
                             {% if current_user.has_permission('requests.delete') %}
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ req.id }}">Удалить</button>
+                                <button type="button" class="dropdown-item text-danger" data-opora-action="delete" data-id="{{ req.id }}">{% if current_user.is_admin %}Удалить полностью{% else %}Удалить{% endif %}</button>
                             </li>
                             {% endif %}
                         </ul>

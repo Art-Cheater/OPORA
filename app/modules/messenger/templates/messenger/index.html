@@ -79,11 +79,67 @@
                 <div class="tg-avatar tg-avatar--sm" id="chatPeerAvatar">?</div>
                 <div class="tg-chat__peer">
                     <div class="tg-chat__peer-name" id="chatPeerName">—</div>
-                    <div class="tg-chat__peer-status" id="chatPeerStatus">офлайн</div>
+                    <div class="tg-chat__peer-status" id="chatPeerStatus">не в сети</div>
+                </div>
+                <div class="tg-chat__tools">
+                    <button type="button" class="tg-chat__tool" id="chatSearchBtn" title="Поиск в чате">
+                        <i class="bi bi-search"></i>
+                    </button>
+                    <button type="button" class="tg-chat__tool" id="chatGalleryBtn" title="Фото и файлы">
+                        <i class="bi bi-images"></i>
+                    </button>
+                    <button type="button" class="tg-chat__tool" id="chatBgBtn" title="Фон чата">
+                        <i class="bi bi-palette"></i>
+                    </button>
                 </div>
             </header>
 
-            <div class="tg-messages" id="messagesContainer"></div>
+            <div class="tg-pinbar d-none" id="pinBar">
+                <button type="button" class="tg-pinbar__main" id="pinBarMain">
+                    <i class="bi bi-pin-angle-fill"></i>
+                    <span id="pinBarText">Закреплённое сообщение</span>
+                </button>
+                <button type="button" class="tg-pinbar__unpin" id="pinBarUnpin" title="Открепить">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="tg-pinlist d-none" id="pinList"></div>
+
+            <div class="tg-chat-search d-none" id="chatSearchBox">
+                <input type="search" id="chatSearchInput" class="tg-chat-search__input" placeholder="Найти в этом чате…" autocomplete="off">
+                <button type="button" class="tg-chat__tool" id="chatSearchClose" title="Закрыть поиск">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+                <div class="tg-chat-search__results" id="chatSearchResults"></div>
+            </div>
+
+            <div class="tg-gallery d-none" id="chatGallery">
+                <div class="tg-gallery__head">
+                    <strong>Фото и файлы</strong>
+                    <button type="button" class="tg-chat__tool" id="galleryClose" title="Закрыть">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="tg-gallery__tabs">
+                    <button type="button" class="tg-gallery__tab is-active" data-gallery-tab="photos">Фото</button>
+                    <button type="button" class="tg-gallery__tab" data-gallery-tab="files">Файлы</button>
+                </div>
+                <div class="tg-gallery__grid" id="galleryPhotos"></div>
+                <div class="tg-gallery__files d-none" id="galleryFiles"></div>
+            </div>
+
+            <div class="tg-bg-picker d-none" id="bgPicker">
+                <div class="tg-bg-picker__head">
+                    <strong>Фон чата</strong>
+                    <button type="button" class="tg-chat__tool" id="bgPickerClose" title="Закрыть">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="tg-bg-picker__grid" id="bgPickerGrid"></div>
+                <button type="button" class="tg-bg-picker__all" id="bgApplyAll">Сделать фоном всех чатов</button>
+            </div>
+
+            <div class="tg-messages" id="messagesContainer" data-bg="default"></div>
 
             <div class="tg-reply-bar d-none" id="replyBar">
                 <div class="tg-reply-bar__body">

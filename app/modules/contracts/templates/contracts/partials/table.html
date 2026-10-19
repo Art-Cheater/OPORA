@@ -41,7 +41,7 @@
                 <td class="text-muted">
                     {{ contract.end_date.strftime('%d.%m.%Y') if contract.end_date else '—' }}
                 </td>
-                <td class="text-muted">{{ contract.updated_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                <td class="text-muted">{{ contract.updated_at|local_dt }}</td>
                 <td class="text-end">
                     {{ table_actions(
                         view_url=url_for('contracts.detail', contract_id=contract.id),

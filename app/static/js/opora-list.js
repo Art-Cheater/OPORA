@@ -37,11 +37,11 @@ window.OporaList = (() => {
     container.insertAdjacentHTML(
       "beforeend",
       `<div id="${id}" class="toast align-items-center ${bg} border-0" role="alert">
-        <div class="d-flex"><div class="toast-body">${message}</div>
+        <div class="d-flex"><div class="toast-body">${String(message || "").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>
         <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div></div>`
     );
     const el = document.getElementById(id);
-    bootstrap.Toast.getOrCreateInstance(el, { delay: 4000 }).show();
+    bootstrap.Toast.getOrCreateInstance(el, { delay: type === "danger" ? 9000 : 4000 }).show();
     el.addEventListener("hidden.bs.toast", () => el.remove());
   }
 
@@ -688,9 +688,18 @@ window.OporaList = (() => {
   }
 
   function defaultLocalDateTime() {
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Moscow",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    const part = (type) => parts.find((item) => item.type === type)?.value || "00";
+    const hour = part("hour") === "24" ? "00" : part("hour");
+    return `${part("year")}-${part("month")}-${part("day")}T${hour}:${part("minute")}`;
   }
 
   function parseRepeatInput(raw) {
@@ -860,8 +869,8 @@ window.OporaList = (() => {
       } else {
         showToast(data.message || "Ошибка удаления", "danger");
       }
-    } catch {
-      showToast("Ошибка удаления", "danger");
+    } catch (err) {
+      showToast(err?.message || "Ошибка удаления", "danger");
     }
   }
 

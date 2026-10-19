@@ -3,6 +3,7 @@
 from flask_wtf import FlaskForm
 from wtforms import (
     DateField,
+    DateTimeField,
     DecimalField,
     HiddenField,
     MultipleFileField,
@@ -74,6 +75,8 @@ class DefectForm(FlaskForm):
     longitude = DecimalField("Долгота", validators=[Optional()], places=7)
     coordinates_source = HiddenField(validators=[Optional(), Length(max=20)])
     responsible_id = SelectField("Ответственный", choices=[], validators=[Optional()], validate_choice=False)
+    executor_id = SelectField("Исполнитель", choices=[], validators=[Optional()], validate_choice=False)
+    due_at = DateTimeField("Срок выполнения", format="%Y-%m-%dT%H:%M", validators=[Optional()])
     status_code = SelectField("Статус", choices=[], validators=[Optional()], validate_choice=False)
     submit = SubmitField("Сохранить")
 
@@ -92,3 +95,35 @@ class DefectCommentForm(FlaskForm):
 class DefectAttachmentForm(FlaskForm):
     files = MultipleFileField("Файлы", validators=[DataRequired(message="Выберите хотя бы один файл")])
     submit = SubmitField("Загрузить")
+
+
+class DefectCompletionForm(FlaskForm):
+    completion_date = DateField(
+        "Дата выполнения",
+        format="%Y-%m-%d",
+        validators=[DataRequired(message="Укажите дату выполнения")],
+    )
+    completion_time = TimeField(
+        "Время выполнения",
+        format="%H:%M",
+        validators=[DataRequired(message="Укажите время выполнения")],
+    )
+    completion_by_id = SelectField(
+        "Кто выполнил",
+        choices=[],
+        validators=[DataRequired(message="Выберите исполнителя")],
+        validate_choice=False,
+    )
+    completion_form_number = StringField("Номер бланка-распоряжения", validators=[Optional(), Length(max=100)])
+    order_producer = StringField("Производитель работ", validators=[Optional(), Length(max=255)])
+    order_crew_count = StringField("Количество человек в бригаде", validators=[Optional(), Length(max=20)])
+    order_crew_lead = StringField("Член бригады / машинист", validators=[Optional(), Length(max=255)])
+    order_crew_members = StringField("Состав бригады", validators=[Optional(), Length(max=500)])
+    order_lift_responsible = StringField("Ответственный за автоподъёмник", validators=[Optional(), Length(max=255)])
+    order_issuer = StringField("Бланк-распоряжение выдал", validators=[Optional(), Length(max=255)])
+    order_briefing = StringField("Целевой инструктаж провёл", validators=[Optional(), Length(max=255)])
+    completion_description = TextAreaField(
+        "Описание выполнения",
+        validators=[DataRequired(message="Опишите выполненные работы"), Length(max=10000)],
+    )
+    submit = SubmitField("Сохранить выполнение")

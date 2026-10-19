@@ -64,12 +64,6 @@
 
     <p class="plan-page__flash" id="planFlash" aria-live="polite"></p>
 
-    <section class="plan-card plan-card--wide" aria-label="Карта плана">
-        <h2>Карта и маршрут</h2>
-        <div id="opsMap" data-kind="plan" data-src="{{ url_for('work_orders.plan_map_json', plan_id=plan.id) }}"></div>
-        <p id="opsMapStatus" class="plan-empty">Загрузка карты…</p>
-    </section>
-
     {% if can_manage_plans %}
     <section class="plan-card plan-card--wide plan-add" id="planAddPanel" hidden>
         <div class="plan-card__head">
@@ -87,8 +81,17 @@
                 <option value="all">Все</option>
                 <option value="request">Заявки</option>
                 <option value="defect">Дефекты</option>
+                <option value="task">Задачи</option>
                 <option value="villages">Из деревень</option>
             </select>
+            <select name="sort" aria-label="Сортировка">
+                <option value="number">По номеру</option>
+                <option value="repeats">Повторные заявки</option>
+            </select>
+            <label class="plan-search__check">
+                <input type="checkbox" name="repeats_only" value="1">
+                Повторные заявки
+            </label>
             <button type="submit">Поиск</button>
         </form>
         <div id="planAddResults" class="plan-list">
@@ -97,13 +100,23 @@
     </section>
     {% endif %}
 
-    <div class="plan-detail-list">
+    <div class="plan-page__split">
+        <section class="plan-card plan-card--wide plan-route" aria-label="Карта и маршрут">
+            <h2>Маршрут</h2>
+            <p id="planRouteSummary" class="plan-route__km">Считаем километраж…</p>
+            <p class="plan-route__note">Расстояние по дороге между точками плана. Цифра приблизительная и может быть неточной.</p>
+            <div class="plan-route__frame" style="position:relative;height:420px;min-height:320px;">
+                <div id="opsMap" data-kind="plan" data-src="{{ url_for('work_orders.plan_map_json', plan_id=plan.id) }}" style="position:absolute;inset:0;width:100%;height:100%;"></div>
+            </div>
+            <p id="opsMapStatus" class="plan-empty">Загрузка карты…</p>
+        </section>
+        <div class="plan-detail-list">
         {% for item in works %}
         <article class="plan-work" data-result="{{ item.result }}" data-item-id="{{ item.id }}">
             <div class="plan-work__top">
                 <div>
                     <span class="plan-work__kind">{{ item.type_label }}</span>
-                    <h2>№ {{ item.number }}</h2>
+                    <h2>{% if item.url %}<a href="{{ item.url }}">№ {{ item.number }}</a>{% else %}№ {{ item.number }}{% endif %}</h2>
                 </div>
                 <span class="desk-item__status" data-code="{{ item.result }}">{{ item.result_label }}</span>
             </div>
@@ -112,11 +125,12 @@
             {% if item.description %}<p class="plan-work__desc">{{ item.description }}</p>{% endif %}
             {% if item.complete_comment %}<p class="plan-work__note">Комментарий: {{ item.complete_comment }}</p>{% endif %}
             {% if item.exclude_reason_label %}<p class="plan-work__note">Причина исключения: {{ item.exclude_reason_label }}{% if item.exclude_comment %}. Комментарий: {{ item.exclude_comment }}{% endif %}{% if item.excluded_by %}. Исключил: {{ item.excluded_by }}{% endif %}{% if item.excluded_at %} · {{ item.excluded_at }}{% endif %}</p>{% endif %}
-            {% if item.exclusion_files %}<p class="plan-work__note">Файлы: {% for file in item.exclusion_files %}<a href="{{ file.url }}" target="_blank" rel="noopener">{{ file.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+            {% if item.exclusion_files %}<p class="plan-work__note">Файлы: {% for file in item.exclusion_files %}<a href="{{ file.url }}" target="_blank" rel="noopener">{{ file.name }}</a>{% if file.author %} <span>{{ file.author }}</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
             {% if item.photos %}
             <div class="desk-photos">
                 {% for photo in item.photos %}
-                <a href="{{ photo.preview_url }}" class="js-plan-photo" data-src="{{ photo.preview_url }}"><img src="{{ photo.preview_url }}" alt=""></a>
+                <a href="{{ photo.preview_url }}" class="js-plan-photo" data-src="{{ photo.preview_url }}"><img src="{{ photo.preview_url }}" alt="{{ photo.author or photo.name }}"></a>
+                {% if photo.author %}<span class="plan-work__meta">{{ photo.author }}</span>{% endif %}
                 {% endfor %}
             </div>
             {% endif %}
@@ -128,6 +142,7 @@
             {% endif %}
         </article>
         {% endfor %}
+        </div>
     </div>
 </div>
 

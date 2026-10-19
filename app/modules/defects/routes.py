@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from flask import flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask import current_app, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
 from app.core.address import load_address_selection_token
@@ -40,16 +42,68 @@ from app.modules.defects.blueprint import defects_bp
 from app.modules.defects.forms import (
     DefectAttachmentForm,
     DefectCommentForm,
+    DefectCompletionForm,
     DefectFilterForm,
     DefectForm,
     DefectStatusForm,
 )
 from app.modules.defects.repositories import DefectFilter, DefectRepository
 from app.modules.defects.services import DefectPayload, DefectService
-from app.modules.defects.workflow import ALLOWED_TRANSITIONS, can_transition
+from app.modules.tasks.services import TaskService, parse_due_at
+from app.modules.defects.workflow import (
+    STATUS_FIXED,
+    STATUS_IN_PROGRESS,
+    STATUS_OPEN,
+    ALLOWED_TRANSITIONS,
+    can_transition,
+)
 from app.modules.requests.districts import normalize_request_district
 from app.modules.requests.repositories import RequestRepository
 from app.modules.requests.services import RequestService
+
+
+def _status_choices(*, current: str = "") -> list[tuple[str, str]]:
+    return [
+        (status.code, status.name)
+        for status in DefectRepository.get_statuses()
+        if status.code != STATUS_FIXED or status.code == current
+    ]
+
+
+def _prepare_completion_form(form: DefectCompletionForm, item: Defect | None = None) -> None:
+    from app.modules.work_orders.blank_service import OrderBlankService
+
+    users = RequestRepository.get_users()
+    form.completion_by_id.choices = [("", "Выберите исполнителя")] + [
+        (str(user.id), user.full_name) for user in users
+    ]
+    if request.method == "GET":
+        if item and item.completion_at:
+            value = item.completion_at
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=ZoneInfo("UTC"))
+            local_value = value.astimezone(ZoneInfo("Europe/Moscow"))
+            form.completion_date.data = local_value.date()
+            form.completion_time.data = local_value.time().replace(second=0, microsecond=0, tzinfo=None)
+        else:
+            local_now = datetime.now(ZoneInfo("Europe/Moscow")).replace(second=0, microsecond=0)
+            form.completion_date.data = local_now.date()
+            form.completion_time.data = local_now.time().replace(tzinfo=None)
+        form.completion_by_id.data = (
+            str(item.completion_by_id) if item and item.completion_by_id else str(current_user.id)
+        )
+        form.completion_form_number.data = item.completion_form_number if item else ""
+        form.completion_description.data = item.completion_description if item else ""
+        fields = OrderBlankService.fields_of(
+            OrderBlankService.for_defect_direct(item.id) if item is not None else None
+        )
+        form.order_producer.data = fields["producer"]
+        form.order_crew_count.data = fields["crew_count"]
+        form.order_crew_lead.data = fields["crew_lead"]
+        form.order_crew_members.data = fields["crew_members"]
+        form.order_lift_responsible.data = fields["lift_responsible"]
+        form.order_issuer.data = fields["issuer"]
+        form.order_briefing.data = fields["briefing_conductor"]
 
 
 def _uuid_or_none(value: str | None) -> uuid.UUID | None:
@@ -115,6 +169,8 @@ def _payload_from_form(form: DefectForm, entity=None) -> DefectPayload:
         latitude=coord("latitude"),
         longitude=coord("longitude"),
         responsible_id=_uuid_or_none(str(field("responsible_id", form.responsible_id.data, default="") or "")),
+        executor_id=_uuid_or_none(str(field("executor_id", form.executor_id.data, default="") or "")),
+        due_at=parse_due_at(form.due_at.data),
         pp=(field("pp", form.pp.data, default="") or "").strip() or None,
         reported_date=form.reported_date.data,
         reported_time=form.reported_time.data,
@@ -122,12 +178,33 @@ def _payload_from_form(form: DefectForm, entity=None) -> DefectPayload:
     )
 
 
-def _prepare_form(form: DefectForm) -> None:
+def _prepare_form(form: DefectForm, *, current_status: str = "") -> None:
     form.category_id.choices = [(str(c.id), c.name) for c in DefectRepository.get_categories()]
     form.responsible_id.choices = [("", "Не назначен")] + [
         (str(u.id), u.full_name) for u in DefectRepository.get_masters()
     ]
-    form.status_code.choices = [(s.code, s.name) for s in DefectRepository.get_statuses()]
+    form.executor_id.choices = [("", "Не назначен")] + [
+        (str(u.id), u.full_name) for u in TaskService.executors()
+    ]
+    form.status_code.choices = _status_choices(current=current_status)
+
+
+def _defect_save_error(form: DefectForm, action: str, mode: str, message: str, item: Defect | None = None):
+    """Показывает причину, почему дефект не сохранился."""
+    if is_ajax():
+        return ajax_error(
+            message,
+            html=render_template(
+                "defects/partials/form_modal.html",
+                form=form,
+                form_action=action,
+                mode=mode,
+                item=item,
+                error_message=message,
+            ),
+        )
+    flash(message, "danger")
+    return render_template("defects/form.html", form=form, mode=mode, item=item, error_message=message)
 
 
 def _prepare_filter(form: DefectFilterForm) -> None:
@@ -220,10 +297,23 @@ def create():
             flash("Дефект создан.", "success")
             return redirect(url_for("defects.detail", defect_id=item.id))
         except ValidationError as exc:
-            flash(str(exc), "danger")
+            return _defect_save_error(form, url_for("defects.create"), "create", str(exc))
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Не удалось создать дефект")
+            return _defect_save_error(
+                form,
+                url_for("defects.create"),
+                "create",
+                "Не удалось сохранить дефект. Проверьте номер, дату, время, категорию и адрес.",
+            )
     elif is_ajax() and request.method == "POST":
         return ajax_error(form_errors_message(form), html=render_template(
-            "defects/partials/form_modal.html", form=form, form_action=url_for("defects.create"), mode="create"
+            "defects/partials/form_modal.html",
+            form=form,
+            form_action=url_for("defects.create"),
+            mode="create",
+            error_message=form_errors_message(form),
         ))
     if is_ajax():
         return render_template("defects/partials/form_modal.html", form=form, form_action=url_for("defects.create"), mode="create")
@@ -253,8 +343,15 @@ def detail(defect_id: uuid.UUID):
     status_form.status_code.choices = [
         (s.code, s.name)
         for s in DefectRepository.get_statuses()
-        if can_transition(current_code, s.code)
+        if can_transition(current_code, s.code) and s.code != STATUS_FIXED
     ]
+    completion_form = DefectCompletionForm()
+    _prepare_completion_form(completion_form, item)
+    can_complete = bool(
+        item.status
+        and item.status.code in {STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_FIXED}
+        and DefectService.can_change_status(item, current_user.id)
+    )
     history = list(item.history)[:50]
     back_url, back_label = back_navigation(fallback="/requests/?tab=defects")
     from app.modules.work_orders.blank_service import OrderBlankService
@@ -280,12 +377,15 @@ def detail(defect_id: uuid.UUID):
         comment_form=DefectCommentForm(),
         attachment_form=DefectAttachmentForm(),
         status_form=status_form,
+        completion_form=completion_form,
+        can_complete=can_complete,
         history=history,
         back_url=back_url,
         back_label=back_label,
         active_assignments=active_assignments,
         completion_blank=completion_blank,
         map_points=map_points,
+        linked_task=TaskService.for_defect(item.id),
     )
 
 
@@ -298,10 +398,19 @@ def edit(defect_id: uuid.UUID):
         flash("Дефект не найден.", "danger")
         return redirect(url_for("defects.index"))
     form = DefectForm(obj=item)
-    _prepare_form(form)
+    _prepare_form(form, current_status=item.status.code if item.status else "")
     if request.method == "GET":
         form.category_id.data = str(item.category_id)
         form.responsible_id.data = str(item.responsible_id) if item.responsible_id else ""
+        form.executor_id.data = str(item.executor_id) if item.executor_id else ""
+        linked = TaskService.for_defect(item.id)
+        if linked is not None and linked.due_at is not None:
+            from zoneinfo import ZoneInfo
+
+            from app.models.base import as_utc_aware
+
+            local_due = as_utc_aware(linked.due_at).astimezone(ZoneInfo("Europe/Moscow"))
+            form.due_at.data = local_due.replace(tzinfo=None)
         form.district.data = normalize_request_district(item.district) or ""
         form.status_code.data = item.status.code if item.status else ""
     if form.validate_on_submit():
@@ -322,16 +431,48 @@ def edit(defect_id: uuid.UUID):
                     comment="Статус изменён при редактировании дефекта",
                     enforce_transition=False,
                 )
+            if is_ajax():
+                return ajax_ok("Дефект обновлён.", id=str(item.id))
             flash("Дефект обновлён.", "success")
             return redirect(url_for("defects.detail", defect_id=item.id))
         except ValidationError as exc:
-            flash(str(exc), "danger")
+            return _defect_save_error(
+                form,
+                url_for("defects.edit", defect_id=item.id),
+                "edit",
+                str(exc),
+                item,
+            )
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Не удалось обновить дефект")
+            return _defect_save_error(
+                form,
+                url_for("defects.edit", defect_id=item.id),
+                "edit",
+                "Не удалось сохранить дефект. Проверьте номер, дату, время, категорию и адрес.",
+                item,
+            )
+    elif is_ajax() and request.method == "POST":
+        message = form_errors_message(form)
+        return ajax_error(
+            message,
+            html=render_template(
+                "defects/partials/form_modal.html",
+                form=form,
+                form_action=url_for("defects.edit", defect_id=item.id),
+                mode="edit",
+                item=item,
+                error_message=message,
+            ),
+        )
     if is_ajax():
         return render_template(
             "defects/partials/form_modal.html",
             form=form,
             form_action=url_for("defects.edit", defect_id=item.id),
             mode="edit",
+            item=item,
         )
     return render_template("defects/form.html", form=form, mode="edit", item=item)
 
@@ -344,16 +485,27 @@ def delete(defect_id: uuid.UUID):
     if item is None:
         flash("Дефект не найден.", "danger")
         return redirect(url_for("defects.index"))
-    DefectService.delete(item, current_user.id)
-    flash("Дефект удалён.", "success")
+    try:
+        if current_user.is_admin:
+            DefectService.purge(item, current_user.id)
+            message = "Дефект удалён полностью."
+        else:
+            DefectService.delete(item, current_user.id)
+            message = "Дефект удалён."
+    except ValidationError as exc:
+        if is_ajax():
+            return ajax_error(str(exc))
+        flash(str(exc), "danger")
+        return redirect(url_for("defects.detail", defect_id=item.id))
+    flash(message, "success")
     if is_ajax():
-        return ajax_ok("Дефект удалён.")
+        return ajax_ok(message)
     return redirect(url_for("defects.index"))
 
 
 @defects_bp.route("/<uuid:defect_id>/status", methods=["POST"])
 @login_required
-@request_or_legacy_defect_permission_required(PERM_REQUESTS_EDIT, PERM_DEFECTS_STATUS_CHANGE)
+@request_or_legacy_defect_permission_required(PERM_REQUESTS_VIEW, PERM_DEFECTS_VIEW)
 def change_status(defect_id: uuid.UUID):
     item = DefectRepository.get_by_id(defect_id)
     if item is None:
@@ -381,9 +533,67 @@ def change_status(defect_id: uuid.UUID):
     return redirect(url_for("defects.detail", defect_id=item.id))
 
 
+@defects_bp.route("/<uuid:defect_id>/complete", methods=["POST"])
+@login_required
+@request_or_legacy_defect_permission_required(PERM_REQUESTS_VIEW, PERM_DEFECTS_VIEW)
+def complete_defect(defect_id: uuid.UUID):
+    item = DefectRepository.get_by_id(defect_id)
+    if item is None:
+        if is_ajax():
+            return ajax_error("Дефект не найден.", status=404)
+        flash("Дефект не найден.", "danger")
+        return redirect(url_for("defects.index"))
+    form = DefectCompletionForm()
+    _prepare_completion_form(form, item)
+    if not form.validate_on_submit():
+        message = form_errors_message(form)
+        if is_ajax():
+            return ajax_error(message, status=400)
+        flash(message, "danger")
+        return redirect(url_for("defects.detail", defect_id=item.id))
+    try:
+        item = DefectService.complete_defect(
+            item,
+            current_user.id,
+            completion_at=datetime.combine(form.completion_date.data, form.completion_time.data),
+            completion_by_id=_uuid_or_none(form.completion_by_id.data),
+            completion_form_number=form.completion_form_number.data,
+            completion_description=form.completion_description.data,
+        )
+        from app.models.auth.user import User
+        from app.modules.work_orders.blank_service import OrderBlankService
+
+        performer_id = _uuid_or_none(form.completion_by_id.data)
+        performer = db.session.get(User, performer_id) if performer_id else None
+        OrderBlankService.save_defect(
+            item.id,
+            current_user.id,
+            {
+                "order_number": form.completion_form_number.data or "",
+                "producer": (form.order_producer.data or "") or (performer.full_name if performer else ""),
+                "crew_count": form.order_crew_count.data or "",
+                "crew_lead": form.order_crew_lead.data or "",
+                "crew_members": form.order_crew_members.data or "",
+                "lift_responsible": form.order_lift_responsible.data or "",
+                "issuer": form.order_issuer.data or "",
+                "briefing_conductor": form.order_briefing.data or "",
+            },
+            issued_on=form.completion_date.data,
+            closed_by_id=performer_id,
+        )
+        if is_ajax():
+            return ajax_ok("Дефект выполнен.", id=str(item.id))
+        flash("Дефект выполнен.", "success")
+    except ValidationError as exc:
+        if is_ajax():
+            return ajax_error(str(exc), status=400)
+        flash(str(exc), "danger")
+    return redirect(url_for("defects.detail", defect_id=item.id))
+
+
 @defects_bp.route("/<uuid:defect_id>/comment", methods=["POST"])
 @login_required
-@request_or_legacy_defect_permission_required(PERM_REQUESTS_EDIT, PERM_DEFECTS_EDIT)
+@request_or_legacy_defect_permission_required(PERM_REQUESTS_VIEW, PERM_DEFECTS_VIEW)
 def add_comment(defect_id: uuid.UUID):
     item = DefectRepository.get_by_id(defect_id)
     if item is None:

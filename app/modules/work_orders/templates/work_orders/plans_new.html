@@ -53,8 +53,17 @@
                     <option value="all">Все</option>
                     <option value="request">Заявки</option>
                     <option value="defect">Дефекты</option>
+                    <option value="task">Задачи</option>
                     <option value="villages">Из деревень</option>
                 </select>
+                <select name="sort" aria-label="Сортировка">
+                    <option value="number">По номеру</option>
+                    <option value="repeats">Повторные заявки</option>
+                </select>
+                <label class="plan-search__check">
+                    <input type="checkbox" name="repeats_only" value="1">
+                    Повторные заявки
+                </label>
                 <button type="submit">Поиск</button>
             </form>
             <div id="planSearchResults" class="plan-list">

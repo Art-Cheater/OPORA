@@ -6,7 +6,7 @@ import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -59,6 +59,10 @@ class ObjectSurveyPole(BaseModel):
     accuracy_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     source: Mapped[str] = mapped_column(String(20), default="manual", nullable=False)
     sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    pole_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    keep_wires: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    high_voltage: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    has_cabinets: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     work_object: Mapped[WorkObject] = relationship(

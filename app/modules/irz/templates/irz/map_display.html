@@ -28,6 +28,11 @@
   </header>
   <main class="irz-display__map">
     <div class="irz-map-canvas" data-map-canvas></div>
+    <div class="irz-street-search" data-street-search>
+      <input type="search" class="form-control form-control-sm" data-street-q autocomplete="off"
+             placeholder="Поиск по улице или адресу" aria-label="Поиск по улице">
+      <div class="irz-street-search__list" data-street-list hidden></div>
+    </div>
     <div class="irz-display__alert" data-connection hidden></div>
   </main>
   <footer class="irz-display__bar irz-display__bar--footer">

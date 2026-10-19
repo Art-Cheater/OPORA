@@ -1,9 +1,8 @@
 /* Обследование объекта: свои опоры + серая подложка городских (IRZ), без записи в мониторинг. */
 window.OporaObjectSurvey = (() => {
-  const KIND_COLOR = { existing: "#6c757d", planned: "#198754" };
   const TYPE_LABEL = { concrete: "ЖБ", metal: "Металлическая", other: "Другое" };
   const KIND_LABEL = { existing: "Существующая", planned: "Новая" };
-  let map, markers = new Map(), geoWatch, cityTimer, root;
+  let map, markers = new Map(), geoWatch, cityTimer, root, poles = [], loosePhotos = [], selectedId = null, noteTimer = 0;
 
   function csrf() {
     return document.querySelector('meta[name="csrf-token"]')?.content || "";
@@ -26,11 +25,22 @@ window.OporaObjectSurvey = (() => {
   function selectedType() {
     return root?.querySelector('input[name="surveyType"]:checked')?.value || "metal";
   }
+  function existingMode() { return selectedKind() === "existing"; }
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
   function fmtCoord(lat, lng) {
     return `${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`;
+  }
+  function q(selector) { return root?.querySelector(selector); }
+  function poleUrl(id) {
+    return `${root.dataset.polesUrl.replace(/\.json$/, "")}/${id}`;
+  }
+  function polePhotosUrl(id) {
+    return root.dataset.polesUrl.replace(/poles\.json$/, `poles/${id}/photos`);
+  }
+  function displayNumber(pole) {
+    return pole.pole_number || String(pole.sequence);
   }
 
   async function api(url, options = {}) {
@@ -40,16 +50,32 @@ window.OporaObjectSurvey = (() => {
     return body;
   }
 
+  function applyPayload(body) {
+    if (body.poles) poles = body.poles;
+    if (body.photos) loosePhotos = body.photos;
+    paintSummary(body.summary);
+    paintList();
+    paintLoosePhotos();
+    paintEditor();
+    syncMarkers();
+  }
+
   function paintSummary(summary) {
-    const el = root?.querySelector("[data-survey-summary]");
+    const el = q("[data-survey-summary]");
     if (!el || !summary) return;
     el.textContent = `Существующих: ${summary.existing} · Новых: ${summary.planned} · Всего: ${summary.total}`;
   }
 
-  function paintList(poles) {
-    const body = root?.querySelector("[data-survey-list]");
+  function flagBadges(pole) {
+    if (pole.kind !== "existing") return "—";
+    const items = (pole.flags || []).map((flag) => `<span class="object-survey-flag">${esc(flag.label)}</span>`);
+    return items.length ? items.join(" ") : "—";
+  }
+
+  function paintList() {
+    const body = q("[data-survey-list]");
     if (!body) return;
-    const cols = canEdit() ? 5 : 4;
+    const cols = canEdit() ? 8 : 7;
     if (!poles.length) {
       body.innerHTML = `<tr><td colspan="${cols}" class="text-muted">Опор пока нет. Поставьте точку по GPS или кликом по карте.</td></tr>`;
       return;
@@ -69,29 +95,105 @@ window.OporaObjectSurvey = (() => {
         ? `<button type="button" class="btn btn-sm btn-outline-danger" data-survey-del="${esc(pole.id)}" aria-label="Удалить">×</button>`
         : "";
       const acc = pole.accuracy_m != null ? ` · ±${Math.round(pole.accuracy_m)} м` : "";
-      return `<tr>
-        <td>${pole.sequence}</td>
+      const note = pole.note ? esc(pole.note) : "—";
+      return `<tr class="object-survey-row${pole.id === selectedId ? " is-selected" : ""}" data-survey-row="${esc(pole.id)}">
+        <td class="text-nowrap">${esc(displayNumber(pole))}</td>
         <td>${kindCell}</td>
         <td>${typeCell}</td>
+        <td class="small">${flagBadges(pole)}</td>
+        <td class="small">${note}</td>
+        <td class="small">${pole.photo_count || 0}</td>
         <td class="small">${esc(fmtCoord(pole.lat, pole.lng))}${acc}</td>
         ${canEdit() ? `<td class="text-end">${del}</td>` : ""}
       </tr>`;
     }).join("");
   }
 
-  function markerColor(kind) {
-    return KIND_COLOR[kind] || KIND_COLOR.existing;
+  function thumbsHtml(items, canDelete) {
+    if (!items.length) return '<div class="text-muted small">Фотографий нет.</div>';
+    return items.map((item) => `
+      <div class="object-survey-thumb">
+        <button type="button" class="object-survey-thumb__open" data-survey-preview="${esc(item.preview_url)}" data-survey-preview-name="${esc(item.name)}">
+          <img src="${esc(item.preview_url)}" alt="${esc(item.name)}" loading="lazy">
+        </button>
+        ${canDelete ? `<button type="button" class="btn btn-sm btn-outline-secondary object-survey-thumb__del" data-survey-photo-del="${esc(item.delete_url)}" aria-label="Удалить фото">×</button>` : ""}
+      </div>`).join("");
+  }
+
+  function paintLoosePhotos() {
+    const box = q("[data-survey-loose-photos]");
+    if (box) box.innerHTML = thumbsHtml(loosePhotos, canEdit());
+  }
+
+  function paintEditor() {
+    const editor = q("[data-survey-editor]");
+    if (!editor) return;
+    const pole = poles.find((item) => item.id === selectedId);
+    if (!pole) {
+      editor.hidden = true;
+      return;
+    }
+    editor.hidden = false;
+    const title = q("[data-survey-editor-title]");
+    if (title) title.textContent = `${KIND_LABEL[pole.kind] || pole.kind} · ${TYPE_LABEL[pole.pole_type] || pole.pole_type} · № ${displayNumber(pole)}`;
+    const existingBox = q("[data-survey-editor-existing]");
+    if (existingBox) existingBox.hidden = pole.kind !== "existing";
+    const number = q("[data-survey-editor-number]");
+    const note = q("[data-survey-editor-note]");
+    const keep = q("[data-survey-editor-keep-wires]");
+    const high = q("[data-survey-editor-high-voltage]");
+    const cabinets = q("[data-survey-editor-cabinets]");
+    if (number && document.activeElement !== number) number.value = pole.pole_number || "";
+    if (note && document.activeElement !== note) note.value = pole.note || "";
+    if (keep) keep.checked = Boolean(pole.keep_wires);
+    if (high) high.checked = Boolean(pole.high_voltage);
+    if (cabinets) cabinets.checked = Boolean(pole.has_cabinets);
+    const photos = q("[data-survey-editor-photos]");
+    if (photos) photos.innerHTML = thumbsHtml(pole.photos || [], canEdit());
+  }
+
+  function toggleExistingFields() {
+    const box = q("[data-survey-existing-fields]");
+    if (box) box.hidden = !existingMode();
+  }
+
+  function placementExtras() {
+    const extra = { note: q("[data-survey-note]")?.value || "" };
+    if (!existingMode()) return extra;
+    extra.pole_number = q("[data-survey-number]")?.value || "";
+    extra.keep_wires = Boolean(q("[data-survey-keep-wires]")?.checked);
+    extra.high_voltage = Boolean(q("[data-survey-high-voltage]")?.checked);
+    extra.has_cabinets = Boolean(q("[data-survey-cabinets]")?.checked);
+    return extra;
+  }
+
+  function bumpNumber() {
+    const input = q("[data-survey-number]");
+    if (!input) return;
+    const raw = String(input.value || "").trim();
+    if (!/^\d+$/.test(raw)) return;
+    input.value = String(Number(raw) + 1);
+  }
+
+  function popupHtml(pole) {
+    const flags = (pole.flags || []).map((flag) => flag.label).join(", ");
+    return [KIND_LABEL[pole.kind] || pole.kind, TYPE_LABEL[pole.pole_type] || pole.pole_type, flags, pole.note, pole.photo_count ? `Фото: ${pole.photo_count}` : ""].filter(Boolean).join(" · ");
   }
 
   function upsertMarker(pole) {
     if (!map || !window.maplibregl) return;
     const prev = markers.get(pole.id);
     prev?.remove();
-    const marker = new window.maplibregl.Marker({ color: markerColor(pole.kind), draggable: canEdit() })
+    const pin = { type: "object", in_plan: pole.kind === "planned", number: displayNumber(pole), address: popupHtml(pole) };
+    const marker = new window.maplibregl.Marker({ element: window.OporaMapKit.pinElement(pin), anchor: "center", draggable: canEdit() })
       .setLngLat([pole.lng, pole.lat])
-      .setPopup(new window.maplibregl.Popup({ offset: 12 }).setText(`№${pole.sequence} · ${KIND_LABEL[pole.kind] || pole.kind} · ${TYPE_LABEL[pole.pole_type] || pole.pole_type}`))
+      .setPopup(new window.maplibregl.Popup({ offset: 16, className: "opora-pin-popup" }).setHTML(window.OporaMapKit.popupHtml(pin)))
       .addTo(map);
     marker._surveyId = pole.id;
+    marker.getElement().addEventListener("click", (event) => {
+      event.stopPropagation();
+      selectPole(pole.id);
+    });
     if (canEdit()) {
       marker.on("dragend", () => {
         const pos = marker.getLngLat();
@@ -101,17 +203,36 @@ window.OporaObjectSurvey = (() => {
     markers.set(pole.id, marker);
   }
 
+  function syncMarkers() {
+    const ids = new Set(poles.map((pole) => pole.id));
+    [...markers.keys()].forEach((id) => {
+      if (!ids.has(id)) {
+        markers.get(id)?.remove();
+        markers.delete(id);
+      }
+    });
+    poles.forEach(upsertMarker);
+  }
+
   function clearMarkers() {
     markers.forEach((marker) => marker.remove());
     markers.clear();
   }
 
+  function selectPole(id) {
+    selectedId = id;
+    paintList();
+    paintEditor();
+    const marker = markers.get(id);
+    if (marker && map) {
+      const pos = marker.getLngLat();
+      map.easeTo({ center: [pos.lng, pos.lat], zoom: Math.max(map.getZoom(), 17) });
+    }
+  }
+
   async function reload() {
     const body = await api(root.dataset.polesUrl);
-    paintSummary(body.summary);
-    paintList(body.poles || []);
-    clearMarkers();
-    (body.poles || []).forEach(upsertMarker);
+    applyPayload(body);
     return body;
   }
 
@@ -129,13 +250,16 @@ window.OporaObjectSurvey = (() => {
           lng,
           source: extra.source || "manual",
           accuracy_m: extra.accuracy_m,
+          ...placementExtras(),
         }),
       });
-      paintSummary(body.summary);
-      if (body.pole) upsertMarker(body.pole);
+      if (existingMode()) bumpNumber();
+      const note = q("[data-survey-note]");
+      if (note) note.value = "";
       await reload();
+      if (body.pole?.id) selectPole(body.pole.id);
       const acc = extra.accuracy_m != null ? ` Точность GPS ±${Math.round(extra.accuracy_m)} м.` : "";
-      status(`Опора №${body.pole?.sequence || ""} поставлена.${acc}`.trim());
+      status(`Опора №${displayNumber(body.pole || {})} поставлена.${acc}`.trim());
     } catch (error) {
       status(error.message || "Не удалось поставить опору.", true);
     }
@@ -143,14 +267,13 @@ window.OporaObjectSurvey = (() => {
 
   async function patchPole(id, payload) {
     try {
-      const body = await api(`${root.dataset.polesUrl.replace(/\.json$/, "")}/${id}.json`, {
+      await api(`${poleUrl(id)}.json`, {
         method: "PATCH",
         headers: headers(),
         body: JSON.stringify(payload),
       });
-      paintSummary(body.summary);
-      if (body.pole) upsertMarker(body.pole);
       await reload();
+      if (selectedId === id) paintEditor();
     } catch (error) {
       status(error.message || "Не удалось изменить опору.", true);
       reload().catch(() => undefined);
@@ -160,17 +283,57 @@ window.OporaObjectSurvey = (() => {
   async function deletePole(id) {
     if (!window.confirm("Удалить эту опору с карты обследования?")) return;
     try {
-      await api(`${root.dataset.polesUrl.replace(/\.json$/, "")}/${id}/delete`, {
+      await api(`${poleUrl(id)}/delete`, {
         method: "POST",
         headers: headers(false),
       });
-      markers.get(id)?.remove();
-      markers.delete(id);
+      if (selectedId === id) selectedId = null;
       await reload();
       status("Опора удалена.");
     } catch (error) {
       status(error.message || "Не удалось удалить опору.", true);
     }
+  }
+
+  async function uploadFiles(url, fileList) {
+    const files = [...fileList].filter((file) => file && file.name);
+    if (!files.length) return;
+    const data = new FormData();
+    files.forEach((file) => data.append("files", file));
+    status("Загружаем фото…");
+    try {
+      const body = await api(url, { method: "POST", headers: headers(false), body: data });
+      applyPayload(body);
+      status(`Загружено фото: ${files.length}.`);
+    } catch (error) {
+      status(error.message || "Не удалось загрузить фото.", true);
+    }
+  }
+
+  async function deletePhoto(url) {
+    if (!window.confirm("Удалить это фото?")) return;
+    try {
+      const body = await api(url, { method: "POST", headers: headers(false) });
+      applyPayload(body);
+      status("Фото удалено.");
+    } catch (error) {
+      status(error.message || "Не удалось удалить фото.", true);
+    }
+  }
+
+  function openPreview(url, name) {
+    const modal = document.getElementById("filePreviewModal");
+    if (modal && window.bootstrap?.Modal) {
+      const title = document.getElementById("filePreviewModalTitle");
+      const body = document.getElementById("filePreviewModalBody");
+      const dl = document.getElementById("filePreviewDownload");
+      if (title) title.textContent = name || "Фото";
+      if (body) body.innerHTML = `<img src="${esc(url)}" alt="" class="img-fluid rounded" style="max-height:70vh">`;
+      if (dl) dl.href = url;
+      window.bootstrap.Modal.getOrCreateInstance(modal).show();
+      return;
+    }
+    window.open(url, "_blank", "noopener");
   }
 
   function citySource() {
@@ -278,18 +441,72 @@ window.OporaObjectSurvey = (() => {
     status(canEdit() ? "Клик по карте или кнопка GPS — поставить опору." : "Просмотр обследования.");
   }
 
+  function editorPayload() {
+    return {
+      pole_number: q("[data-survey-editor-number]")?.value || "",
+      note: q("[data-survey-editor-note]")?.value || "",
+      keep_wires: Boolean(q("[data-survey-editor-keep-wires]")?.checked),
+      high_voltage: Boolean(q("[data-survey-editor-high-voltage]")?.checked),
+      has_cabinets: Boolean(q("[data-survey-editor-cabinets]")?.checked),
+    };
+  }
+
   function bindList() {
-    root?.querySelector("[data-survey-list]")?.addEventListener("change", (event) => {
+    q("[data-survey-list]")?.addEventListener("change", (event) => {
       const field = event.target.closest("[data-survey-field]");
       if (!field) return;
-      const payload = { [field.dataset.surveyField]: field.value };
-      patchPole(field.dataset.id, payload);
+      event.stopPropagation();
+      patchPole(field.dataset.id, { [field.dataset.surveyField]: field.value });
     });
-    root?.querySelector("[data-survey-list]")?.addEventListener("click", (event) => {
+    q("[data-survey-list]")?.addEventListener("click", (event) => {
       const btn = event.target.closest("[data-survey-del]");
-      if (btn) deletePole(btn.getAttribute("data-survey-del"));
+      if (btn) {
+        event.stopPropagation();
+        deletePole(btn.getAttribute("data-survey-del"));
+        return;
+      }
+      if (event.target.closest("select,button,a,input")) return;
+      const row = event.target.closest("[data-survey-row]");
+      if (row) selectPole(row.getAttribute("data-survey-row"));
     });
-    root?.querySelector("[data-survey-gps]")?.addEventListener("click", placeByGps);
+    q("[data-survey-gps]")?.addEventListener("click", placeByGps);
+    root.querySelectorAll('input[name="surveyKind"]').forEach((input) => {
+      input.addEventListener("change", toggleExistingFields);
+    });
+    q("[data-survey-editor-close]")?.addEventListener("click", () => {
+      selectedId = null;
+      paintList();
+      paintEditor();
+    });
+    ["[data-survey-editor-number]", "[data-survey-editor-note]"].forEach((selector) => {
+      q(selector)?.addEventListener("input", () => {
+        if (!selectedId || !canEdit()) return;
+        window.clearTimeout(noteTimer);
+        noteTimer = window.setTimeout(() => patchPole(selectedId, editorPayload()), 400);
+      });
+    });
+    ["[data-survey-editor-keep-wires]", "[data-survey-editor-high-voltage]", "[data-survey-editor-cabinets]"].forEach((selector) => {
+      q(selector)?.addEventListener("change", () => {
+        if (selectedId && canEdit()) patchPole(selectedId, editorPayload());
+      });
+    });
+    q("[data-survey-editor-files]")?.addEventListener("change", (event) => {
+      if (!selectedId) return;
+      uploadFiles(polePhotosUrl(selectedId), event.target.files).finally(() => { event.target.value = ""; });
+    });
+    q("[data-survey-loose-files]")?.addEventListener("change", (event) => {
+      uploadFiles(root.dataset.photosUrl, event.target.files).finally(() => { event.target.value = ""; });
+    });
+    root.addEventListener("click", (event) => {
+      const preview = event.target.closest("[data-survey-preview]");
+      if (preview) {
+        openPreview(preview.getAttribute("data-survey-preview"), preview.getAttribute("data-survey-preview-name"));
+        return;
+      }
+      const del = event.target.closest("[data-survey-photo-del]");
+      if (del) deletePhoto(del.getAttribute("data-survey-photo-del"));
+    });
+    toggleExistingFields();
   }
 
   async function init() {
@@ -307,9 +524,14 @@ window.OporaObjectSurvey = (() => {
 
   function destroy() {
     window.clearTimeout(cityTimer);
+    window.clearTimeout(noteTimer);
     if (geoWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(geoWatch);
     geoWatch = null;
     cityTimer = null;
+    noteTimer = 0;
+    poles = [];
+    loosePhotos = [];
+    selectedId = null;
     clearMarkers();
     window.OporaMapKit?.destroyMap?.(map);
     map = null;

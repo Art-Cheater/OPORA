@@ -7,6 +7,8 @@ document.addEventListener("DOMContentLoaded", () => {
     initSidebar();
     initSearchShortcut();
     initMessengerUnreadBadge();
+    initMessengerPresence();
+    initTasksOpenBadge();
     initNotificationsBell();
     initOporaTourLazy();
 });
@@ -695,6 +697,7 @@ function initInstantNav(sidebar, closeSidebar) {
         window.OporaRequestsJournal?.init?.();
         window.OporaWorkOrders?.init?.();
         window.OporaWorkPlanNew?.init?.();
+        window.OporaTasks?.init?.();
         window.OporaWorkPlanDetail?.init?.();
         window.OporaObjectForm?.init?.();
         if (document.getElementById("inquiryForwardCard")) {
@@ -710,6 +713,7 @@ function initInstantNav(sidebar, closeSidebar) {
         window.OporaList?.reset?.();
         window.OporaWorkOrders?.destroy?.();
         window.OporaWorkPlanNew?.destroy?.();
+        window.OporaTasks?.destroy?.();
         window.OporaWorkPlanDetail?.destroy?.();
         window.OporaObjectSurvey?.destroy?.();
         window.OporaRequestsForm?.destroy?.();
@@ -1184,6 +1188,100 @@ function initNotificationsBell() {
 
     window.setTimeout(refresh, 1200);
     window.setInterval(refresh, 45000);
+}
+
+function initTasksOpenBadge() {
+    const badge = document.getElementById("tasksOpenBadge");
+    if (!badge) return;
+    const abort = new AbortController();
+    window.addEventListener("pagehide", () => abort.abort(), { once: true });
+
+    async function refresh() {
+        try {
+            const res = await fetch("/tasks/api/open-count", {
+                credentials: "same-origin",
+                headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+                cache: "no-store",
+                signal: abort.signal,
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            const total = Number(data.total || 0);
+            if (total > 0) {
+                badge.textContent = total > 99 ? "99+" : String(total);
+                badge.classList.remove("d-none");
+            } else {
+                badge.classList.add("d-none");
+            }
+        } catch {
+            /* ignore abort / network */
+        }
+    }
+
+    document.addEventListener("opora:navigated", refresh);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") refresh();
+    });
+    window.setTimeout(refresh, 800);
+    window.setInterval(refresh, 20000);
+}
+
+function messengerClientId() {
+    const key = "opora-messenger-client";
+    const genKey = "opora-messenger-gen";
+    try {
+        let id = sessionStorage.getItem(key);
+        if (!id) {
+            id = window.crypto?.randomUUID ? crypto.randomUUID() : String(Date.now());
+            sessionStorage.setItem(key, id);
+        }
+        if (!window.__oporaPresenceGen) {
+            const next = Number(sessionStorage.getItem(genKey) || "0") + 1;
+            sessionStorage.setItem(genKey, String(next));
+            window.__oporaPresenceGen = next;
+        }
+        return `${id}:${window.__oporaPresenceGen}`;
+    } catch {
+        return "tab:1";
+    }
+}
+
+window.OporaMessengerClientId = messengerClientId;
+
+function initMessengerPresence() {
+    if (!document.body?.dataset?.appearanceUrl) return;
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const clientId = messengerClientId();
+
+    function post(path) {
+        const body = JSON.stringify({
+            client_id: clientId,
+            sent_at: new Date().toISOString(),
+        });
+        fetch(path, {
+            method: "POST",
+            credentials: "same-origin",
+            keepalive: true,
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-CSRFToken": csrf,
+            },
+            body,
+        }).catch(() => {});
+    }
+
+    function beat() {
+        if (!document.hidden) post("/messenger/api/heartbeat");
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) post("/messenger/api/offline");
+        else beat();
+    });
+    window.addEventListener("pagehide", () => post("/messenger/api/offline"));
+    beat();
+    window.setInterval(beat, 25000);
 }
 
 function initMessengerUnreadBadge() {

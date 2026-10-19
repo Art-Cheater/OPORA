@@ -22,7 +22,7 @@
       const value = Number(v) / divisor;
       return Number.isFinite(value) ? value.toLocaleString('ru-RU', {maximumFractionDigits: digits}) : '—';
     };
-    const time = (v) => v ? new Date(v).toLocaleString('ru-RU') : '—';
+    const time = (v) => v ? new Date(v).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) : '—';
     const esc = (v) => fmt(v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     async function api(path, options = {}) {
       const response = await fetch(path, {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json','Content-Type':'application/json','X-CSRFToken':csrf}, ...options});
@@ -113,11 +113,18 @@
       const button = q('[data-directory-reapply]');
       if (button) button.disabled = busy || !state.current_serial;
     }
-    const pad = (value) => String(value).padStart(2, '0');
     function stamp(value) {
       if (!value) return '—';
       const d = new Date(value);
-      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      if (Number.isNaN(d.getTime())) return '—';
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Moscow',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+      }).formatToParts(d);
+      const part = (type) => parts.find((item) => item.type === type)?.value || '00';
+      const hour = part('hour') === '24' ? '00' : part('hour');
+      return `${part('day')}.${part('month')}.${part('year')} ${hour}:${part('minute')}:${part('second')}`;
     }
     function silence(seconds) {
       const minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60);
@@ -211,5 +218,48 @@
     async function tick(){try{if(!busy)await reload();}catch(err){message(`Мониторинг недоступен: ${err.message}`,'danger');}finally{if(!stopped)timer=setTimeout(tick,10000);}}
     window.addEventListener('opora:before-navigate',()=>{stopped=true;clearTimeout(timer);},{once:true}); tick();
   }
-  document.addEventListener('DOMContentLoaded',boot); window.addEventListener('opora:navigated',boot);
+
+  function bootDeviceTabs() {
+    const root = document.querySelector('[data-irz-device-tabs]');
+    if (!root || root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const schemesTab = root.querySelector('[data-tab="schemes"]');
+    const cardTab = root.querySelector('[data-tab="card"]');
+    const openSchemes = () => {
+      if (!schemesTab || !window.bootstrap?.Tab) return;
+      window.bootstrap.Tab.getOrCreateInstance(schemesTab).show();
+    };
+    if (window.location.hash === '#schemes' || new URLSearchParams(window.location.search).get('tab') === 'schemes') {
+      openSchemes();
+    }
+    schemesTab?.addEventListener('shown.bs.tab', () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'schemes');
+      url.hash = 'schemes';
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    });
+    cardTab?.addEventListener('shown.bs.tab', () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tab');
+      url.hash = '';
+      window.history.replaceState(null, '', url.pathname + url.search);
+    });
+    const frame = root.querySelector('[data-scheme-frame]');
+    const title = root.querySelector('[data-scheme-title]');
+    const download = root.querySelector('[data-scheme-download-link]');
+    const delForm = root.querySelector('[data-scheme-delete]');
+    root.querySelectorAll('[data-scheme-open]').forEach((button) => {
+      button.addEventListener('click', () => {
+        root.querySelectorAll('[data-scheme-open]').forEach((node) => node.classList.toggle('active', node === button));
+        if (frame) frame.src = button.dataset.schemeOpen;
+        if (title) title.textContent = button.dataset.schemeName || 'Схема';
+        if (download) download.href = button.dataset.schemeDownload || button.dataset.schemeOpen;
+        if (delForm && button.dataset.schemeDeleteUrl) delForm.action = button.dataset.schemeDeleteUrl;
+      });
+    });
+  }
+
+  function bootAll() { boot(); bootDeviceTabs(); }
+  document.addEventListener('DOMContentLoaded', bootAll);
+  window.addEventListener('opora:navigated', bootAll);
 })();

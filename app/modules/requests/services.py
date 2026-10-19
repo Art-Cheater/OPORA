@@ -1348,6 +1348,54 @@ class RequestService:
         db.session.commit()
         return len(ids)
 
+    @classmethod
+    def purge_request(cls, req: Request, user_id: uuid.UUID) -> None:
+        """Полностью убирает одну заявку и связанные строки. Только для администратора."""
+        from sqlalchemy import delete
+
+        from app.models.custom_fields.custom_field_value import CustomFieldValue
+        from app.models.maps.work_map_point import WorkMapPoint
+        from app.models.tasks.assigned_task import AssignedTaskLink
+        from app.models.waybills.waybill_stop import WaybillStop
+        from app.models.work_plans.work_order_blank import WorkOrderBlank
+        from app.models.work_plans.work_plan_item import WorkPlanItem
+
+        request_id = req.id
+        number = req.number
+        kind = EntityType.REQUEST.value
+        db.session.execute(delete(WorkPlanItem).where(WorkPlanItem.request_id == request_id))
+        db.session.execute(delete(WaybillStop).where(WaybillStop.request_id == request_id))
+        db.session.execute(delete(WorkOrderBlank).where(WorkOrderBlank.request_id == request_id))
+        db.session.execute(delete(RequestMaterial).where(RequestMaterial.request_id == request_id))
+        db.session.execute(delete(RequestHistory).where(RequestHistory.request_id == request_id))
+        db.session.execute(
+            delete(WorkMapPoint).where(
+                WorkMapPoint.entity_type == "request",
+                WorkMapPoint.entity_id == request_id,
+            )
+        )
+        db.session.execute(delete(Comment).where(Comment.entity_type == kind, Comment.entity_id == request_id))
+        db.session.execute(delete(Attachment).where(Attachment.entity_type == kind, Attachment.entity_id == request_id))
+        db.session.execute(
+            delete(Notification).where(Notification.entity_type == kind, Notification.entity_id == request_id)
+        )
+        db.session.execute(
+            delete(CustomFieldValue).where(
+                CustomFieldValue.entity_type == kind,
+                CustomFieldValue.entity_id == request_id,
+            )
+        )
+        db.session.execute(
+            delete(AssignedTaskLink).where(
+                AssignedTaskLink.entity_type == "request",
+                AssignedTaskLink.entity_id == request_id,
+            )
+        )
+        db.session.expunge(req)
+        db.session.execute(delete(Request).where(Request.id == request_id))
+        cls._log_audit(user_id, AuditAction.DELETE.value, request_id, f"Заявка {number} удалена полностью")
+        db.session.commit()
+
     @staticmethod
     def ensure_request(request_id: str) -> Request:
         req = db.session.get(Request, uuid.UUID(request_id))

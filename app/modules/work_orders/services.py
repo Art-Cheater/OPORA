@@ -13,6 +13,7 @@ from sqlalchemy.orm import joinedload, load_only, selectinload
 
 from app.core.nearby import NearbyHit, NearbySearchService
 from app.extensions import db
+from app.models.base import format_local_dt
 from app.models.auth.constants import (
     PERM_DEFECTS_EDIT,
     PERM_DEFECTS_STATUS_CHANGE,
@@ -25,12 +26,16 @@ from app.models.enums import EntityType, Priority
 from app.models.files.attachment import Attachment
 from app.models.maps.work_map_point import WorkMapPoint
 from app.models.requests.request import Request
+from app.models.tasks.assigned_task import AssignedTask
+from app.models.work_plans.work_plan import WorkPlan
+from app.models.work_plans.work_plan_item import WorkPlanItem
 from app.models.requests.request_history import RequestHistory
 from app.models.requests.request_journal import RequestJournal
 from app.models.requests.request_status import RequestStatus
 from app.models.waybills.waybill import Waybill
 from app.models.waybills.waybill_stop import WaybillStop
 from app.modules.defects.workflow import STATUS_FIXED as DEFECT_FIXED
+from app.modules.tasks.workflow import OPEN_TASK_STATUSES, SOURCE_DIRECTOR, STATUS_LABELS as TASK_STATUS_LABELS
 from app.modules.defects.workflow import STATUS_IN_PROGRESS as DEFECT_IN_PROGRESS
 from app.modules.defects.workflow import STATUS_OPEN as DEFECT_OPEN
 from app.modules.requests.repositories import RequestRepository
@@ -56,6 +61,8 @@ class WorkOrderFilter:
     responsible_id: str = ""
     work_date: str = ""
     active_only: bool = True
+    repeats_only: bool = False
+    sort_by: str = "number"  # number | repeats
 
 
 def _uuid_or_none(value) -> uuid.UUID | None:
@@ -144,9 +151,9 @@ class WorkOrderService:
         points: list[dict] = []
         if include_requests and filters.kind in {"all", "request", "villages"}:
             points.extend(cls._request_points(filters, in_plan, with_coords=True, limit=500))
-        if include_defects and filters.kind in {"all", "defect"}:
+        if include_defects and not filters.repeats_only and filters.kind in {"all", "defect"}:
             points.extend(cls._defect_points(filters, in_plan, with_coords=True, limit=500))
-        points.sort(key=lambda row: (row.get("number") or ""))
+        cls._sort_rows(points, filters)
         return points
 
     @classmethod
@@ -163,10 +170,19 @@ class WorkOrderService:
         items: list[dict] = []
         if include_requests and filters.kind in {"all", "request", "villages"}:
             items.extend(cls._request_points(filters, in_plan, with_coords=False, limit=limit))
-        if include_defects and filters.kind in {"all", "defect"}:
+        if include_defects and not filters.repeats_only and filters.kind in {"all", "defect"}:
             items.extend(cls._defect_points(filters, in_plan, with_coords=False, limit=limit))
-        items.sort(key=lambda row: (row.get("number") or ""))
+        if not filters.repeats_only and filters.kind in {"all", "task"}:
+            items.extend(cls._task_points(filters, limit=limit))
+        cls._sort_rows(items, filters)
         return items[:limit]
+
+    @staticmethod
+    def _sort_rows(rows: list[dict], filters: WorkOrderFilter) -> None:
+        if filters.sort_by == "repeats":
+            rows.sort(key=lambda row: (-int(row.get("repeat_count") or 0), row.get("number") or ""))
+        else:
+            rows.sort(key=lambda row: (row.get("number") or ""))
 
     @staticmethod
     def _plan_keys(plan: Waybill | None) -> set[tuple[str, str]]:
@@ -208,6 +224,7 @@ class WorkOrderService:
                     Request.responsible_id,
                     Request.received_at,
                     Request.pp,
+                    Request.repeat_count,
                 ),
                 joinedload(Request.status),
                 joinedload(Request.journal),
@@ -240,6 +257,8 @@ class WorkOrderService:
             stmt = stmt.where(Request.pp.ilike(f"%{filters.pp.strip()}%"))
         if filters.district:
             stmt = stmt.where(Request.district == filters.district)
+        if filters.repeats_only:
+            stmt = stmt.where(Request.repeat_count > 0)
         if filters.kind == "villages":
             from app.modules.requests.journals import (
                 JOURNAL_LENINSKY_VILLAGES,
@@ -275,7 +294,15 @@ class WorkOrderService:
         bounds = _day_bounds(filters.work_date)
         if bounds:
             stmt = stmt.where(Request.received_at.between(bounds[0], bounds[1]))
-        stmt = stmt.order_by(Request.received_at.desc().nullslast(), Request.created_at.desc()).limit(limit)
+        if filters.sort_by == "repeats":
+            stmt = stmt.order_by(
+                Request.repeat_count.desc(),
+                Request.received_at.desc().nullslast(),
+                Request.created_at.desc(),
+            )
+        else:
+            stmt = stmt.order_by(Request.received_at.desc().nullslast(), Request.created_at.desc())
+        stmt = stmt.limit(limit)
         rows = []
         for item in db.session.scalars(stmt).unique():
             rows.append(cls._request_dict(item, in_plan))
@@ -410,6 +437,7 @@ class WorkOrderService:
             "journal": item.journal.name if item.journal else "",
             "district": item.district or "",
             "pp": item.pp or "",
+            "repeat_count": int(item.repeat_count or 0),
             "lat": lat,
             "lng": lng,
             "url": f"/requests/{item.id}?return_url=/work-orders/",
@@ -438,6 +466,70 @@ class WorkOrderService:
             "in_plan": ("defect", str(item.id)) in in_plan,
             "color": "red",
         }
+
+    @classmethod
+    def _task_points(cls, filters: WorkOrderFilter, limit: int = 80) -> list[dict]:
+        from app.modules.work_orders.plan_service import ITEM_ACTIVE, PLAN_DRAFT, PLAN_IN_PROGRESS
+
+        busy = {
+            task_id
+            for task_id in db.session.scalars(
+                select(WorkPlanItem.task_id)
+                .join(WorkPlan, WorkPlanItem.plan_id == WorkPlan.id)
+                .where(
+                    WorkPlanItem.active_filter(),
+                    WorkPlanItem.result == ITEM_ACTIVE,
+                    WorkPlanItem.task_id.is_not(None),
+                    WorkPlan.active_filter(),
+                    WorkPlan.status.in_((PLAN_DRAFT, PLAN_IN_PROGRESS)),
+                )
+            )
+            if task_id
+        }
+        stmt = select(AssignedTask).where(
+            AssignedTask.active_filter(),
+            AssignedTask.source == SOURCE_DIRECTOR,
+            AssignedTask.status.in_(OPEN_TASK_STATUSES),
+        )
+        needle = (filters.q or "").strip()
+        if needle:
+            like = f"%{needle}%"
+            stmt = stmt.where(
+                or_(
+                    AssignedTask.number.ilike(like),
+                    AssignedTask.title.ilike(like),
+                    AssignedTask.description.ilike(like),
+                    AssignedTask.address.ilike(like),
+                )
+            )
+        if filters.district:
+            stmt = stmt.where(AssignedTask.district == filters.district)
+        stmt = stmt.order_by(AssignedTask.due_at.asc().nulls_last(), AssignedTask.created_at.desc()).limit(limit)
+        rows = []
+        for item in db.session.scalars(stmt):
+            rows.append(
+                {
+                    "id": str(item.id),
+                    "entity_id": str(item.id),
+                    "entity_type": "task",
+                    "type": "task",
+                    "type_label": "Задача",
+                    "number": item.number,
+                    "address": item.address or item.title,
+                    "description": _short(item.description or item.title),
+                    "status": TASK_STATUS_LABELS.get(item.status, item.status),
+                    "status_code": item.status,
+                    "journal": "Задачи",
+                    "district": item.district or "",
+                    "pp": item.pp or "",
+                    "lat": None,
+                    "lng": None,
+                    "url": f"/tasks/{item.id}",
+                    "in_plan": item.id in busy,
+                    "color": "orange",
+                }
+            )
+        return rows
 
     @classmethod
     def serialize_plan(cls, plan: Waybill | None) -> dict:
@@ -606,8 +698,11 @@ class WorkOrderService:
     def _fmt_dt(value) -> str:
         if value is None:
             return ""
+        if isinstance(value, datetime):
+            text = format_local_dt(value)
+            return "" if text == "—" else text
         try:
-            return value.strftime("%d.%m.%Y %H:%M")
+            return value.strftime("%d.%m.%Y")
         except (AttributeError, TypeError, ValueError):
             return str(value)
 
@@ -616,6 +711,10 @@ class WorkOrderService:
         code = item.status.code if item.status else ""
         if code not in {DEFECT_OPEN, DEFECT_IN_PROGRESS}:
             return False
+        if item.executor_id is not None and item.executor_id != user.id:
+            return False
+        if item.executor_id == user.id:
+            return True
         return user.has_permission(PERM_DEFECTS_EDIT) or user.has_permission(PERM_DEFECTS_STATUS_CHANGE)
 
     @classmethod
@@ -779,6 +878,7 @@ class WorkOrderService:
             "received_at": cls._fmt_dt(item.created_at),
             "dispatcher_name": "",
             "can_complete": cls._can_complete_defect(item, user),
+            "can_add_to_plan": item.executor_id is None or item.executor_id == user.id,
         }
 
     @classmethod

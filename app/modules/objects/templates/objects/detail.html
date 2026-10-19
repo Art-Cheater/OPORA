@@ -1,5 +1,6 @@
 {% extends "layouts/app.html" %}
 {% from "macros/ui.html" import page_header %}
+{% from "macros/files.html" import file_gallery, file_preview_modal %}
 
 {% block title %}{{ obj.display_address }} — {{ app_name }}{% endblock %}
 
@@ -46,6 +47,7 @@
 <div class="card mb-4" data-object-survey
      data-poles-url="{{ url_for('objects.survey_poles', object_id=obj.id) }}"
      data-city-url="{{ url_for('objects.survey_city_poles', object_id=obj.id) }}"
+     data-photos-url="{{ url_for('objects.survey_add_photos', object_id=obj.id) }}"
      data-can-edit="{{ '1' if can_edit_survey else '0' }}"
      data-lat="{{ obj.latitude if obj.latitude is not none else '' }}"
      data-lng="{{ obj.longitude if obj.longitude is not none else '' }}">
@@ -81,7 +83,25 @@
                 <i class="bi bi-crosshair"></i> Поставить по GPS
             </button>
         </div>
-        <p class="small text-muted mt-2 mb-2">Клик по карте ставит опору. Маркер можно подвинуть руками.</p>
+        <div class="object-survey-existing mt-2" data-survey-existing-fields>
+            <input type="text" class="form-control form-control-sm object-survey-number" data-survey-number
+                   maxlength="64" placeholder="Свой номер существующей опоры" aria-label="Номер существующей опоры">
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" data-survey-keep-wires>
+                <span class="form-check-label">Провода нельзя демонтировать</span>
+            </label>
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" data-survey-high-voltage>
+                <span class="form-check-label">Высоковольтные провода</span>
+            </label>
+            <label class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" data-survey-cabinets>
+                <span class="form-check-label">Щиты</span>
+            </label>
+        </div>
+        <textarea class="form-control form-control-sm mt-2" data-survey-note rows="2" maxlength="500"
+                  placeholder="Комментарий к следующей точке"></textarea>
+        <p class="small text-muted mt-2 mb-2">Клик по карте ставит опору. Маркер можно подвинуть руками. Номер, признаки и комментарий относятся к следующей точке.</p>
         {% else %}
         <p class="small text-muted mb-2">Просмотр. Чтобы ставить опоры, нужно право редактировать объекты.</p>
         {% endif %}
@@ -94,17 +114,101 @@
                         <th>№</th>
                         <th>Вид</th>
                         <th>Тип</th>
+                        <th>На опоре</th>
+                        <th>Комментарий</th>
+                        <th>Фото</th>
                         <th>Координаты</th>
                         {% if can_edit_survey %}<th></th>{% endif %}
                     </tr>
                 </thead>
                 <tbody data-survey-list>
-                    <tr><td colspan="{% if can_edit_survey %}5{% else %}4{% endif %}" class="text-muted">Загрузка…</td></tr>
+                    <tr><td colspan="{% if can_edit_survey %}8{% else %}7{% endif %}" class="text-muted">Загрузка…</td></tr>
                 </tbody>
             </table>
         </div>
+        <div class="object-survey-editor mt-3" data-survey-editor hidden>
+            <div class="object-survey-editor__head">
+                <strong data-survey-editor-title>Опора</strong>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-survey-editor-close>Закрыть</button>
+            </div>
+            <div class="row g-2" data-survey-editor-existing>
+                <div class="col-md-4">
+                    <label class="form-label small mb-1" for="surveyEditorNumber">Свой номер</label>
+                    <input class="form-control form-control-sm" id="surveyEditorNumber" data-survey-editor-number maxlength="64"{% if not can_edit_survey %} disabled{% endif %}>
+                </div>
+                <div class="col-md-8 d-flex flex-wrap align-items-end gap-3 pb-1">
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" data-survey-editor-keep-wires{% if not can_edit_survey %} disabled{% endif %}>
+                        <span class="form-check-label">Провода нельзя демонтировать</span>
+                    </label>
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" data-survey-editor-high-voltage{% if not can_edit_survey %} disabled{% endif %}>
+                        <span class="form-check-label">Высоковольтные провода</span>
+                    </label>
+                    <label class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" data-survey-editor-cabinets{% if not can_edit_survey %} disabled{% endif %}>
+                        <span class="form-check-label">Щиты</span>
+                    </label>
+                </div>
+            </div>
+            <label class="form-label small mb-1 mt-2" for="surveyEditorNote">Комментарий</label>
+            <textarea class="form-control form-control-sm" id="surveyEditorNote" data-survey-editor-note rows="2" maxlength="500"{% if not can_edit_survey %} disabled{% endif %}></textarea>
+            <div class="mt-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <span class="small fw-medium">Фото этой опоры</span>
+                    {% if can_edit_survey %}
+                    <label class="btn btn-sm btn-outline-primary mb-0">
+                        Добавить фото
+                        <input type="file" class="d-none" data-survey-editor-files accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" multiple>
+                    </label>
+                    {% endif %}
+                </div>
+                <div class="object-survey-thumbs" data-survey-editor-photos></div>
+            </div>
+        </div>
+        <div class="object-survey-loose mt-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span class="fw-medium"><i class="bi bi-image"></i> Фото обследования</span>
+                {% if can_edit_survey %}
+                <label class="btn btn-sm btn-outline-primary mb-0">
+                    Добавить фото
+                    <input type="file" class="d-none" data-survey-loose-files accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" multiple>
+                </label>
+                {% endif %}
+            </div>
+            <p class="small text-muted mb-2">Снимки объекта целиком, не привязанные к конкретной опоре.</p>
+            <div class="object-survey-thumbs" data-survey-loose-photos></div>
+        </div>
     </div>
 </div>
+
+<div class="card mb-4" id="photo-report">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi bi-images"></i> Фотоотчет{% if photo_items %} <span class="badge text-bg-secondary">{{ photo_items|length }}</span>{% endif %}</span>
+    </div>
+    <div class="card-body">
+        {% if can_edit_photos %}
+        <form method="POST" action="{{ url_for('objects.add_photos', object_id=obj.id) }}" enctype="multipart/form-data" class="mb-3">
+            {{ photo_form.hidden_tag() }}
+            <div class="d-flex flex-wrap align-items-end gap-2">
+                <div class="flex-grow-1" style="min-width: 16rem;">
+                    <label class="form-label small mb-1" for="objectPhotos">Фотографии</label>
+                    <input class="form-control" type="file" name="files" id="objectPhotos"
+                           accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
+                           multiple required>
+                </div>
+                <button type="submit" class="btn btn-primary">Загрузить</button>
+            </div>
+            <div class="form-text">Можно выбрать сразу несколько снимков. В фотоотчёт принимаются только изображения.</div>
+        </form>
+        {% endif %}
+        <div class="photo-report">
+            {{ file_gallery(photo_items, empty_text="Фотографии ещё не загружены.") }}
+        </div>
+    </div>
+</div>
+{{ file_preview_modal() }}
+
 <div class="card mb-4">
     <div class="card-header">Карточка объекта</div>
     <div class="card-body row g-3">
