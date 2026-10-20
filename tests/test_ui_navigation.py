@@ -17,8 +17,8 @@ def _sidebar(html: str) -> str:
     return html[start : html.index("</aside>", start)]
 
 
-PLACES = ("today", "requests", "objects", "purchases", "messages", "reports", "settings")
-TOP_PLACES = ("today", "requests", "objects", "purchases", "messages", "reports")
+PLACES = ("today", "requests", "pto", "monitoring", "messages", "reports", "settings")
+TOP_PLACES = ("today", "requests", "pto", "monitoring", "messages", "reports")
 
 
 def _group(sidebar: str, key: str) -> str | None:
@@ -41,25 +41,29 @@ def test_top_nav_has_places_as_pills(admin_client):
     for key in TOP_PLACES:
         assert _pill(nav, key), key
     assert _pill(nav, "settings") is None
-    assert 'href="/projects/"' in _pill(nav, "purchases")
+    assert 'href="/projects/"' in _pill(nav, "pto")
+    assert ">ПТО<" in nav and ">Мониторинг<" in nav
     assert "is-active" in _pill(nav, "today")
 
 
 def test_top_nav_marks_current_place(admin_client):
     nav = _topnav(admin_client.get("/contracts/").get_data(as_text=True))
-    assert "is-active" in _pill(nav, "purchases")
-    assert "is-active" not in _pill(nav, "objects")
+    assert "is-active" in _pill(nav, "pto")
+    assert "is-active" not in _pill(nav, "monitoring")
 
 
 def test_rail_groups_cover_all_places(admin_client):
     sidebar = _sidebar(admin_client.get("/contracts/").get_data(as_text=True))
     for key in PLACES:
         assert _group(sidebar, key), key
-    purchases = _group(sidebar, "purchases")
-    for href in ("/projects/", "/tenders/", "/contracts/", "/contractors/", "/eis/"):
-        assert f'href="{href}"' in purchases, href
-    assert "is-current" in purchases.split(">", 1)[0]
-    assert "is-current" not in _group(sidebar, "objects").split(">", 1)[0]
+    pto = _group(sidebar, "pto")
+    for href in ("/projects/", "/tenders/", "/objects/", "/contracts/", "/agreements/", "/contractors/", "/eis/"):
+        assert f'href="{href}"' in pto, href
+    assert "is-current" in pto.split(">", 1)[0]
+    monitoring = _group(sidebar, "monitoring")
+    assert "is-current" not in monitoring.split(">", 1)[0]
+    for href in ("/devices/", "/irz", "/tasks/", "/tracking/"):
+        assert re.search(rf'href="[^"]*{re.escape(href)}', monitoring), href
 
 
 def test_rail_holds_theme_toggle_and_tour(admin_client):
@@ -86,8 +90,8 @@ def test_places_respect_permissions(client, app):
     html = client.get("/requests/").get_data(as_text=True)
     sidebar, nav = _sidebar(html), _topnav(html)
     assert _group(sidebar, "requests") and _pill(nav, "requests")
-    assert _group(sidebar, "purchases") is None and _pill(nav, "purchases") is None
-    assert _group(sidebar, "objects") is None and _pill(nav, "objects") is None
+    assert _group(sidebar, "pto") is None and _pill(nav, "pto") is None
+    assert _group(sidebar, "monitoring") is None and _pill(nav, "monitoring") is None
     assert "place-tabs" not in html
 
 

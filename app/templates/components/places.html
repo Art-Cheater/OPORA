@@ -2,6 +2,8 @@
   Места навигации «Опоры»: один источник для бокового меню и вкладок места.
   Импорт: {% import "components/places.html" as nav with context %} → nav.places.
   Условия прав перенесены из прежнего бокового меню без изменений.
+  ПТО — бывшие «Закупки» вместе с объектами и договорами на опоры;
+  Мониторинг — платы, IRZ, задачи и отслеживание работы.
 #}
 {% set ep = request.endpoint or '' %}
 {% set can_requests = current_user.has_permission('requests.view') %}
@@ -18,36 +20,36 @@
     {'label': 'Работа с заявками', 'url': url_for('work_orders.index'), 'tour': 'work-orders', 'icon': 'bi-ui-checks-grid',
      'ok': current_user.has_permission('waybills.view'),
      'active': (ep.startswith('work_orders.') or ep.startswith('waybills.')) and ep != 'work_orders.tracking'},
-    {'label': 'Отслеживание работы', 'url': url_for('work_orders.tracking'), 'tour': '', 'icon': 'bi-bar-chart-line',
-     'ok': current_user.has_any_role('admin', 'director'), 'active': ep == 'work_orders.tracking'},
-    {'label': 'Постановка задач' if current_user.has_permission('tasks.create') else 'Задачи', 'url': url_for('tasks.index'), 'tour': '', 'icon': 'bi-list-check',
-     'ok': current_user.has_permission('tasks.view'), 'active': ep.startswith('tasks.'), 'badge': 'tasksOpenBadge'},
     {'label': 'Обращения', 'url': url_for('inquiries.index'), 'tour': 'inquiries', 'icon': 'bi-envelope',
      'ok': current_user.has_permission('inquiries.view'), 'active': ep.startswith('inquiries.')},
   ]},
-  {'key': 'objects', 'label': 'Объекты', 'icon': 'bi-geo-alt', 'tint': 'objects', 'items': [
-    {'label': 'Объекты', 'url': url_for('objects.index'), 'tour': 'objects', 'icon': 'bi-geo-alt',
-     'ok': current_user.has_permission('objects.view'), 'active': ep.startswith('objects.')},
-    {'label': 'Договоры на опоры', 'url': url_for('agreements.index'), 'tour': 'agreements', 'icon': 'bi-broadcast',
-     'ok': current_user.has_permission('agreements.view'), 'active': ep.startswith('agreements.')},
-    {'label': 'Удалённые платы', 'url': url_for('devices.index'), 'tour': '', 'icon': 'bi-cpu',
-     'ok': current_user.has_permission('devices.view'), 'active': ep.startswith('devices.')},
-    {'label': 'IRZ', 'url': url_for('irz.index'), 'tour': '', 'icon': 'bi-terminal',
-     'ok': current_user.has_permission('irz.view'), 'active': ep.startswith('irz.')},
-  ]},
-  {'key': 'purchases', 'label': 'Закупки', 'icon': 'bi-briefcase', 'tint': 'purchases', 'items': [
+  {'key': 'pto', 'label': 'ПТО', 'icon': 'bi-briefcase', 'tint': 'purchases', 'items': [
     {'label': 'Проекты', 'url': url_for('projects.index'), 'tour': 'projects', 'icon': 'bi-folder2-open',
      'ok': current_user.has_permission('projects.view'), 'active': ep.startswith('projects.')},
-    {'label': 'Проекты сторонних организаций', 'url': url_for('external_projects.index'), 'tour': 'external-projects', 'icon': 'bi-folder-symlink',
-     'ok': can_view_external_projects, 'active': ep.startswith('external_projects.')},
     {'label': 'Заявки на торги', 'url': url_for('tenders.index'), 'tour': 'tenders', 'icon': 'bi-hammer',
      'ok': current_user.has_permission('tenders.view'), 'active': ep.startswith('tenders.')},
+    {'label': 'Объекты', 'url': url_for('objects.index'), 'tour': 'objects', 'icon': 'bi-geo-alt',
+     'ok': current_user.has_permission('objects.view'), 'active': ep.startswith('objects.')},
     {'label': 'Контракты', 'url': url_for('contracts.index'), 'tour': 'contracts', 'icon': 'bi-file-earmark-text',
      'ok': current_user.has_permission('contracts.view'), 'active': ep.startswith('contracts.')},
+    {'label': 'Договоры на опоры', 'url': url_for('agreements.index'), 'tour': 'agreements', 'icon': 'bi-broadcast',
+     'ok': current_user.has_permission('agreements.view'), 'active': ep.startswith('agreements.')},
+    {'label': 'Проекты сторонних организаций', 'url': url_for('external_projects.index'), 'tour': 'external-projects', 'icon': 'bi-folder-symlink',
+     'ok': can_view_external_projects, 'active': ep.startswith('external_projects.')},
     {'label': 'Подрядчики', 'url': url_for('contractors.index'), 'tour': 'contractors', 'icon': 'bi-building',
      'ok': current_user.has_permission('contractors.view'), 'active': ep.startswith('contractors.')},
     {'label': 'Импорт ЕИС', 'url': url_for('eis.index'), 'tour': 'eis', 'icon': 'bi-cloud-download',
      'ok': current_user.has_permission('eis.view'), 'active': ep.startswith('eis.')},
+  ]},
+  {'key': 'monitoring', 'label': 'Мониторинг', 'icon': 'bi-activity', 'tint': 'objects', 'items': [
+    {'label': 'Удалённые платы', 'url': url_for('devices.index'), 'tour': '', 'icon': 'bi-cpu',
+     'ok': current_user.has_permission('devices.view'), 'active': ep.startswith('devices.')},
+    {'label': 'IRZ', 'url': url_for('irz.index'), 'tour': '', 'icon': 'bi-terminal',
+     'ok': current_user.has_permission('irz.view'), 'active': ep.startswith('irz.')},
+    {'label': 'Отслеживание работы', 'url': url_for('work_orders.tracking'), 'tour': '', 'icon': 'bi-bar-chart-line',
+     'ok': current_user.has_any_role('admin', 'director'), 'active': ep == 'work_orders.tracking'},
+    {'label': 'Постановка задач' if current_user.has_permission('tasks.create') else 'Задачи', 'url': url_for('tasks.index'), 'tour': '', 'icon': 'bi-list-check',
+     'ok': current_user.has_permission('tasks.view'), 'active': ep.startswith('tasks.'), 'badge': 'tasksOpenBadge'},
   ]},
   {'key': 'messages', 'label': 'Сообщения', 'icon': 'bi-chat', 'tint': 'messages', 'items': [
     {'label': 'Мессенджер', 'url': url_for('messenger.index'), 'tour': 'messenger', 'icon': 'bi-chat-dots',
