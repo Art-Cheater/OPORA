@@ -845,6 +845,12 @@ html[data-theme="dark"] .table-row-master { background: color-mix(in srgb, #E6A7
     .journal-page .journal-date-cell br { display: none; }
 }
 
+/* Обои: оболочка не создаёт свой слой — иначе всплывающие окна (они внутри неё)
+   оказываются под затемнением Bootstrap и не нажимаются. Оболочка и так рисуется
+   поверх затемняющего фона: она позиционирована и идёт в документе после него. */
+body.has-ui-bg .app-shell,
+body.has-ui-bg .tg-app { z-index: auto; }
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
