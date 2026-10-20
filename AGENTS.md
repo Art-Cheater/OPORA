@@ -131,6 +131,12 @@ git remote -v
 - `app/modules/eis/{services,matching,scheduler,routes}.py`
 - `tests/test_eis_import.py`, `tests/test_zakupki_parser.py`
 
+### Print Hub (печать)
+
+- `app/modules/printing/`, `app/models/printing/`, `print_gateway/` (агент для офиса)
+- сайдкар `print-worker` (`flask print-worker --loop`), документация `docs/PRINT_HUB.md`
+- `tests/test_print_hub.py`, `tests/test_print_gateway_agent.py`
+
 ### RBAC
 
 - `app/core/{permission_service,decorators,field_permissions}.py`

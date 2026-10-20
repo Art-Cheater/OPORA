@@ -1,0 +1,79 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "printing/_macros.html" import job_row %}
+
+{% block title %}Очередь печати — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header("Очередь печати", "Все задания сотрудников" if see_all else "Ваши задания", "list-ol") %}{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="print-page" id="printJobs">
+    <form class="card print-filters" method="get">
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="pjStatus">Статус</label>
+                    <select class="form-select" id="pjStatus" name="status">
+                        <option value="">Все</option>
+                        <option value="active"{% if filters.get('status') == 'active' %} selected{% endif %}>Незавершённые</option>
+                        {% for code, label in statuses %}<option value="{{ code }}"{% if filters.get('status') == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="pjPrinter">Принтер</label>
+                    <select class="form-select" id="pjPrinter" name="printer_id">
+                        <option value="">Все</option>
+                        {% for p in printers %}<option value="{{ p.id }}"{% if filters.get('printer_id') == p.id|string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                {% if see_all %}
+                <div class="col-12 col-md-2">
+                    <label class="form-label" for="pjOwner">Сотрудник</label>
+                    <select class="form-select" id="pjOwner" name="owner_id">
+                        <option value="">Все</option>
+                        {% for u in owners %}<option value="{{ u.id }}"{% if filters.get('owner_id') == u.id|string %} selected{% endif %}>{{ u.full_name }}</option>{% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                <div class="col-6 col-md-{{ 2 if see_all else 2 }}">
+                    <label class="form-label" for="pjFrom">С</label>
+                    <input class="form-control" id="pjFrom" type="date" name="date_from" value="{{ filters.get('date_from', '') }}">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="pjTo">По</label>
+                    <input class="form-control" id="pjTo" type="date" name="date_to" value="{{ filters.get('date_to', '') }}">
+                </div>
+                <div class="col-12 col-md-auto d-flex gap-2">
+                    <button class="btn btn-primary" type="submit">Показать</button>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('printing.jobs') }}">Сброс</a>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <section class="card">
+        <div class="card-body print-jobs">
+            {% for card in jobs %}{{ job_row(card, show_owner=see_all) }}{% else %}
+            <div class="print-empty print-empty--inline">
+                <i class="bi bi-inbox"></i>
+                <h2>Очередь пуста</h2>
+                <p>{% if filters %}По этим фильтрам заданий нет.{% else %}Отправьте документ на странице «Печать».{% endif %}</p>
+                <a class="btn btn-primary" href="{{ url_for('printing.index') }}">Напечатать документ</a>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

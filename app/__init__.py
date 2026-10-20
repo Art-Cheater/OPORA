@@ -686,6 +686,26 @@ def _register_cli_commands(app: Flask) -> None:
             f"Напоминания: месяц={result.get('month', 0)}, две недели={result.get('two_weeks', 0)}"
         )
 
+    @app.cli.command("print-worker")
+    @click.option("--loop", "as_loop", is_flag=True, help="Работать постоянно (сайдкар print-worker)")
+    def print_worker(as_loop: bool):
+        """Print Hub: подготовка файлов к печати, очередь, очистка временных файлов."""
+        from app.modules.printing.worker import run_loop, run_once
+
+        if as_loop:
+            run_loop()
+            return
+        click.echo(f"print-worker: {run_once()}")
+
+    @app.cli.command("print-worker-health")
+    def print_worker_health():
+        """Healthcheck контейнера print-worker: цикл обновлял отметку не позже минуты назад."""
+        from app.modules.printing.worker import heartbeat_ok
+
+        if not heartbeat_ok():
+            raise SystemExit(1)
+        click.echo("ok")
+
     @app.cli.command("irz-poll")
     @click.option("--loop", "as_loop", is_flag=True, help="Опрос IRZ по расписанию")
     def irz_poll(as_loop: bool):

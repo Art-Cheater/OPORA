@@ -4,7 +4,8 @@ WORKDIR /app
 
 ARG WITH_LIBREOFFICE=0
 
-# LibreOffice — конвертация .doc/.rtf в .docx (редко).
+# LibreOffice — конвертация .doc/.rtf в .docx и Print Hub: DOCX/XLSX/PPTX → PDF
+# (сайдкар print-worker работает на этом же образе opora-web).
 # Tesseract — OCR сканов PDF (личные договоры без текстового слоя).
 # LibreOffice по умолчанию выкл.: docker compose build --build-arg WITH_LIBREOFFICE=1
 
@@ -13,7 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         tesseract-ocr \
         tesseract-ocr-rus \
     && if [ "$WITH_LIBREOFFICE" = "1" ]; then \
-        apt-get install -y --no-install-recommends libreoffice-writer fonts-liberation; \
+        apt-get install -y --no-install-recommends \
+            libreoffice-writer libreoffice-calc libreoffice-impress \
+            fonts-liberation fonts-dejavu-core; \
     fi \
     && rm -rf /var/lib/apt/lists/*
 

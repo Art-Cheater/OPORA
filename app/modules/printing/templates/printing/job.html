@@ -1,0 +1,80 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "printing/_macros.html" import status %}
+
+{% block title %}Задание печати — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header(card.title, card.source ~ " · " ~ card.created, "file-earmark-text") %}
+<a class="btn btn-outline-secondary" href="{{ url_for('printing.jobs') }}">К очереди</a>
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="print-page" id="printJob" data-job-url="{{ card.url }}?format=json" data-final="{{ '1' if card.final else '' }}">
+    <div class="print-grid">
+        <section class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Статус</span>
+                <span data-print-job-status>{{ status(card.status_tone, card.status_label) }}</span>
+            </div>
+            <div class="card-body">
+                <p class="print-state-detail" data-print-job-hint>{{ card.hint }}</p>
+                <dl class="print-props">
+                    <dt>Принтер</dt><dd>{{ card.printer }}</dd>
+                    <dt>Сотрудник</dt><dd>{{ card.owner }}</dd>
+                    <dt>Копии</dt><dd>{{ card.copies }}</dd>
+                    {% if card.pages %}<dt>Страниц в документе</dt><dd>{{ card.pages }}</dd>{% endif %}
+                    {% if card.page_ranges %}<dt>Диапазон</dt><dd>{{ card.page_ranges }}</dd>{% endif %}
+                    {% if card.media %}<dt>Формат</dt><dd>{{ card.media }}</dd>{% endif %}
+                    <dt>Стороны</dt><dd>{{ card.sides }}</dd>
+                    {% if card.finished %}<dt>Завершено</dt><dd>{{ card.finished }}</dd>{% endif %}
+                </dl>
+                <div class="print-actions">
+                    {% if card.can_cancel %}<button type="button" class="btn btn-outline-secondary" data-print-cancel="{{ card.id }}">Отменить</button>{% endif %}
+                </div>
+                {% if card.can_retry %}
+                <form class="print-retry" data-print-retry-form="{{ card.id }}" data-confirm="{{ '1' if card.retry_needs_confirm else '' }}">
+                    <label class="form-label" for="printRetryPrinter">Повторить на принтере</label>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <select class="form-select" id="printRetryPrinter" name="printer_id">
+                            {% for p in printers %}<option value="{{ p.id }}"{% if p.id == card.printer_id %} selected{% endif %}>{{ p.name }} — {{ p.status_label }}</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-primary">Повторить</button>
+                    </div>
+                    {% if card.retry_needs_confirm %}<div class="form-text">Шлюз уже получал это задание. Сначала проверьте лоток принтера — лист мог напечататься.</div>{% endif %}
+                </form>
+                {% endif %}
+                <div class="print-error d-none mt-3" data-print-job-error role="alert"></div>
+                <div class="print-decision{% if not card.decision_pending %} d-none{% endif %}" data-print-decision data-file="{{ card.file_id }}">
+                    <p><strong>Сохранить загруженный документ в «Личных документах»?</strong></p>
+                    <div class="print-decision__actions">
+                        <button type="button" class="btn btn-primary" data-print-save>Сохранить в личные документы</button>
+                        <button type="button" class="btn btn-outline-secondary" data-print-discard>Удалить загруженный файл</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="card">
+            <div class="card-header">История</div>
+            <div class="card-body">
+                <ol class="print-timeline">
+                    {% for event in events %}
+                    <li><span class="print-timeline__time">{{ event.created_at|local_dt }}</span> <strong>{{ status_labels.get(event.status, event.status) }}</strong>{% if event.message %} — {{ event.message }}{% endif %}</li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

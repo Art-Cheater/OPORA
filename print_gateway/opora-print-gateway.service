@@ -1,0 +1,23 @@
+[Unit]
+Description=Шлюз печати «Опоры» (Print Gateway)
+Wants=network-online.target cups.service
+After=network-online.target cups.service
+
+[Service]
+Type=simple
+User=opora-print
+Group=lpadmin
+ExecStart=/usr/bin/python3 /opt/opora-print-gateway/opora_print_gateway.py --state-dir /var/lib/opora-print-gateway run
+Restart=always
+RestartSec=10
+# Минимальные права: только свой каталог состояния, без доступа к домашним папкам.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/opora-print-gateway
+StateDirectory=opora-print-gateway
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

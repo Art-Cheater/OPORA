@@ -200,6 +200,50 @@ services:
       web:
         condition: service_healthy
 
+  # Print Hub: подготовка файлов к печати (LibreOffice/PyMuPDF), очередь и очистка.
+  # Работает на образе web (там установлен LibreOffice) — отдельной сборки нет.
+  # Портов наружу не публикует: офисные шлюзы ходят в web по HTTPS через nginx.
+  print-worker:
+    image: opora-web:latest
+    container_name: opora_print_worker
+    restart: unless-stopped
+    logging: *json-log
+    mem_limit: 1536m
+    pids_limit: 256
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      DB_HOST: db
+      DB_PORT: "5432"
+      FLASK_ENV: ${FLASK_ENV:-production}
+      OPORA_RUN_MIGRATE: "0"
+      DB_POOL_SIZE: "2"
+      DB_MAX_OVERFLOW: "0"
+      PRINT_WORKER_HEARTBEAT: /tmp/opora-print-worker.alive
+    command: ["flask", "print-worker", "--loop"]
+    volumes:
+      - uploads_data:/app/instance/uploads
+    tmpfs:
+      - /tmp:size=512m
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys,time; sys.exit(0 if time.time()-int(open('/tmp/opora-print-worker.alive').read())<90 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
   modem-sniffer:
     build: .
     container_name: opora_modem_sniffer

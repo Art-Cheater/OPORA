@@ -17,8 +17,8 @@ def _sidebar(html: str) -> str:
     return html[start : html.index("</aside>", start)]
 
 
-PLACES = ("today", "requests", "pto", "monitoring", "messages", "reports", "settings")
-TOP_PLACES = ("today", "requests", "pto", "monitoring", "messages", "reports")
+PLACES = ("today", "requests", "pto", "monitoring", "messages", "documents", "print", "reports", "settings")
+TOP_PLACES = ("today", "requests", "pto", "monitoring", "messages", "documents", "print", "reports")
 
 
 def _group(sidebar: str, key: str) -> str | None:

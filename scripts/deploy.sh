@@ -59,13 +59,14 @@ case "$OPORA_ENV" in
     COMPOSE_FILES=(-f docker-compose.yml -f docker-compose.timeweb.example.yml)
     # tcp-gateway runs the web image (opora-web:latest) and has no own build.
     BUILD_SERVICES=(web nginx inquiry-sync eis-sync documents-notify modem-sniffer irz-poller)
-    RECREATE_SERVICES=(web nginx inquiry-sync eis-sync documents-notify tcp-gateway modem-sniffer irz-poller)
+    # print-worker тоже на образе opora-web (LibreOffice для Print Hub), без своей сборки.
+    RECREATE_SERVICES=(web nginx inquiry-sync eis-sync documents-notify tcp-gateway modem-sniffer irz-poller print-worker)
     CRITICAL_SERVICES=(web nginx tcp-gateway modem-sniffer irz-poller)
     ;;
   staging)
     COMPOSE_FILES=(-f docker-compose.yml -f docker-compose.staging.yml)
     BUILD_SERVICES=(web nginx)
-    RECREATE_SERVICES=(web nginx)
+    RECREATE_SERVICES=(web nginx print-worker)
     CRITICAL_SERVICES=(web nginx)
     ;;
   *)

@@ -4,6 +4,7 @@
   Условия прав перенесены из прежнего бокового меню без изменений.
   ПТО — бывшие «Закупки» вместе с объектами и договорами на опоры;
   Мониторинг — платы, IRZ, задачи и отслеживание работы.
+  Документы — личные документы; Печать — Print Hub (по умолчанию только администратор).
 #}
 {% set ep = request.endpoint or '' %}
 {% set can_requests = current_user.has_permission('requests.view') %}
@@ -54,8 +55,22 @@
   {'key': 'messages', 'label': 'Сообщения', 'icon': 'bi-chat', 'tint': 'messages', 'items': [
     {'label': 'Мессенджер', 'url': url_for('messenger.index'), 'tour': 'messenger', 'icon': 'bi-chat-dots',
      'ok': current_user.has_permission('messenger.use'), 'active': ep.startswith('messenger.'), 'badge': 'messengerUnreadBadge'},
+  ]},
+  {'key': 'documents', 'label': 'Документы', 'icon': 'bi-folder', 'tint': 'neutral', 'items': [
     {'label': 'Личные документы', 'url': url_for('documents.index'), 'tour': 'documents', 'icon': 'bi-folder',
      'ok': current_user.has_permission('documents.use'), 'active': ep.startswith('documents.')},
+  ]},
+  {'key': 'print', 'label': 'Печать', 'icon': 'bi-printer', 'tint': 'neutral', 'items': [
+    {'label': 'Отправить на печать', 'url': url_for('printing.index'), 'tour': '', 'icon': 'bi-printer',
+     'ok': current_user.has_permission('print.view'), 'active': ep == 'printing.index' or ep.startswith('printing.file')},
+    {'label': 'Принтеры', 'url': url_for('printing.printers'), 'tour': '', 'icon': 'bi-grid-3x3-gap',
+     'ok': current_user.has_permission('print.view'),
+     'active': ep.startswith('printing.printer') or ep.startswith('printing.floor') or ep.startswith('printing.room')},
+    {'label': 'Очередь', 'url': url_for('printing.jobs'), 'tour': '', 'icon': 'bi-list-ol',
+     'ok': current_user.has_permission('print.view') and current_user.has_any_permission('print.submit', 'print.view_all_jobs'),
+     'active': ep.startswith('printing.job')},
+    {'label': 'Шлюзы', 'url': url_for('printing.gateways'), 'tour': '', 'icon': 'bi-hdd-network',
+     'ok': current_user.has_permission('print.manage_gateways'), 'active': ep.startswith('printing.gateway')},
   ]},
   {'key': 'reports', 'label': 'Отчёты', 'icon': 'bi-bar-chart', 'tint': 'reports', 'items': [
     {'label': 'Отчёты', 'url': url_for('reports.index'), 'tour': 'reports', 'icon': 'bi-bar-chart',
