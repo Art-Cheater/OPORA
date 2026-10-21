@@ -634,3 +634,93 @@ def test_personal_documents_have_print_button_only_with_permission(admin_client,
     other = _login_with_permissions(app, app.test_client(), "docs-only@test.local", ["documents.use"])
     other.post("/documents/upload", data={"files": (io.BytesIO(_pdf_bytes(1)), "mine.pdf")}, content_type="multipart/form-data")
     assert "/print/?document=" not in other.get("/documents/").get_data(as_text=True)
+
+
+# —— Политика адресов принтеров (внутренняя сеть организации 20.0.0.0/8) ——
+ALLOWED_PRINTER_IPS = (
+    "20.42.0.118",
+    "20.0.0.1",
+    "20.255.255.254",
+    "10.0.0.10",
+    "172.16.0.10",
+    "172.31.255.254",
+    "192.168.1.100",
+)
+REJECTED_PRINTER_IPS = (
+    "172.32.0.1",  # не RFC 1918
+    "8.8.8.8",
+    "21.0.0.1",
+    "999.1.1.1",
+    "abc",
+    "20.42.0",
+    "20.42.0.118.5",
+    "127.0.0.1",  # служебные — всегда запрещены
+    "0.0.0.0",
+    "224.0.0.1",
+    "240.0.0.1",
+)
+
+
+@pytest.mark.parametrize("address", ALLOWED_PRINTER_IPS)
+def test_printer_ip_allowed(app, address):
+    from app.modules.printing.catalog import validate_printer_host, validate_printer_ip
+
+    assert validate_printer_ip(address) == address
+    assert validate_printer_host(address) == address
+
+
+@pytest.mark.parametrize("address", REJECTED_PRINTER_IPS)
+def test_printer_ip_rejected(app, address):
+    from app.core.exceptions import ValidationError
+    from app.modules.printing.catalog import validate_printer_ip
+
+    with pytest.raises(ValidationError):
+        validate_printer_ip(address)
+
+
+def test_numeric_host_is_parsed_as_ip_not_hostname(app):
+    from app.core.exceptions import ValidationError
+    from app.modules.printing.catalog import validate_printer_host
+
+    for address in ("999.1.1.1", "20.42.0", "172.32.0.1"):
+        with pytest.raises(ValidationError):
+            validate_printer_host(address)
+    assert validate_printer_host("Kyocera-2fl") == "kyocera-2fl"  # сетевое имя проверит шлюз
+
+
+def test_printer_networks_come_from_central_config(app):
+    from app.core.exceptions import ValidationError
+    from app.modules.printing.catalog import validate_printer_ip
+
+    app.config["PRINT_ALLOWED_NETWORKS"] = "10.0.0.0/8"
+    with pytest.raises(ValidationError):
+        validate_printer_ip("20.42.0.118")
+    assert validate_printer_ip("10.1.2.3") == "10.1.2.3"
+
+
+def test_kyocera_m2040dn_on_20_network_saves_and_prints_via_cups_queue(admin_client, app, inline):
+    """Сценарий из офиса: сетевой IPP 20.42.0.118, шлюз «комп», очередь CUPS Kyocera_M2040dn."""
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    response = admin_client.post(
+        "/print/printers/new",
+        data={
+            "name": "Kyocera M2040dn",
+            "connection_type": "network_ipp",
+            "host": "20.42.0.118",
+            "port": "631",
+            "resource_path": "/ipp/print",
+            "gateway_id": gateway_id,
+            "cups_queue": "Kyocera_M2040dn",
+            "paper_sizes": ["A4"],
+            "is_active": "1",
+        },
+    )
+    assert response.status_code == 302, response.get_data(as_text=True)[:400]
+    printer_id = response.headers["Location"].rsplit("/", 1)[1]
+    polled = _poll(app, gateway_id, secret).get_json()
+    assert "20.0.0.0/8" in polled["allowed_networks"]  # шлюз проверяет по тому же списку
+    file_id = _upload(admin_client).get_json()["file"]["id"]
+    _submit(admin_client, file_id, printer_id)
+    job = _poll(app, gateway_id, secret).get_json()["jobs"][0]
+    assert job["printer"]["host"] == "20.42.0.118"
+    assert job["printer"]["cups_queue"] == "Kyocera_M2040dn"  # печать через существующую очередь CUPS

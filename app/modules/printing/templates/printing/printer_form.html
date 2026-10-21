@@ -77,7 +77,7 @@
                 <div class="col-12 col-md-6" data-print-host>
                     <label class="form-label" for="printHost">IP-адрес или имя в сети</label>
                     <input class="form-control" id="printHost" name="host" value="{{ val('host') }}" placeholder="192.168.1.50" autocomplete="off" spellcheck="false">
-                    <div class="form-text">Только адрес внутренней сети.</div>
+                    <div class="form-text">IP из сетей {{ printer_networks }} или сетевое имя принтера.</div>
                 </div>
                 <div class="col-6 col-md-2" data-print-host>
                     <label class="form-label" for="printPort">Порт</label>

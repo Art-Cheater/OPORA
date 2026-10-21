@@ -41,6 +41,7 @@ from app.modules.printing.catalog import (
     gateway_online,
     printer_availability,
     printer_location,
+    printer_networks_label,
 )
 from app.modules.printing.files import PrintFileService, describe_file_status, file_extension_list
 from app.modules.printing.gateways import GatewayService
@@ -447,6 +448,7 @@ def _printer_form_context(printer=None, form=None, duplicate_warning=None) -> di
         "paper_sizes": PAPER_SIZES,
         "rooms": LocationService.rooms(),
         "gateways": [{"gateway": g, "online": gateway_online(g)} for g in gateways],
+        "printer_networks": printer_networks_label(),
     }
 
 

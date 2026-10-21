@@ -7,7 +7,9 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import lru_cache
 
+from flask import current_app
 from sqlalchemy import func, select
 
 from app.core.audit_service import AuditService
@@ -72,26 +74,61 @@ def _parse_uuid(value) -> uuid.UUID | None:
         return None
 
 
-def validate_printer_host(raw: str) -> str:
-    """Только адрес внутренней сети или имя хоста — без схемы, порта и путей.
+_DIGITS_AND_DOTS = re.compile(r"^[0-9.]+$")
+DEFAULT_PRINTER_NETWORKS = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,20.0.0.0/8,fc00::/7,fe80::/10"
 
-    Сервер к принтеру не подключается; шлюз дополнительно проверяет, что имя
-    разрешается во внутренний адрес, перед каждым подключением.
+
+@lru_cache(maxsize=8)
+def _parse_networks(spec: str) -> tuple:
+    networks = []
+    for chunk in str(spec or "").replace(";", ",").split(","):
+        chunk = chunk.strip()
+        if chunk:
+            networks.append(ipaddress.ip_network(chunk, strict=False))
+    return tuple(networks)
+
+
+def printer_networks() -> tuple:
+    """Сети, где разрешено размещать принтеры (PRINT_ALLOWED_NETWORKS)."""
+    try:
+        spec = current_app.config.get("PRINT_ALLOWED_NETWORKS") or DEFAULT_PRINTER_NETWORKS
+    except RuntimeError:  # вне контекста приложения
+        spec = DEFAULT_PRINTER_NETWORKS
+    return _parse_networks(spec)
+
+
+def printer_networks_label() -> str:
+    return ", ".join(str(net) for net in printer_networks() if net.version == 4)
+
+
+def validate_printer_ip(raw: str) -> str:
+    """IP принтера: корректный адрес, не служебный и из разрешённых сетей Print Hub."""
+    text = _clean(raw).strip("[]")
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError as exc:
+        raise ValidationError(f"«{text}» — некорректный IP-адрес.") from exc
+    if ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        raise ValidationError("Этот адрес нельзя использовать для принтера.")
+    if not any(ip in net for net in printer_networks()):
+        raise ValidationError(f"Адрес {ip} не входит в разрешённые сети принтеров: {printer_networks_label()}.")
+    return str(ip)
+
+
+def validate_printer_host(raw: str) -> str:
+    """IP из разрешённых сетей или имя хоста — без схемы, порта и путей.
+
+    Сервер к принтеру не подключается. Имя хоста шлюз перед каждым подключением
+    разрешает сам и проверяет, что все его адреса входят в те же сети.
     """
     host = _clean(raw).strip("[]")
     if not host:
         raise ValidationError("Укажите IP-адрес или сетевое имя принтера.")
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        if not _HOSTNAME_RE.match(host) or host.lower() == "localhost":
-            raise ValidationError("Адрес принтера: только IP или имя хоста, без http://, порта и пути.")
-        return host.lower()
-    if ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
-        raise ValidationError("Этот адрес нельзя использовать для принтера.")
-    if not (ip.is_private or ip.is_link_local):
-        raise ValidationError("Разрешены только адреса внутренней сети (10.x, 172.16–31.x, 192.168.x).")
-    return str(ip)
+    if _DIGITS_AND_DOTS.match(host) or ":" in host:
+        return validate_printer_ip(host)  # похоже на IP — только строгий разбор, без «имён» вида 999.1.1.1
+    if not _HOSTNAME_RE.match(host) or host.lower() == "localhost":
+        raise ValidationError("Адрес принтера: только IP или имя хоста, без http://, порта и пути.")
+    return host.lower()
 
 
 @dataclass(frozen=True)

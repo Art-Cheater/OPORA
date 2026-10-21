@@ -47,6 +47,7 @@ from app.models.printing.print_hub import (
     Printer,
     PrintJob,
 )
+from app.modules.printing.catalog import printer_networks
 from app.modules.printing.jobs import add_event
 
 REGISTRATION_TTL = timedelta(hours=24)
@@ -272,6 +273,8 @@ class GatewayService:
             "jobs": cls._claim_jobs(gateway),
             "commands": cls._claim_commands(gateway),
             "poll_interval": 5,
+            # Единая политика сетей принтеров: шлюз проверяет адреса по тому же списку, что и сервер.
+            "allowed_networks": [str(net) for net in printer_networks()],
         }
 
     @classmethod

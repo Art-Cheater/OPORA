@@ -163,3 +163,48 @@ def test_broken_journal_is_preserved(tmp_path):
     state.journal_path.write_text("{broken", encoding="utf-8")
     assert state.load_journal() == {}
     assert state.journal_path.with_suffix(".broken").exists()
+
+
+def _server_networks():
+    from app.modules.printing.catalog import DEFAULT_PRINTER_NETWORKS
+
+    return [part for part in DEFAULT_PRINTER_NETWORKS.split(",") if part]
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["20.42.0.118", "20.0.0.1", "20.255.255.254", "10.0.0.10", "172.16.0.10", "172.31.255.254", "192.168.1.100"],
+)
+def test_agent_accepts_what_server_allows(address):
+    """Шлюз с сетями от «Опоры» пропускает те же адреса, что сервер при сохранении."""
+    assert agent.resolve_internal(address, _server_networks()) == address
+
+
+@pytest.mark.parametrize("address", ["172.32.0.1", "8.8.8.8", "127.0.0.1", "224.0.0.1", "0.0.0.0"])
+def test_agent_rejects_what_server_rejects(address):
+    with pytest.raises(agent.PrintError):
+        agent.resolve_internal(address, _server_networks())
+
+
+def test_agent_without_server_list_keeps_rfc1918_only():
+    with pytest.raises(agent.PrintError):
+        agent.resolve_internal("20.42.0.118", [])  # до первого опроса — только RFC 1918
+    assert agent.resolve_internal("192.168.1.100", []) == "192.168.1.100"
+
+
+def test_agent_takes_networks_from_poll_and_skips_garbage(tmp_path):
+    gw, _ = _gateway(tmp_path, FakeClient(), FakeBackend())
+    gw.set_server_networks(["20.0.0.0/8", "не сеть", "10.0.0.0/8"])
+    assert gw.server_networks == ["20.0.0.0/8", "10.0.0.0/8"]
+    assert agent.resolve_internal("20.42.0.118", gw.allowed_networks) == "20.42.0.118"
+
+
+def test_kyocera_with_cups_queue_uses_cups_backend(tmp_path, monkeypatch):
+    state = agent.State(str(tmp_path))
+    state.save_config({"server": "https://opora.example", "gateway_id": "g", "secret": "s"})
+    gw = agent.Gateway(state, None)
+    monkeypatch.setattr(agent, "cups_available", lambda: True)
+    backend = gw.backend_for(
+        {"connection_type": "network_ipp", "host": "20.42.0.118", "port": 631, "cups_queue": "Kyocera_M2040dn"}
+    )
+    assert isinstance(backend, agent.CupsQueue) and backend.queue == "Kyocera_M2040dn"

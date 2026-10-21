@@ -44,7 +44,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 LOG = logging.getLogger("opora-print-gateway")
 DEFAULT_STATE_DIR = os.environ.get("OPORA_GATEWAY_STATE", "/var/lib/opora-print-gateway")
 USER_AGENT = f"OporaPrintGateway/{VERSION}"
@@ -184,10 +184,19 @@ class OporaClient:
 
 
 # ============================================================ сеть принтеров
+# Сети по умолчанию, если «Опора» ещё не прислала свой список (до первого опроса).
+DEFAULT_NETWORKS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10")
+
+
 def resolve_internal(host: str, allowed_extra: list[str]) -> str:
-    """IP принтера, только внутренняя сеть. Защита от подмены через DNS: проверяем
-    все адреса, в которые разрешается имя, и подключаемся к проверенному адресу."""
-    extra = [ipaddress.ip_network(net, strict=False) for net in allowed_extra]
+    """IP принтера только из разрешённых сетей. Защита от подмены через DNS: проверяем
+    все адреса, в которые разрешается имя, и подключаемся к проверенному адресу.
+
+    Разрешённые сети = DEFAULT_NETWORKS + список «Опоры» (PRINT_ALLOWED_NETWORKS,
+    приходит при опросе) + allowed_networks из config.json шлюза. Служебные адреса
+    (loopback, multicast, 0.0.0.0, зарезервированные) запрещены всегда.
+    """
+    networks = [ipaddress.ip_network(net, strict=False) for net in (*DEFAULT_NETWORKS, *allowed_extra)]
     try:
         infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
@@ -195,9 +204,10 @@ def resolve_internal(host: str, allowed_extra: list[str]) -> str:
     addresses = sorted({info[4][0] for info in infos})
     for address in addresses:
         ip = ipaddress.ip_address(address.split("%")[0])
-        internal = (ip.is_private or ip.is_link_local) and not (ip.is_loopback or ip.is_multicast or ip.is_unspecified)
-        if not (internal or any(ip in net for net in extra)):
-            raise PrintError(f"Адрес {ip} не относится к внутренней сети — подключение запрещено.", "address")
+        if ip.is_loopback or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+            raise PrintError(f"Адрес {ip} служебный — подключение запрещено.", "address")
+        if not any(ip in net for net in networks):
+            raise PrintError(f"Адрес {ip} не входит в разрешённые сети принтеров — подключение запрещено.", "address")
     if not addresses:
         raise PrintError(f"Имя «{host}» не найдено в сети офиса.", "dns")
     return addresses[0]
@@ -527,12 +537,26 @@ class Gateway:
         self.state = state
         cfg = state.load_config()
         self.client = OporaClient(cfg["server"], cfg["gateway_id"], cfg["secret"], cfg.get("ca_file"))
-        self.allowed_networks = cfg.get("allowed_networks") or []
+        self.local_networks = list(cfg.get("allowed_networks") or [])
+        self.server_networks: list[str] = []
         self.insecure_printer_tls = bool(cfg.get("insecure_printer_tls", False))
         self.journal = state.load_journal()
         self.last_queue_report = 0.0
         self.last_error = ""
         self.interval = 5
+
+    @property
+    def allowed_networks(self) -> list[str]:
+        return self.local_networks + self.server_networks
+
+    def set_server_networks(self, networks) -> None:
+        clean = []
+        for net in networks or []:
+            try:
+                clean.append(str(ipaddress.ip_network(str(net), strict=False)))
+            except ValueError:
+                LOG.warning("«Опора» прислала некорректную сеть %r — пропускаю", net)
+        self.server_networks = clean
 
     def backend_for(self, printer: dict):
         if printer.get("cups_queue"):
@@ -684,6 +708,8 @@ class Gateway:
                 self.flush_reports()
                 response = self.client.poll(self.info())
                 self.interval = int(response.get("poll_interval") or 5)
+                if "allowed_networks" in response:
+                    self.set_server_networks(response["allowed_networks"])
                 for command in response.get("commands") or []:
                     self.handle_command(command)
                 for job in response.get("jobs") or []:
