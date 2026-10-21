@@ -7,6 +7,8 @@ After=network-online.target cups.service
 Type=simple
 User=opora-print
 Group=lpadmin
+# Чтобы «Открыть логи» показывал /var/log/cups/error_log и journald (только чтение):
+# SupplementaryGroups=adm
 ExecStart=/usr/bin/python3 /opt/opora-print-gateway/opora_print_gateway.py --state-dir /var/lib/opora-print-gateway run
 Restart=always
 RestartSec=10

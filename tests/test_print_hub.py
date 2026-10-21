@@ -724,3 +724,230 @@ def test_kyocera_m2040dn_on_20_network_saves_and_prints_via_cups_queue(admin_cli
     job = _poll(app, gateway_id, secret).get_json()["jobs"][0]
     assert job["printer"]["host"] == "20.42.0.118"
     assert job["printer"]["cups_queue"] == "Kyocera_M2040dn"  # печать через существующую очередь CUPS
+
+
+# —— Статусы CUPS, диагностика и журналы (шлюз 1.1) ——
+def _accepted_job(admin_client, app, inline, *, gateway_name="комп"):
+    """Задание, принятое шлюзом и CUPS: возвращает (gateway_id, secret, job_id, printer_id)."""
+    gateway_id, secret = _create_gateway(admin_client, app, gateway_name)
+    printer_id = _create_printer(admin_client, gateway_id, host="20.42.0.118", cups_queue="Kyocera_M2040dn")
+    _poll(app, gateway_id, secret)
+    file_id = _upload(admin_client).get_json()["file"]["id"]
+    job_id = _submit(admin_client, file_id, printer_id).get_json()["job"]["id"]
+    payload = _poll(app, gateway_id, secret).get_json()["jobs"][0]
+    gw = app.test_client()
+    gw.post(f"{API}/jobs/{job_id}/ack", json={"lease_token": payload["lease_token"]}, headers=_auth(gateway_id, secret))
+    gw.post(
+        f"{API}/jobs/{job_id}/status",
+        json={"status": "printing", "external_job_id": "Kyocera_M2040dn-11", "external_state": "queued",
+              "message": "Принято CUPS"},
+        headers=_auth(gateway_id, secret),
+    )
+    return gateway_id, secret, job_id, printer_id
+
+
+def _job(admin_client, job_id):
+    return admin_client.get(f"/print/jobs/{job_id}?format=json").get_json()["job"]
+
+
+def test_accepted_by_cups_is_shown_with_job_id_not_as_error(admin_client, app, inline):
+    _, _, job_id, _ = _accepted_job(admin_client, app, inline)
+    job = _job(admin_client, job_id)
+    assert job["status"] == "printing" and job["external_job_id"] == "Kyocera_M2040dn-11"
+    assert job["status_label"].startswith("Принято CUPS") and job["stage"] == 3
+    assert job["can_refresh"] is True and job["status_tone"] != "bad"
+
+
+def test_lost_confirmation_after_502_is_not_failure(admin_client, app, inline):
+    """Лист вышел, а подтверждение потерялось (502): статус не «Ошибка», есть «Обновить статус»."""
+    _, _, job_id, _ = _accepted_job(admin_client, app, inline)
+    with app.app_context():
+        row = db.session.get(PrintJob, uuid.UUID(job_id))
+        row.external_state_at = utcnow() - timedelta(minutes=30)
+        row.printing_at = utcnow() - timedelta(minutes=30)
+        db.session.commit()
+    job = _job(admin_client, job_id)
+    assert job["status"] == "printing" and "Ошибка" not in job["status_label"]
+    assert "Обновить статус" in job["hint"] and job["can_refresh"]
+    assert job["can_retry"] and job["retry_needs_confirm"]
+
+
+def test_unconfirmed_result_and_late_confirmation(admin_client, app, inline):
+    gateway_id, secret, job_id, _ = _accepted_job(admin_client, app, inline)
+    gw = app.test_client()
+    r = gw.post(f"{API}/jobs/{job_id}/status", json={"status": "unconfirmed", "code": "watch_timeout",
+                                                     "external_state": "unknown", "message": "CUPS уже не хранит задание"},
+                headers=_auth(gateway_id, secret))
+    assert r.status_code == 200
+    job = _job(admin_client, job_id)
+    assert job["status"] == "unconfirmed" and job["status_tone"] == "warn" and job["error"] == ""
+    assert job["final"] and job["can_refresh"]
+    # Ручная проверка уточнила итог — переход из «не подтверждено» разрешён
+    r = gw.post(f"{API}/jobs/{job_id}/status", json={"status": "completed", "external_state": "completed"},
+                headers=_auth(gateway_id, secret))
+    assert r.status_code == 200 and _job(admin_client, job_id)["status"] == "completed"
+
+
+def test_refresh_status_creates_command_but_no_new_job(admin_client, app, inline):
+    gateway_id, secret, job_id, _ = _accepted_job(admin_client, app, inline)
+    with app.app_context():
+        jobs_before = db.session.scalar(db.select(db.func.count(PrintJob.id)))
+    r = admin_client.post(f"/print/jobs/{job_id}/refresh")
+    assert r.status_code == 200
+    again = admin_client.post(f"/print/jobs/{job_id}/refresh")  # двойной клик — одна команда
+    assert again.status_code == 200
+    commands = _poll(app, gateway_id, secret).get_json()["commands"]
+    refresh = [c for c in commands if c["kind"] == "job_status"]
+    assert len(refresh) == 1 and refresh[0]["payload"]["external_job_id"] == "Kyocera_M2040dn-11"
+    assert refresh[0]["payload"]["printer"]["cups_queue"] == "Kyocera_M2040dn"
+    with app.app_context():
+        assert db.session.scalar(db.select(db.func.count(PrintJob.id))) == jobs_before
+    other = _login_with_permissions(app, app.test_client(), "refresh-spy@test.local", ["print.view", "print.submit"])
+    assert other.post(f"/print/jobs/{job_id}/refresh").status_code == 404
+
+
+def test_print_check_creates_exactly_one_job_and_connection_check_none(admin_client, app):
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    printer_id = _create_printer(admin_client, gateway_id, host="20.42.0.118", cups_queue="Kyocera_M2040dn", active=False)
+    _poll(app, gateway_id, secret)
+    with app.app_context():
+        before = db.session.scalar(db.select(db.func.count(PrintJob.id)))
+    assert admin_client.post(f"/print/printers/{printer_id}/probe").status_code == 200
+    with app.app_context():
+        assert db.session.scalar(db.select(db.func.count(PrintJob.id))) == before  # проверка ничего не печатает
+    first = admin_client.post(f"/print/printers/{printer_id}/test", data={"idempotency_key": "tp-1"}).get_json()
+    second = admin_client.post(f"/print/printers/{printer_id}/test", data={"idempotency_key": "tp-1"}).get_json()
+    assert first["job"]["id"] == second["job"]["id"]
+    with app.app_context():
+        assert db.session.scalar(db.select(db.func.count(PrintJob.id))) == before + 1
+
+
+def test_status_labels_do_not_claim_offline_without_proof(admin_client, app):
+    from app.modules.printing.catalog import gateway_status, printer_availability
+    from app.modules.printing.gateways import apply_probe
+
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    printer_id = _create_printer(admin_client, gateway_id, host="20.42.0.118", cups_queue="Kyocera_M2040dn", active=False)
+    _poll(app, gateway_id, secret)
+    with app.app_context():
+        printer = db.session.get(Printer, uuid.UUID(printer_id))
+        hidden = printer_availability(printer)
+        assert hidden.label == "Скрыт из каталога" and "Отключ" not in hidden.label
+        printer.is_active = True
+        apply_probe(printer, False, {"checks": [{"id": "queue", "status": "timeout", "message": "нет ответа"}],
+                                     "error_code": "timeout"})
+        assert printer_availability(printer).label == "Не удалось проверить"
+        apply_probe(printer, False, {"reachable": True, "state": "stopped", "state_message": "printer-stopped",
+                                     "checks": [{"id": "queue", "status": "error", "message": "ОСТАНОВЛЕНА"}]})
+        assert printer_availability(printer).label == "Очередь CUPS остановлена"
+        apply_probe(printer, True, {"reachable": True, "state": "idle", "checks": [{"id": "queue", "status": "ok"}]})
+        assert printer_availability(printer).code == "ready"  # снова доступен после сбоя
+        gw = db.session.get(PrintGateway, uuid.UUID(gateway_id))
+        gw.last_seen_at = utcnow() - timedelta(minutes=3)
+        assert gateway_status(gw).code == "unknown" and printer_availability(printer).code == "gateway_unknown"
+        gw.last_seen_at = utcnow() - timedelta(minutes=10)
+        assert gateway_status(gw).code == "offline"
+
+
+def test_probe_checks_visible_in_state_api(admin_client, app):
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    printer_id = _create_printer(admin_client, gateway_id, host="20.42.0.118", cups_queue="Kyocera_M2040dn")
+    _poll(app, gateway_id, secret)
+    admin_client.post(f"/print/printers/{printer_id}/probe")
+    command = _poll(app, gateway_id, secret).get_json()["commands"][0]
+    checks = [
+        {"id": "gateway", "label": "Шлюз", "status": "ok", "message": "работает", "ms": 1},
+        {"id": "crm_api", "label": "Связь шлюза с «Опорой»", "status": "ok", "message": "ok", "ms": 0},
+        {"id": "cups", "label": "Служба CUPS", "status": "ok", "message": "очередей: 8", "ms": 12},
+        {"id": "queue", "label": "Очередь CUPS", "status": "error", "message": "Очередь Kyocera_M2040dn: ОСТАНОВЛЕНА", "ms": 3},
+        {"id": "printer", "label": "Принтер в сети", "status": "ok", "message": "порт открыт", "ms": 40, "evil": "x"},
+    ]
+    app.test_client().post(
+        f"{API}/commands/{command['id']}/result",
+        json={"ok": False, "result": {"checks": checks, "reachable": True, "state": "stopped", "method": "cups"}},
+        headers=_auth(gateway_id, secret),
+    )
+    state = admin_client.get(f"/print/printers/{printer_id}/state").get_json()
+    assert state["printer"]["status"] == "stopped"
+    shown = {c["id"]: c for c in state["diag"]["checks"]}
+    assert shown["queue"]["status_label"] == "Ошибка" and shown["cups"]["status_label"] == "Успешно"
+    assert "evil" not in shown["printer"]
+    page = admin_client.get(f"/print/printers/{printer_id}").get_data(as_text=True)
+    assert "Проверить подключение" in page and "Проверить печать" in page and "Kyocera_M2040dn" in page
+
+
+def test_gateway_error_time_is_separate_from_last_contact(admin_client, app):
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    _poll(app, gateway_id, secret, diag={
+        "api_ok_at": "2026-10-21T15:05:00+0300",
+        "api_error": {"at": "2026-10-21T15:02:11+0300", "stage": "status", "status": 502, "message": "Bad Gateway",
+                      "job": "job-k", "token": "oprgw_LEAK"},
+        "cups_ok_at": "2026-10-21T15:04:00+0300",
+    })
+    html = admin_client.get("/print/gateways").get_data(as_text=True)
+    assert "Bad Gateway" in html and "отправка статуса задания" in html and "21.10 15:02:11" in html
+    assert "oprgw_LEAK" not in html
+    with app.app_context():
+        gw = db.session.get(PrintGateway, uuid.UUID(gateway_id))
+        assert gw.diagnostics["api_error"]["at"].startswith("2026-10-21T15:02")
+        assert gw.last_seen_at is not None and "token" not in gw.diagnostics["api_error"]
+
+
+def test_logs_only_for_gateway_managers(admin_client, app):
+    gateway_id, _ = _create_gateway(admin_client, app, "комп")
+    for codes in (["print.view", "print.submit"], ["print.view", "print.manage_printers"]):
+        other = _login_with_permissions(app, app.test_client(), f"logs-{len(codes)}-{codes[-1][6:9]}@test.local", codes)
+        assert other.post(f"/print/gateways/{gateway_id}/logs").status_code == 403
+        assert other.get(f"/print/gateways/{gateway_id}/logs/{uuid.uuid4()}").status_code == 403
+
+
+def test_logs_request_is_whitelisted_and_result_is_sanitized(admin_client, app):
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    r = admin_client.post(
+        f"/print/gateways/{gateway_id}/logs",
+        data={"lines": "99999", "levels": ["ERROR", "DROP TABLE"], "sources": ["cups", "/etc/shadow"],
+              "path": "/etc/passwd", "command": "cat /etc/shadow"},
+    )
+    command_id = r.get_json()["command_id"]
+    command = next(c for c in _poll(app, gateway_id, secret).get_json()["commands"] if c["kind"] == "logs")
+    assert command["payload"] == {"lines": 500, "levels": ["ERROR"], "sources": ["cups"]}
+    logs = [
+        {"ts": "2026-10-21T15:02:11+0300", "level": "WARNING", "source": "gateway", "stage": "status",
+         "job": "job-k", "cups_job": "Kyocera_M2040dn-11", "message": "«Опора»: Bad Gateway, Bearer abc.def oprgw_X1"},
+        {"ts": "21/Oct/2026:15:02:12 +0300", "level": "ERROR", "source": "cups", "message": "Backend ipp returned status 4",
+         "secret_field": "nope"},
+        {"level": "NOPE", "message": "отбросить"},
+    ]
+    app.test_client().post(f"{API}/commands/{command['id']}/result", json={"ok": True, "result": {"logs": logs}},
+                           headers=_auth(gateway_id, secret))
+    data = admin_client.get(f"/print/gateways/{gateway_id}/logs/{command_id}").get_json()
+    assert data["done"] and len(data["logs"]) == 2
+    assert "abc.def" not in str(data) and "oprgw_X1" not in str(data) and "secret_field" not in str(data)
+    assert data["logs"][0]["ts"] == "2026-10-21T15:02:11+0300" and data["logs"][1]["level"] == "ERROR"
+
+
+def test_logs_failure_does_not_change_printer_state(admin_client, app):
+    from app.modules.printing.gateways import GatewayService
+
+    gateway_id, secret = _create_gateway(admin_client, app, "комп")
+    printer_id = _create_printer(admin_client, gateway_id, host="20.42.0.118", cups_queue="Kyocera_M2040dn")
+    _poll(app, gateway_id, secret)
+    command_id = admin_client.post(f"/print/gateways/{gateway_id}/logs").get_json()["command_id"]
+    with app.app_context():
+        from app.models.printing.print_hub import PrintGatewayCommand
+
+        command = db.session.get(PrintGatewayCommand, uuid.UUID(command_id))
+        command.created_at = utcnow() - timedelta(hours=1)
+        db.session.commit()
+        before = db.session.get(Printer, uuid.UUID(printer_id)).last_check_at
+        GatewayService.expire_commands()
+        assert db.session.get(Printer, uuid.UUID(printer_id)).last_check_at == before
+    data = admin_client.get(f"/print/gateways/{gateway_id}/logs/{command_id}").get_json()
+    assert data["done"] and "не ответил" in data["error"]
+
+
+def test_crm_job_events_included_in_logs(admin_client, app, inline):
+    gateway_id, secret, job_id, _ = _accepted_job(admin_client, app, inline)
+    command_id = admin_client.post(f"/print/gateways/{gateway_id}/logs").get_json()["command_id"]
+    data = admin_client.get(f"/print/gateways/{gateway_id}/logs/{command_id}").get_json()
+    assert any(e["job"] == job_id and e["cups_job"] == "Kyocera_M2040dn-11" for e in data["crm_events"])

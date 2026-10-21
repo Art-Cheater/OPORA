@@ -24,9 +24,11 @@
                 <span data-print-job-status>{{ status(card.status_tone, card.status_label) }}</span>
             </div>
             <div class="card-body">
+                {% include "printing/_stages.html" %}
                 <p class="print-state-detail" data-print-job-hint>{{ card.hint }}</p>
                 <dl class="print-props">
                     <dt>Принтер</dt><dd>{{ card.printer }}</dd>
+                    <dt>Задание ({{ card.via }})</dt><dd data-print-job-cups>{% if card.external_job_id %}<code>{{ card.external_job_id }}</code>{% if card.external_label %} · {{ card.external_label }}{% endif %}{% if card.external_at %} <span class="print-muted-inline">{{ card.external_at }}</span>{% endif %}{% else %}ещё не принято{% endif %}</dd>
                     <dt>Сотрудник</dt><dd>{{ card.owner }}</dd>
                     <dt>Копии</dt><dd>{{ card.copies }}</dd>
                     {% if card.pages %}<dt>Страниц в документе</dt><dd>{{ card.pages }}</dd>{% endif %}
@@ -37,6 +39,7 @@
                 </dl>
                 <div class="print-actions">
                     {% if card.can_cancel %}<button type="button" class="btn btn-outline-secondary" data-print-cancel="{{ card.id }}">Отменить</button>{% endif %}
+                    {% if card.can_refresh %}<button type="button" class="btn btn-outline-primary" data-print-refresh="{{ card.id }}"><i class="bi bi-arrow-clockwise"></i> Обновить статус</button>{% endif %}
                 </div>
                 {% if card.can_retry %}
                 <form class="print-retry" data-print-retry-form="{{ card.id }}" data-confirm="{{ '1' if card.retry_needs_confirm else '' }}">

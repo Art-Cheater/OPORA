@@ -30,6 +30,9 @@ JOB_PRINTING = "printing"
 JOB_COMPLETED = "completed"
 JOB_FAILED = "failed"
 JOB_CANCELLED = "cancelled"
+# CUPS принял задание, но итог подтвердить не удалось (история очищена, нет ответа).
+# Не ошибка печати: лист мог выйти. Повтор — только явно, с подтверждением.
+JOB_UNCONFIRMED = "unconfirmed"
 
 JOB_STATUSES = (
     JOB_PREPARING,
@@ -40,9 +43,10 @@ JOB_STATUSES = (
     JOB_COMPLETED,
     JOB_FAILED,
     JOB_CANCELLED,
+    JOB_UNCONFIRMED,
 )
 JOB_ACTIVE = (JOB_PREPARING, JOB_QUEUED, JOB_WAITING_GATEWAY, JOB_DISPATCHED, JOB_PRINTING)
-JOB_FINAL = (JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED)
+JOB_FINAL = (JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED)
 # До получения шлюзом задание можно безопасно отдать снова или отменить.
 JOB_UNCLAIMED = (JOB_QUEUED, JOB_WAITING_GATEWAY)
 
@@ -73,6 +77,8 @@ DECISION_DELETED = "deleted"
 # —— Команды шлюзу ——
 CMD_PROBE = "probe"
 CMD_DISCOVER = "discover"
+CMD_LOGS = "logs"
+CMD_JOB_STATUS = "job_status"
 CMD_PENDING = "pending"
 CMD_CLAIMED = "claimed"
 CMD_DONE = "done"
@@ -155,6 +161,9 @@ class PrintGateway(BaseModel):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Что шлюз сообщает о себе: последний успешный обмен с «Опорой», последняя ошибка
+    # обмена (этап, HTTP-код, время), последнее успешное обращение к CUPS и ошибка CUPS.
+    diagnostics: Mapped[dict | None] = mapped_column(JSONType(), nullable=True)
 
     @property
     def is_revoked(self) -> bool:
@@ -197,6 +206,8 @@ class Printer(BaseModel):
     last_check_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     last_state: Mapped[str | None] = mapped_column(String(40), nullable=True)
     last_state_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Результаты последней «Проверки подключения»: список проверок шлюза со статусами и временем.
+    diagnostics: Mapped[dict | None] = mapped_column(JSONType(), nullable=True)
 
     room: Mapped[PrintRoom | None] = relationship("PrintRoom", foreign_keys=[room_id])
     gateway: Mapped[PrintGateway | None] = relationship("PrintGateway", foreign_keys=[gateway_id])
@@ -298,6 +309,11 @@ class PrintJob(BaseModel):
     printing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     external_job_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Состояние задания в CUPS отдельно от статуса в «Опоре»:
+    # queued | held | processing | stopped | completed | failed | cancelled | unknown.
+    external_state: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    external_state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    external_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     owner: Mapped[User] = relationship("User", foreign_keys=[owner_id])
     printer: Mapped[Printer] = relationship("Printer", foreign_keys=[printer_id])

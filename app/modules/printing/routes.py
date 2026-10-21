@@ -21,11 +21,14 @@ from app.models.printing.print_hub import (
     CMD_PENDING,
     CMD_PROBE,
     CONNECTION_TYPES,
+    JOB_FINAL,
     JOB_STATUSES,
     SOURCE_DOCUMENT,
     SOURCE_UPLOAD,
+    CMD_LOGS,
     PrintGatewayCommand,
     PrintJob,
+    PrintJobEvent,
 )
 from app.modules.printing.blueprint import print_bp
 from app.modules.printing.catalog import (
@@ -39,13 +42,14 @@ from app.modules.printing.catalog import (
     LocationService,
     PrinterService,
     gateway_online,
+    gateway_status,
     printer_availability,
     printer_location,
     printer_networks_label,
 )
 from app.modules.printing.files import PrintFileService, describe_file_status, file_extension_list
 from app.modules.printing.gateways import GatewayService
-from app.modules.printing.jobs import SIDES, SOURCE_LABELS, STATUS_LABELS, PrintJobService
+from app.modules.printing.jobs import SIDES, SOURCE_LABELS, STATUS_LABELS, PrintJobService, external_label, via_cups, via_label
 from app.modules.printing.permissions import (
     PERM_MANAGE_GATEWAYS,
     PERM_MANAGE_PRINTERS,
@@ -84,6 +88,73 @@ def printer_card(printer) -> dict:
     }
 
 
+def _fmt_iso(value) -> str:
+    """ISO-время от шлюза → «дд.мм чч:мм:сс» по Москве; некорректное — как есть."""
+    if not value:
+        return ""
+    try:
+        return format_local_dt(datetime.fromisoformat(str(value).replace("Z", "+00:00")), "%d.%m %H:%M:%S")
+    except ValueError:
+        return str(value)[:25]
+
+
+def gateway_diag(gateway) -> dict:
+    """Сводка для карточек: каждое значение со своим временем; «Нет данных» вместо выдумок."""
+    if gateway is None:
+        return {}
+    link = gateway_status(gateway)
+    diag = gateway.diagnostics or {}
+    api_error = diag.get("api_error") or {}
+    cups_error = diag.get("cups_error") or {}
+    return {
+        "link_code": link.code,
+        "link_label": link.label,
+        "link_tone": link.tone,
+        "last_seen": format_local_dt(gateway.last_seen_at, "%d.%m %H:%M:%S") if gateway.last_seen_at else "",
+        "api_ok_at": _fmt_iso(diag.get("api_ok_at")),
+        "api_error": {
+            "at": _fmt_iso(api_error.get("at")),
+            "stage": API_STAGES.get(api_error.get("stage") or "", api_error.get("stage") or ""),
+            "status": api_error.get("status") or "",
+            "message": api_error.get("message") or "",
+            "job": api_error.get("job") or "",
+        }
+        if api_error
+        else None,
+        "cups_ok_at": _fmt_iso(diag.get("cups_ok_at")),
+        "cups_error": {"at": _fmt_iso(cups_error.get("at")), "message": cups_error.get("message") or ""} if cups_error else None,
+        "version": gateway.agent_version or "",
+    }
+
+
+API_STAGES = {
+    "poll": "опрос заданий",
+    "ack": "подтверждение получения",
+    "download": "скачивание файла",
+    "status": "отправка статуса задания",
+    "command": "ответ на команду",
+}
+CHECK_LABELS = {"ok": "Успешно", "error": "Ошибка", "timeout": "Таймаут", "unknown": "Не удалось определить"}
+
+
+def printer_diag(printer) -> dict:
+    diagnostics = printer.diagnostics or {}
+    checks = [
+        {**check, "status_label": CHECK_LABELS.get(check.get("status"), "Не удалось определить")}
+        for check in diagnostics.get("checks") or []
+    ]
+    last_job = db.session.scalar(
+        select(PrintJob).where(PrintJob.printer_id == printer.id).order_by(PrintJob.created_at.desc()).limit(1)
+    )
+    return {
+        "checked_at": format_local_dt(printer.last_check_at, "%d.%m %H:%M:%S") if printer.last_check_at else "",
+        "checks": checks,
+        "queue": printer.cups_queue or "",
+        "last_job": job_card(last_job) if last_job else None,
+        "gateway": gateway_diag(printer.gateway),
+    }
+
+
 def job_card(job: PrintJob) -> dict:
     view = PrintJobService.view(job)
     file = job.file
@@ -91,7 +162,7 @@ def job_card(job: PrintJob) -> dict:
         file is not None
         and file.owner_id == current_user.id
         and file.decision == "pending"
-        and job.status in ("completed", "failed", "cancelled")
+        and job.status in JOB_FINAL
         and not PrintFileService.has_active_jobs(file)
     )
     options = job.options or {}
@@ -118,8 +189,18 @@ def job_card(job: PrintJob) -> dict:
         "finished": format_local_dt(job.finished_at) if job.finished_at else "",
         "file_id": str(file.id) if file else "",
         "decision_pending": decision_pending,
-        "final": job.status in ("completed", "failed", "cancelled"),
+        "final": job.status in JOB_FINAL,
         "url": url_for("printing.job_detail", job_id=job.id),
+        "external_job_id": job.external_job_id or "",
+        "external_state": job.external_state or "",
+        "external_label": external_label(job),
+        "via": via_label(job),
+        "accepted_label": "Принято CUPS" if via_cups(job) else "Принято принтером",
+        "external_at": format_local_dt(job.external_state_at, "%d.%m %H:%M:%S") if job.external_state_at else "",
+        "stage": view.stage,
+        "can_refresh": view.can_refresh
+        and (job.owner_id == current_user.id or PrintJobService.can_see_all(current_user)),
+        "error": job.error or "",
     }
 
 
@@ -359,6 +440,21 @@ def job_cancel(job_id: uuid.UUID):
     return jsonify({"ok": True, "job": job_card(job)})
 
 
+@print_bp.post("/jobs/<uuid:job_id>/refresh")
+@login_required
+@any_permission_required(PERM_SUBMIT, PERM_VIEW_ALL_JOBS)
+def job_refresh(job_id: uuid.UUID):
+    """Перепроверить статус в CUPS через шлюз. Не создаёт задание и не печатает повторно."""
+    try:
+        job = PrintJobService.get_visible(current_user, job_id)
+        GatewayService.request_job_refresh(current_user.id, job)
+    except NotFoundError as exc:
+        return _bad(exc.message, 404)
+    except ValidationError as exc:
+        return _bad(exc.message)
+    return jsonify({"ok": True, "message": "Шлюз проверяет задание в CUPS…", "job": job_card(job)})
+
+
 @print_bp.post("/jobs/<uuid:job_id>/retry")
 @login_required
 @permission_required(PERM_SUBMIT)
@@ -516,6 +612,7 @@ def printer_detail(printer_id: uuid.UUID):
         jobs=[job_card(j) for j in jobs_rows],
         connection_hint=CONNECTION_HINTS.get(printer.connection_type, ""),
         probe_pending=_probe_pending(printer.id),
+        diag=printer_diag(printer),
     )
 
 
@@ -539,7 +636,14 @@ def printer_state(printer_id: uuid.UUID):
         printer = PrinterService.get(printer_id)
     except NotFoundError as exc:
         return _bad(exc.message, 404)
-    return jsonify({"ok": True, "printer": printer_card(printer), "probe_pending": _probe_pending(printer.id)})
+    return jsonify(
+        {
+            "ok": True,
+            "printer": printer_card(printer),
+            "probe_pending": _probe_pending(printer.id),
+            "diag": printer_diag(printer),
+        }
+    )
 
 
 @print_bp.post("/printers/<uuid:printer_id>/probe")
@@ -698,7 +802,9 @@ def _gateway_rows() -> list[dict]:
     rows = []
     for gateway in GatewayService.list():
         printers = [p for p in PrinterService.list() if p.gateway_id == gateway.id]
-        rows.append({"gateway": gateway, "online": gateway_online(gateway), "printers": printers})
+        rows.append(
+            {"gateway": gateway, "online": gateway_online(gateway), "printers": printers, "diag": gateway_diag(gateway)}
+        )
     return rows
 
 
@@ -768,6 +874,76 @@ def gateway_discover(gateway_id: uuid.UUID):
     except (NotFoundError, ValidationError) as exc:
         flash(exc.message, "danger")
     return redirect(url_for("printing.gateways"))
+
+
+@print_bp.post("/gateways/<uuid:gateway_id>/logs")
+@login_required
+@permission_required(PERM_MANAGE_GATEWAYS)
+def gateway_logs_request(gateway_id: uuid.UUID):
+    """Запросить журналы у шлюза. Только число строк, уровни и источники из белого списка."""
+    try:
+        command = GatewayService.request_logs(
+            current_user.id,
+            gateway_id,
+            lines=request.form.get("lines"),
+            levels=request.form.getlist("levels"),
+            sources=request.form.getlist("sources"),
+        )
+    except (NotFoundError, ValidationError) as exc:
+        return _bad(exc.message, 404 if isinstance(exc, NotFoundError) else 400)
+    gateway = GatewayService.get(gateway_id)
+    return jsonify(
+        {
+            "ok": True,
+            "command_id": str(command.id),
+            "online": gateway_online(gateway),
+            "message": "Шлюз пришлёт журналы при следующем опросе (до 5 секунд)."
+            if gateway_online(gateway)
+            else "Шлюз сейчас не на связи — журналы придут, когда он подключится (ждём до 10 минут).",
+        }
+    )
+
+
+@print_bp.get("/gateways/<uuid:gateway_id>/logs/<uuid:command_id>")
+@login_required
+@permission_required(PERM_MANAGE_GATEWAYS)
+def gateway_logs_result(gateway_id: uuid.UUID, command_id: uuid.UUID):
+    try:
+        command = GatewayService.get_command(gateway_id, command_id)
+    except NotFoundError as exc:
+        return _bad(exc.message, 404)
+    if command.kind != CMD_LOGS:
+        return _bad("Это не запрос журналов.", 404)
+    result = command.result or {}
+    events = [
+        {
+            "ts": format_local_dt(event.created_at, "%Y-%m-%d %H:%M:%S"),
+            "level": "ERROR" if event.status == "failed" else ("WARNING" if event.status == "unconfirmed" else "INFO"),
+            "source": "crm",
+            "stage": event.actor,
+            "job": str(job_id),
+            "cups_job": cups_job or "",
+            "message": f"{STATUS_LABELS.get(event.status, event.status)}: {event.message}".strip(": "),
+        }
+        for event, job_id, cups_job in db.session.execute(
+            select(PrintJobEvent, PrintJob.id, PrintJob.external_job_id)
+            .join(PrintJob, PrintJob.id == PrintJobEvent.job_id)
+            .where(PrintJob.gateway_id == gateway_id)
+            .order_by(PrintJobEvent.created_at.desc())
+            .limit(200)
+        ).all()
+    ][::-1]
+    return jsonify(
+        {
+            "ok": True,
+            "status": command.status,
+            "done": command.status in ("done", "failed", "expired"),
+            "logs": result.get("logs") or [],
+            "notes": result.get("notes") or [],
+            "error": result.get("error") or ("Шлюз не ответил за 10 минут." if command.status == "expired" else ""),
+            "crm_events": events,
+        }
+    )
 
 
 _AGENT_FILES = {

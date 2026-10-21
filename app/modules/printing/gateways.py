@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta
@@ -30,6 +31,8 @@ from app.models.enums import AuditAction, EntityType
 from app.models.printing.print_hub import (
     CMD_CLAIMED,
     CMD_DISCOVER,
+    CMD_JOB_STATUS,
+    CMD_LOGS,
     CMD_DONE,
     CMD_EXPIRED,
     CMD_FAILED,
@@ -37,10 +40,12 @@ from app.models.printing.print_hub import (
     CMD_PROBE,
     FILE_READY,
     JOB_COMPLETED,
+    JOB_CANCELLED,
     JOB_DISPATCHED,
     JOB_FAILED,
     JOB_PRINTING,
     JOB_QUEUED,
+    JOB_UNCONFIRMED,
     JOB_WAITING_GATEWAY,
     PrintGateway,
     PrintGatewayCommand,
@@ -255,8 +260,11 @@ class GatewayService:
                 ]
             error = info.get("last_error")
             if error:
-                gateway.last_error = str(error)[:2000]
+                gateway.last_error = redact(error)[:2000]
                 gateway.last_error_at = utcnow()
+            diag = _sanitize_diag(info.get("diag"))
+            if diag:
+                gateway.diagnostics = {**(gateway.diagnostics or {}), **diag}
 
     @classmethod
     def poll(cls, gateway: PrintGateway, info: dict, ip: str | None) -> dict:
@@ -370,6 +378,19 @@ class GatewayService:
                     command.result = {"error": "Принтер больше не привязан к этому шлюзу."}
                     continue
                 item["printer"] = GatewayService.printer_payload(printer)
+            elif command.kind == CMD_LOGS:
+                item["payload"] = command.payload or {}
+            elif command.kind == CMD_JOB_STATUS:
+                job = db.session.get(PrintJob, uuid.UUID(str((command.payload or {}).get("job_id"))))
+                if job is None or job.gateway_id != gateway.id or job.printer is None:
+                    command.status = CMD_FAILED
+                    command.result = {"error": "Задание не относится к этому шлюзу."}
+                    continue
+                item["payload"] = {
+                    "job_id": str(job.id),
+                    "external_job_id": job.external_job_id,
+                    "printer": GatewayService.printer_payload(job.printer),
+                }
             out.append(item)
         db.session.commit()
         return out
@@ -422,33 +443,62 @@ class GatewayService:
 
         return job, PrintFileService.pdf_path(job.file)
 
+    # Переходы по отчётам шлюза. «unconfirmed» не окончателен: ручная проверка или
+    # поздний ответ CUPS может уточнить итог. Повтор того же отчёта — идемпотентен.
+    REPORT_TRANSITIONS = {
+        JOB_DISPATCHED: {JOB_PRINTING, JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED},
+        JOB_PRINTING: {JOB_PRINTING, JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED},
+        JOB_UNCONFIRMED: {JOB_PRINTING, JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED},
+    }
+    EXTERNAL_STATES = {"queued", "held", "processing", "stopped", "completed", "failed", "cancelled", "unknown"}
+
     @classmethod
-    def report(cls, gateway: PrintGateway, job_id, status: str, message: str = "", external_id=None, code=None) -> PrintJob:
+    def report(
+        cls,
+        gateway: PrintGateway,
+        job_id,
+        status: str,
+        message: str = "",
+        external_id=None,
+        code=None,
+        external_state=None,
+    ) -> PrintJob:
         job = cls._own_job(gateway, job_id)
         if job.acked_at is None:
             raise ValidationError("Сначала подтвердите получение задания.")
-        allowed = {
-            JOB_DISPATCHED: {JOB_PRINTING, JOB_COMPLETED, JOB_FAILED},
-            JOB_PRINTING: {JOB_PRINTING, JOB_COMPLETED, JOB_FAILED},
-        }
-        if job.status in (JOB_COMPLETED, JOB_FAILED) and status == job.status:
-            return job  # повтор отчёта
-        if status not in allowed.get(job.status, set()):
+        message = redact(message or "")[:1000]
+        if job.status in (JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED) and status == job.status:
+            return job  # повтор отчёта после обрыва связи
+        if status not in cls.REPORT_TRANSITIONS.get(job.status, set()):
             raise ValidationError(f"Переход {job.status} → {status} недопустим.")
         now = utcnow()
         changed = job.status != status
+        state_changed = False
         job.status = status
         if external_id:
             job.external_job_id = str(external_id)[:100]
+        state = str(external_state or "").strip()
+        if state in cls.EXTERNAL_STATES and state != job.external_state:
+            job.external_state = state
+            state_changed = True
+        if state in cls.EXTERNAL_STATES:
+            job.external_state_at = now
+            job.external_message = message[:500] or None
         if status == JOB_PRINTING and job.printing_at is None:
             job.printing_at = now
-        if status in (JOB_COMPLETED, JOB_FAILED):
+        if status in (JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED):
             job.finished_at = now
         if status == JOB_FAILED:
-            job.error = (str(message or "") or "Принтер сообщил об ошибке.")[:1000]
+            job.error = message or "Принтер сообщил об ошибке."
             job.error_code = _clip(code, 50)
-        if changed or message:
-            add_event(job, status, str(message or "")[:1000], "gateway")
+        elif status == JOB_UNCONFIRMED:
+            job.error = None  # не ошибка печати: итог просто не подтверждён
+            job.error_code = _clip(code, 50)
+        else:
+            job.error = None
+            job.error_code = None
+        if changed or state_changed or message:
+            add_event(job, status, message, "gateway")
         db.session.commit()
         return job
 
@@ -476,6 +526,72 @@ class GatewayService:
         db.session.commit()
         return command
 
+    # —— диагностика по запросу администратора ——
+    LOG_LEVELS = ("INFO", "WARNING", "ERROR")
+    LOG_SOURCES = ("gateway", "cups", "systemd")
+
+    @classmethod
+    def request_logs(cls, user_id: uuid.UUID, gateway_id, lines=200, levels=None, sources=None) -> PrintGatewayCommand:
+        """Журналы шлюза. Параметры — только из белого списка: путей и команд нет."""
+        gateway = cls.get(gateway_id)
+        if gateway.revoked_at is not None or not gateway.registered_at:
+            raise ValidationError("Шлюз не зарегистрирован или отозван.")
+        try:
+            lines = max(1, min(int(lines or 200), 500))
+        except (TypeError, ValueError):
+            lines = 200
+        levels = [lvl for lvl in (levels or cls.LOG_LEVELS) if lvl in cls.LOG_LEVELS] or list(cls.LOG_LEVELS)
+        sources = [src for src in (sources or ("gateway", "cups")) if src in cls.LOG_SOURCES] or ["gateway"]
+        command = PrintGatewayCommand(
+            gateway_id=gateway.id,
+            kind=CMD_LOGS,
+            status=CMD_PENDING,
+            payload={"lines": lines, "levels": levels, "sources": sources},
+            created_by=user_id,
+        )
+        db.session.add(command)
+        db.session.commit()
+        return command
+
+    @classmethod
+    def request_job_refresh(cls, user_id: uuid.UUID, job: PrintJob) -> PrintGatewayCommand:
+        """Перепроверить статус уже отправленного задания. Никогда не печатает повторно."""
+        if not job.external_job_id or job.acked_at is None or job.gateway_id is None:
+            raise ValidationError("Задание ещё не принято CUPS — проверять нечего.")
+        if job.status not in (JOB_PRINTING, JOB_UNCONFIRMED, JOB_DISPATCHED):
+            raise ValidationError("Итог задания уже известен.")
+        existing = db.session.scalar(
+            select(PrintGatewayCommand).where(
+                PrintGatewayCommand.kind == CMD_JOB_STATUS,
+                PrintGatewayCommand.status.in_((CMD_PENDING, CMD_CLAIMED)),
+                PrintGatewayCommand.gateway_id == job.gateway_id,
+            )
+        )
+        if existing is not None and (existing.payload or {}).get("job_id") == str(job.id):
+            return existing
+        command = PrintGatewayCommand(
+            gateway_id=job.gateway_id,
+            kind=CMD_JOB_STATUS,
+            status=CMD_PENDING,
+            payload={"job_id": str(job.id)},
+            created_by=user_id,
+        )
+        db.session.add(command)
+        db.session.commit()
+        return command
+
+    @staticmethod
+    def get_command(gateway_id, command_id) -> PrintGatewayCommand:
+        try:
+            cid = uuid.UUID(str(command_id))
+            gid = uuid.UUID(str(gateway_id))
+        except (TypeError, ValueError) as exc:
+            raise NotFoundError("Команда не найдена.") from exc
+        command = db.session.get(PrintGatewayCommand, cid)
+        if command is None or command.gateway_id != gid:
+            raise NotFoundError("Команда не найдена.")
+        return command
+
     @staticmethod
     def expire_commands(now: datetime | None = None) -> int:
         now = now or utcnow()
@@ -491,7 +607,8 @@ class GatewayService:
             if command.kind == CMD_PROBE and command.printer_id:
                 printer = db.session.get(Printer, command.printer_id)
                 if printer is not None:
-                    apply_probe(printer, False, {"error": "Шлюз не выполнил проверку за 10 минут."})
+                    # Нет ответа шлюза — это «не удалось проверить», а не «принтер недоступен».
+                    apply_probe(printer, False, {"error": "Шлюз не выполнил проверку за 10 минут.", "error_code": "timeout"})
         if rows:
             db.session.commit()
         return len(rows)
@@ -507,11 +624,38 @@ _SAFE_KEYS = {
     "media_supported",
     "document_formats",
     "error",
-    "queues",
+    "error_code",
     "reachable",
     "method",
     "uri_checked",
+    "external_job_id",
 }
+_SECRET_RE = re.compile(r"(oprgw_|oprreg_)[A-Za-z0-9_\-]+|(Bearer\s+)\S+|(\"secret\"\s*:\s*\")[^\"]*", re.I)
+
+
+def redact(text) -> str:
+    """Вычищает токены шлюзов и заголовки авторизации из текста, пришедшего извне."""
+    return _SECRET_RE.sub(lambda m: (m.group(1) or m.group(2) or m.group(3) or "") + "***", str(text or ""))
+
+
+def _clean_entry(entry, fields: dict) -> dict | None:
+    """Словарь только с разрешёнными полями: строки обрезаются и вычищаются от секретов."""
+    if not isinstance(entry, dict):
+        return None
+    out = {}
+    for key, limit in fields.items():
+        value = entry.get(key)
+        if isinstance(value, bool) or isinstance(value, (int, float)) and limit == 0:
+            out[key] = value
+        elif value is not None:
+            out[key] = redact(value)[:limit] if limit else value
+    return out
+
+
+_CHECK_FIELDS = {"id": 30, "label": 80, "status": 20, "message": 300, "ms": 0}
+_LOG_FIELDS = {"ts": 40, "level": 10, "source": 20, "stage": 30, "job": 60, "cups_job": 140, "message": 1000}
+_QUEUE_FIELDS = {"name": 127, "state": 40, "device": 40}
+CHECK_STATUSES = {"ok", "error", "timeout", "unknown"}
 
 
 def _sanitize_result(result: dict) -> dict:
@@ -521,12 +665,47 @@ def _sanitize_result(result: dict) -> dict:
             continue
         value = result[key]
         if isinstance(value, str):
-            clean[key] = value[:500]
+            clean[key] = redact(value)[:500]
         elif isinstance(value, bool) or value is None or isinstance(value, (int, float)):
             clean[key] = value
         elif isinstance(value, list):
-            clean[key] = [v if not isinstance(v, str) else v[:200] for v in value[:100] if isinstance(v, (str, dict))]
+            clean[key] = [redact(v)[:200] for v in value[:100] if isinstance(v, str)]
+    if isinstance(result.get("queues"), list):
+        clean["queues"] = [q for q in (_clean_entry(q, _QUEUE_FIELDS) for q in result["queues"][:100]) if q and q.get("name")]
+    if isinstance(result.get("checks"), list):
+        checks = []
+        for item in result["checks"][:20]:
+            row = _clean_entry(item, _CHECK_FIELDS)
+            if row and row.get("status") in CHECK_STATUSES:
+                checks.append(row)
+        clean["checks"] = checks
+    if isinstance(result.get("logs"), list):
+        logs = []
+        for item in result["logs"][-1500:]:
+            row = _clean_entry(item, _LOG_FIELDS)
+            if row and row.get("level") in ("DEBUG", "INFO", "WARNING", "ERROR"):
+                logs.append(row)
+        clean["logs"] = logs
+    if isinstance(result.get("notes"), list):
+        clean["notes"] = [redact(n)[:300] for n in result["notes"][:10] if isinstance(n, str)]
     return clean
+
+
+def _sanitize_diag(diag) -> dict:
+    """Что шлюз сообщает о связи с «Опорой» и CUPS — только известные поля."""
+    if not isinstance(diag, dict):
+        return {}
+    out: dict = {}
+    for key in ("api_ok_at", "cups_ok_at"):
+        if isinstance(diag.get(key), str):
+            out[key] = diag[key][:40]
+    api_error = _clean_entry(diag.get("api_error"), {"at": 40, "stage": 30, "message": 300, "job": 60, "status": 0})
+    if api_error:
+        out["api_error"] = api_error
+    cups_error = _clean_entry(diag.get("cups_error"), {"at": 40, "stage": 30, "message": 300})
+    if cups_error:
+        out["cups_error"] = cups_error
+    return out
 
 
 _MEDIA_MAP = {
@@ -538,18 +717,48 @@ _MEDIA_MAP = {
 }
 
 
+QUEUE_STATES = {"idle", "printing", "pending", "stopped", "unavailable", "unknown"}
+_UNCERTAIN_CODES = {"timeout", "cups_unknown", "uncertain"}
+_CONFIRMED_DOWN = {"offline", "queue_missing", "address", "dns"}
+
+
 def apply_probe(printer: Printer, ok: bool, result: dict) -> None:
-    """Результат проверки. Возможности сохраняем как «обнаруженные» — админ применяет их сам."""
+    """Результат «Проверить подключение».
+
+    last_check_ok: True — очередь/принтер ответили (даже если очередь остановлена);
+    False — недоступность подтверждена (очереди нет, соединение отклонено);
+    None — проверить не удалось (тайм-аут, нет ответа) — это не «отключён».
+    """
     printer.last_check_at = utcnow()
-    printer.last_check_ok = bool(ok and result.get("reachable", True))
     state = str(result.get("state") or "unknown")
-    printer.last_state = state if state in {"idle", "processing", "stopped", "unknown"} else "unknown"
-    message = result.get("state_message") or result.get("error") or ""
+    state = {"processing": "printing"}.get(state, state)
+    if state not in QUEUE_STATES:
+        state = "unknown"
+    checks = result.get("checks") or []
+    key = next((c for c in checks if c.get("id") == "queue"), None) or next(
+        (c for c in checks if c.get("id") == "printer"), None
+    )
+    code = result.get("error_code")
+    if result.get("reachable"):
+        printer.last_check_ok = True
+    elif (key and key.get("status") in ("timeout", "unknown")) or code in _UNCERTAIN_CODES:
+        printer.last_check_ok = None
+        state = "unknown"
+    elif (key and key.get("status") == "error") or code in _CONFIRMED_DOWN or state == "unavailable":
+        printer.last_check_ok = False
+        state = "unavailable" if state in ("unknown", "idle") else state
+    else:
+        printer.last_check_ok = None if checks else bool(ok)
+        if not ok and not checks:
+            state = "unavailable" if code in _CONFIRMED_DOWN or not code else "unknown"
+    printer.last_state = state
+    message = result.get("state_message") or result.get("error") or (key or {}).get("message") or ""
     reasons = [r for r in result.get("state_reasons") or [] if isinstance(r, str) and r != "none"]
     if reasons and not message:
         message = ", ".join(reasons[:5])
     printer.last_state_message = str(message)[:500] or None
-    if ok:
+    printer.diagnostics = {"at": utcnow().isoformat(), "checks": checks, "ok": bool(ok)}
+    if ok and (result.get("media_supported") or result.get("make_and_model")):
         media = [_MEDIA_MAP[m] for m in result.get("media_supported") or [] if isinstance(m, str) and m in _MEDIA_MAP]
         sides = [s for s in result.get("sides_supported") or [] if isinstance(s, str)]
         printer.detected = {

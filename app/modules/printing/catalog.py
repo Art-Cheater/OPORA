@@ -139,6 +139,9 @@ class Availability:
     detail: str = ""
 
 
+GATEWAY_OFFLINE_SECONDS = 5 * 60
+
+
 def gateway_online(gateway: PrintGateway | None) -> bool:
     if gateway is None or gateway.deleted_at is not None or gateway.revoked_at is not None:
         return False
@@ -146,11 +149,43 @@ def gateway_online(gateway: PrintGateway | None) -> bool:
     return bool(seen and utcnow() - seen <= timedelta(seconds=GATEWAY_ONLINE_SECONDS))
 
 
+def gateway_status(gateway: PrintGateway | None) -> Availability:
+    """online / unknown / offline. Короткая тишина — «нет данных», а не «отключён»."""
+    if gateway is None or gateway.deleted_at is not None:
+        return Availability("none", "Шлюз не выбран", "muted")
+    if gateway.revoked_at is not None:
+        return Availability("revoked", "Отозван", "muted")
+    seen = as_utc_aware(gateway.last_seen_at)
+    if seen is None:
+        return Availability("unknown", "Ещё не подключался", "warn", "Нет данных о связи")
+    age = utcnow() - seen
+    when = format_local_dt(gateway.last_seen_at, "%d.%m %H:%M:%S")
+    if age <= timedelta(seconds=GATEWAY_ONLINE_SECONDS):
+        return Availability("online", "На связи", "ok", f"Последний контакт {when}")
+    minutes = int(age.total_seconds() // 60)
+    if age <= timedelta(seconds=GATEWAY_OFFLINE_SECONDS):
+        return Availability("unknown", f"Нет связи {max(minutes, 1)} мин", "warn", f"Последний контакт {when}")
+    return Availability("offline", "Не на связи", "bad", f"Последний контакт {when}")
+
+
+QUEUE_STATE_LABELS = {
+    "idle": ("ready", "Готов", "ok"),
+    "printing": ("busy", "Печатает", "warn"),
+    "processing": ("busy", "Печатает", "warn"),
+    "pending": ("pending", "Есть задания в очереди", "warn"),
+    "stopped": ("stopped", "Очередь CUPS остановлена", "bad"),
+    "unavailable": ("unavailable", "Недоступен", "bad"),
+}
+
+
 def printer_availability(printer: Printer) -> Availability:
-    """Честный статус: «Готов» только по свежей проверке через работающий шлюз."""
+    """Честный статус: «Готов» только по свежей проверке через работающий шлюз.
+
+    «Скрыт из каталога» — это видимость для сотрудников, а не связь с принтером.
+    """
     if not printer.is_active:
         underlying = _connection_availability(printer)
-        return Availability("disabled", "Отключён", "muted", f"Скрыт из выбора при печати · {underlying.label}")
+        return Availability("disabled", "Скрыт из каталога", "muted", f"Сотрудники его не видят · {underlying.label}")
     return _connection_availability(printer)
 
 
@@ -158,25 +193,23 @@ def _connection_availability(printer: Printer) -> Availability:
     gateway = printer.gateway
     if gateway is None or gateway.deleted_at is not None or gateway.revoked_at is not None:
         return Availability("no_gateway", "Нет шлюза", "bad", "Привяжите принтер к подключённому шлюзу")
-    if not gateway_online(gateway):
-        return Availability("gateway_offline", "Шлюз не на связи", "bad", gateway.name)
+    link = gateway_status(gateway)
+    if link.code == "offline":
+        return Availability("gateway_offline", "Шлюз не на связи", "bad", f"{gateway.name} · {link.detail}")
+    if link.code == "unknown":
+        return Availability("gateway_unknown", "Нет данных от шлюза", "warn", f"{gateway.name} · {link.detail}")
     checked = as_utc_aware(printer.last_check_at)
     if checked is None:
-        return Availability("unchecked", "Не проверен", "muted", "Нажмите «Проверить»")
+        return Availability("unchecked", "Не проверен", "muted", "Нажмите «Проверить подключение»")
     when = format_local_dt(printer.last_check_at, "%d.%m %H:%M")
+    if printer.last_check_ok is None:
+        return Availability("unknown", "Не удалось проверить", "muted", printer.last_state_message or f"Проверка {when}")
     if printer.last_check_ok is False:
         return Availability("unavailable", "Недоступен", "bad", printer.last_state_message or f"Проверка {when}")
-    fresh = utcnow() - checked <= timedelta(minutes=CHECK_FRESH_MINUTES)
-    state = printer.last_state or "unknown"
-    if not fresh:
-        return Availability("unknown", "Давно не проверялся", "muted", f"Последняя проверка {when}")
-    if state == "idle":
-        return Availability("ready", "Готов", "ok", f"Проверен {when}")
-    if state == "processing":
-        return Availability("busy", "Печатает", "warn", f"Проверен {when}")
-    if state == "stopped":
-        return Availability("stopped", "Остановлен", "bad", printer.last_state_message or f"Проверен {when}")
-    return Availability("unknown", "Отвечает, состояние неизвестно", "warn", printer.last_state_message or f"Проверен {when}")
+    if utcnow() - checked > timedelta(minutes=CHECK_FRESH_MINUTES):
+        return Availability("stale", "Давно не проверялся", "muted", f"Последняя проверка {when}")
+    code, label, tone = QUEUE_STATE_LABELS.get(printer.last_state or "unknown", ("unknown", "Состояние неизвестно", "muted"))
+    return Availability(code, label, tone, printer.last_state_message or f"Проверен {when}")
 
 
 def printer_location(printer: Printer) -> str:

@@ -8,7 +8,7 @@ from flask import current_app, g, jsonify, request, send_file
 
 from app.core.exceptions import NotFoundError, ValidationError
 from app.extensions import db
-from app.models.printing.print_hub import JOB_COMPLETED, JOB_FAILED, JOB_PRINTING
+from app.models.printing.print_hub import JOB_CANCELLED, JOB_COMPLETED, JOB_FAILED, JOB_PRINTING, JOB_UNCONFIRMED
 from app.modules.printing.blueprint import print_gateway_api_bp as api
 from app.modules.printing.gateways import GatewayAuthError, GatewayService
 
@@ -96,7 +96,7 @@ def job_file(job_id):
 def job_status(job_id):
     data = _json()
     status = str(data.get("status") or "")
-    if status not in (JOB_PRINTING, JOB_COMPLETED, JOB_FAILED):
+    if status not in (JOB_PRINTING, JOB_COMPLETED, JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED):
         return _error("Неизвестный статус.", 400)
     job = GatewayService.report(
         g.print_gateway,
@@ -105,6 +105,7 @@ def job_status(job_id):
         message=str(data.get("message") or "")[:1000],
         external_id=data.get("external_job_id"),
         code=data.get("code"),
+        external_state=data.get("external_state"),
     )
     return jsonify({"ok": True, "status": job.status})
 

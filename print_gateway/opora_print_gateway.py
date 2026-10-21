@@ -44,13 +44,26 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 LOG = logging.getLogger("opora-print-gateway")
 DEFAULT_STATE_DIR = os.environ.get("OPORA_GATEWAY_STATE", "/var/lib/opora-print-gateway")
 USER_AGENT = f"OporaPrintGateway/{VERSION}"
 QUEUE_REPORT_EVERY = 300  # с
 JOB_WATCH_TIMEOUT = 30 * 60  # с: дольше не следим за статусом задания на принтере
 MAX_PDF_BYTES = 200 * 1024 * 1024
+CUPS_TIMEOUT = 10  # с на один запрос к локальному CUPS
+EVENTS_KEEP = 2000  # записей в events.jsonl (журнал для «Открыть логи»)
+CUPS_ERROR_LOG = "/var/log/cups/error_log"  # фиксированный путь; из запроса не принимается
+_SECRET_RE = re.compile(r"(oprgw_|oprreg_)[A-Za-z0-9_\-]+|(Bearer\s+)\S+|(\"secret\"\s*:\s*\")[^\"]*", re.I)
+
+
+def redact(text) -> str:
+    """Убирает из текста токены и секреты шлюза."""
+    return _SECRET_RE.sub(lambda m: (m.group(1) or m.group(2) or m.group(3) or "") + "***", str(text or ""))
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
 
 
 # ============================================================ состояние на диске
@@ -61,6 +74,7 @@ class State:
         self.dir = Path(directory)
         self.config_path = self.dir / "config.json"
         self.journal_path = self.dir / "journal.json"
+        self.events_path = self.dir / "events.jsonl"
 
     def ensure(self) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -136,13 +150,20 @@ class OporaClient:
             with urllib.request.urlopen(req, timeout=60, context=self.context) as response:  # noqa: S310
                 if raw:
                     return response
-                return json.loads(response.read().decode("utf-8"))
+                body = response.read()
         except urllib.error.HTTPError as exc:
             try:
                 message = json.loads(exc.read().decode("utf-8")).get("error") or exc.reason
             except Exception:  # noqa: BLE001
                 message = str(exc.reason)
             raise ServerError(exc.code, message) from None
+        try:
+            data = json.loads(body.decode("utf-8")) if body else None
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise ServerError(0, "«Опора» вернула пустой или некорректный ответ")
+        return data
 
     def register(self, token: str, info: dict) -> dict:
         return self._request("POST", "/register", {"registration_token": token, **info}, auth=False)
@@ -153,8 +174,16 @@ class OporaClient:
     def ack(self, job_id: str, lease_token: str) -> dict:
         return self._request("POST", f"/jobs/{job_id}/ack", {"lease_token": lease_token})
 
-    def status(self, job_id: str, status: str, message: str = "", external_job_id=None, code=None) -> dict:
-        body = {"status": status, "message": message[:900], "external_job_id": external_job_id, "code": code}
+    def status(
+        self, job_id: str, status: str, message: str = "", external_job_id=None, code=None, external_state=None
+    ) -> dict:
+        body = {
+            "status": status,
+            "message": redact(message)[:900],
+            "external_job_id": external_job_id,
+            "code": code,
+            "external_state": external_state,
+        }
         return self._request("POST", f"/jobs/{job_id}/status", body)
 
     def command_result(self, command_id: str, ok: bool, result: dict) -> dict:
@@ -300,6 +329,52 @@ def decode_ipp(data: bytes) -> tuple[int, dict]:
         elif last and tag not in (0x37, 0x4A):
             attrs[last].append(value)
     return status, attrs
+
+
+def decode_ipp_groups(data: bytes) -> tuple[int, list[tuple[int, dict]]]:
+    """Как decode_ipp, но с разбивкой по группам (нужно для CUPS-Get-Printers: группа на очередь)."""
+    if len(data) < 9:
+        raise PrintError("CUPS прислал пустой ответ IPP.", "cups")
+    status = struct.unpack(">H", data[2:4])[0]
+    groups: list[tuple[int, dict]] = []
+    current: dict | None = None
+    pos, last = 8, None
+    while pos < len(data):
+        tag = data[pos]
+        pos += 1
+        if tag == TAG_END:
+            break
+        if tag < 0x10:
+            current = {}
+            groups.append((tag, current))
+            continue
+        name_len = struct.unpack(">H", data[pos:pos + 2])[0]
+        pos += 2
+        name = data[pos:pos + name_len].decode("utf-8", "replace")
+        pos += name_len
+        value_len = struct.unpack(">H", data[pos:pos + 2])[0]
+        pos += 2
+        raw = data[pos:pos + value_len]
+        pos += value_len
+        if tag in (VT_INTEGER, VT_ENUM) and value_len == 4:
+            value = struct.unpack(">i", raw)[0]
+        elif tag == VT_BOOLEAN:
+            value = raw == b"\x01"
+        elif tag == VT_RANGE and value_len == 8:
+            value = struct.unpack(">ii", raw)
+        elif tag in (0x34, 0x37, 0x4A):
+            value = None
+        else:
+            value = raw.decode("utf-8", "replace")
+        if current is None:
+            current = {}
+            groups.append((0, current))
+        if name:
+            last = name
+            current.setdefault(name, []).append(value)
+        elif last and tag not in (0x37, 0x4A):
+            current.setdefault(last, []).append(value)
+    return status, groups
 
 
 class IppPrinter:
@@ -452,60 +527,280 @@ def parse_ranges(raw) -> list:
 
 # ============================================================ CUPS (USB, общие, с драйвером)
 QUEUE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,127}$")
+OP_CUPS_GET_PRINTERS = 0x4002
+IPP_NOT_FOUND = 0x0406
+CUPS_SOCKETS = ("/run/cups/cups.sock", "/var/run/cups/cups.sock", "/private/var/run/cupsd")
+# Состояния задания CUPS (RFC 8011, job-state)
+CUPS_JOB_STATES = {3: "queued", 4: "held", 5: "processing", 6: "stopped", 7: "cancelled", 8: "failed", 9: "completed"}
+# Окружение для команд CUPS: английский вывод, без зависимости от локали systemd.
+CUPS_ENV = {"LC_ALL": "C", "LANG": "C", "PATH": os.environ.get("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")}
 
 
 def cups_available() -> bool:
     return bool(shutil.which("lp") and shutil.which("lpstat"))
 
 
-def _run(cmd: list[str], timeout: int = 30) -> str:
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # noqa: S603
+def _run(cmd: list[str], timeout: int = CUPS_TIMEOUT) -> str:
+    """Команда CUPS с фиксированными аргументами: C-локаль, проверка кода выхода, тайм-аут → PrintError."""
+    try:
+        result = subprocess.run(  # noqa: S603 — фиксированный список аргументов, без shell
+            cmd, capture_output=True, text=True, timeout=timeout, check=False, env={**os.environ, **CUPS_ENV}
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise PrintError(f"Команда «{' '.join(cmd[:2])}» не ответила за {timeout} с.", "timeout") from exc
+    except OSError as exc:
+        raise PrintError(f"Не удалось запустить «{cmd[0]}»: {exc.strerror}.", "cups") from exc
     if result.returncode != 0:
         raise PrintError((result.stderr or result.stdout or "ошибка CUPS").strip()[:300], "cups")
     return result.stdout
 
 
+class _UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, path: str, timeout: int):
+        super().__init__("localhost", timeout=timeout)
+        self._path = path
+
+    def connect(self):
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        sock.connect(self._path)
+        self.sock = sock
+
+
+class LocalCups:
+    """Локальный cupsd по IPP: машиночитаемые коды состояний и job-id, без разбора локализованного текста.
+
+    Подключение — к фиксированному адресу (unix-сокет CUPS или localhost:631); адрес из
+    «Опоры» и из браузера сюда не попадает.
+    """
+
+    def __init__(self, timeout: int = CUPS_TIMEOUT):
+        self.timeout = timeout
+        self._request_id = random.randint(1, 1_000_000)
+
+    def _connection(self):
+        custom = os.environ.get("CUPS_SERVER", "")
+        if custom.startswith("/") and os.path.exists(custom):
+            return _UnixHTTPConnection(custom, self.timeout)
+        for path in CUPS_SOCKETS:
+            if os.path.exists(path):
+                return _UnixHTTPConnection(path, self.timeout)
+        return http.client.HTTPConnection("localhost", 631, timeout=self.timeout)
+
+    def _call(self, resource: str, body: bytes, timeout: int | None = None, groups: bool = False):
+        conn = self._connection()
+        if timeout:
+            conn.timeout = timeout
+        try:
+            conn.connect()
+        except (OSError, http.client.HTTPException) as exc:
+            conn.close()
+            # Не подключились — запрос точно не ушёл в CUPS.
+            raise PrintError(f"Нет связи с CUPS ({exc.__class__.__name__}).", "cups_unreachable") from exc
+        try:
+            conn.request("POST", resource, body=body, headers={"Content-Type": "application/ipp", "Host": "localhost"})
+            response = conn.getresponse()
+            payload = response.read()
+        except TimeoutError as exc:
+            raise PrintError(f"CUPS не ответил за {conn.timeout} с.", "timeout") from exc
+        except (OSError, http.client.HTTPException) as exc:
+            # Запрос мог дойти до CUPS — для отправки задания это «неизвестно», не «ошибка».
+            raise PrintError(f"Связь с CUPS прервалась ({exc.__class__.__name__}).", "uncertain") from exc
+        finally:
+            conn.close()
+        if response.status != 200:
+            raise PrintError(f"CUPS ответил HTTP {response.status}.", "cups")
+        return decode_ipp_groups(payload) if groups else decode_ipp(payload)
+
+    def _base(self, uri: str) -> list:
+        self._request_id += 1
+        return [
+            (VT_CHARSET, "attributes-charset", ["utf-8"]),
+            (VT_LANG, "attributes-natural-language", ["en"]),
+            (VT_URI, "printer-uri", [uri]),
+            (VT_NAME, "requesting-user-name", [_local_user()]),
+        ]
+
+    @staticmethod
+    def _printer_uri(queue: str) -> str:
+        return f"ipp://localhost/printers/{queue}"
+
+    def printers(self) -> list[dict]:
+        wanted = [
+            "printer-name", "printer-state", "printer-state-reasons", "printer-state-message",
+            "printer-is-accepting-jobs", "queued-job-count", "device-uri",
+        ]
+        ops = [
+            (VT_CHARSET, "attributes-charset", ["utf-8"]),
+            (VT_LANG, "attributes-natural-language", ["en"]),
+            (VT_KEYWORD, "requested-attributes", wanted),
+        ]
+        self._request_id += 1
+        status, groups = self._call("/", encode_ipp(OP_CUPS_GET_PRINTERS, self._request_id, ops), groups=True)
+        if status == IPP_NOT_FOUND:
+            return []  # в CUPS нет ни одной очереди
+        if status >= 0x0100:
+            raise PrintError(f"CUPS отклонил запрос списка очередей (IPP 0x{status:04x}).", "cups")
+        return [_printer_from_group(attrs) for tag, attrs in groups if tag == TAG_PRINTER and attrs.get("printer-name")]
+
+    def printer(self, queue: str) -> dict | None:
+        for item in self.printers():
+            if item["name"] == queue:
+                return item
+        return None
+
+    def print_job(self, queue: str, pdf: Path, title: str, options: dict) -> int:
+        ops = self._base(self._printer_uri(queue)) + [
+            (VT_NAME, "job-name", [title[:200] or "opora"]),
+            (VT_MIME, "document-format", ["application/pdf"]),
+        ]
+        job_attrs = [(VT_INTEGER, "copies", [int(options.get("copies") or 1)])]
+        if options.get("sides") in ("one-sided", "two-sided-long-edge", "two-sided-short-edge"):
+            job_attrs.append((VT_KEYWORD, "sides", [options["sides"]]))
+        if options.get("media") in MEDIA_IPP:
+            job_attrs.append((VT_KEYWORD, "media", [MEDIA_IPP[options["media"]]]))
+        ranges = parse_ranges(options.get("page_ranges"))
+        if ranges:
+            job_attrs.append((VT_RANGE, "page-ranges", ranges))
+        body = encode_ipp(OP_PRINT_JOB, self._request_id, ops, job_attrs) + pdf.read_bytes()
+        status, attrs = self._call(f"/printers/{queue}", body, timeout=120)
+        if status >= 0x0100:
+            message = (attrs.get("status-message") or [""])[0]
+            raise PrintError(f"CUPS не принял задание (IPP 0x{status:04x}) {message}".strip(), "rejected")
+        job_id = (attrs.get("job-id") or [None])[0]
+        if not isinstance(job_id, int):
+            raise PrintError("CUPS принял запрос, но не вернул номер задания.", "cups")
+        return job_id
+
+    def job(self, queue: str, cups_job_id: int) -> dict | None:
+        """Состояние задания. None — CUPS его уже не помнит (история очищена)."""
+        ops = self._base(self._printer_uri(queue)) + [
+            (VT_INTEGER, "job-id", [int(cups_job_id)]),
+            (VT_KEYWORD, "requested-attributes", ["job-state", "job-state-reasons", "job-printer-state-message"]),
+        ]
+        status, attrs = self._call("/", encode_ipp(OP_GET_JOB_ATTRS, self._request_id, ops))
+        if status == IPP_NOT_FOUND:
+            return None
+        if status >= 0x0100:
+            raise PrintError(f"CUPS не отдал состояние задания (IPP 0x{status:04x}).", "cups")
+        code = (attrs.get("job-state") or [0])[0]
+        reasons = [r for r in attrs.get("job-state-reasons") or [] if isinstance(r, str) and r != "none"]
+        return {
+            "state": CUPS_JOB_STATES.get(code, "unknown"),
+            "reasons": reasons,
+            "message": (attrs.get("job-printer-state-message") or [""])[0] or "",
+        }
+
+
+def _local_user() -> str:
+    try:
+        import pwd
+
+        return pwd.getpwuid(os.getuid()).pw_name
+    except (ImportError, KeyError):
+        return os.environ.get("USER") or "opora"
+
+
+def _printer_from_group(attrs: dict) -> dict:
+    def first(key, default=None):
+        values = attrs.get(key) or []
+        return values[0] if values else default
+
+    queued = first("queued-job-count", 0)
+    device = str(first("device-uri", "") or "")
+    return {
+        "name": str(first("printer-name", "")),
+        "state": PRINTER_STATES.get(first("printer-state", 0), "unknown"),
+        "accepting": bool(first("printer-is-accepting-jobs", True)),
+        "queued_jobs": queued if isinstance(queued, int) else 0,
+        "message": str(first("printer-state-message", "") or ""),
+        "reasons": [r for r in attrs.get("printer-state-reasons") or [] if isinstance(r, str) and r != "none"],
+        "device": device.split(":", 1)[0] if ":" in device else "",
+        "device_uri": device,
+    }
+
+
+def queue_state(info: dict) -> str:
+    """Состояние очереди для «Опоры»: idle / printing / pending / stopped."""
+    if info["state"] == "stopped" or not info["accepting"]:
+        return "stopped"
+    if info["state"] == "processing":
+        return "printing"
+    if info["queued_jobs"] > 0:
+        return "pending"
+    return "idle" if info["state"] == "idle" else "unknown"
+
+
 def cups_queues() -> list[dict]:
+    """Список очередей. Основной путь — IPP к cupsd; запасной — `lpstat -e` + `lpstat -p`.
+
+    `lpstat -v` не используется: он запрашивает URI устройств, в том числе у временных
+    (DNS-SD/driverless) направлений, и может ждать сеть десятки секунд.
+    """
+    try:
+        return [
+            {"name": q["name"], "state": queue_state(q), "device": q["device"]}
+            for q in LocalCups().printers()
+        ]
+    except PrintError as exc:
+        LOG.warning("CUPS по IPP недоступен (%s) — список очередей через lpstat", exc, extra={"stage": "cups"})
     if not cups_available():
         return []
-    queues = []
     try:
-        devices = {}
-        for line in _run(["lpstat", "-v"]).splitlines():
-            m = re.match(r"device for (\S+): (\w+):", line)
-            if m:
-                devices[m.group(1)] = m.group(2)  # только схема (usb/ipp/smb…), без адреса и паролей
+        names = [line.strip() for line in _run(["lpstat", "-e"]).splitlines() if line.strip()]
+        states = {}
         for line in _run(["lpstat", "-p"]).splitlines():
             m = re.match(r"printer (\S+) (?:is )?(\w+)", line)
             if m:
-                queues.append({"name": m.group(1), "state": m.group(2), "device": devices.get(m.group(1), "")})
-    except (PrintError, OSError, subprocess.TimeoutExpired) as exc:
-        LOG.warning("CUPS: не удалось получить очереди: %s", exc)
-    return queues
+                states[m.group(1)] = {"idle": "idle", "now": "printing", "disabled": "stopped"}.get(m.group(2), "unknown")
+        return [{"name": name, "state": states.get(name, "unknown"), "device": ""} for name in names]
+    except PrintError as exc:
+        LOG.warning("CUPS: не удалось получить очереди: %s", exc, extra={"stage": "cups"})
+        return []
 
 
 class CupsQueue:
-    def __init__(self, queue: str):
+    def __init__(self, queue: str, cups: LocalCups | None = None):
         if not QUEUE_RE.match(queue or ""):
             raise PrintError("Недопустимое имя очереди CUPS.", "config")
-        if not cups_available():
-            raise PrintError("На компьютере шлюза не установлен CUPS (команды lp/lpstat).", "cups")
         self.queue = queue
+        self.cups = cups or LocalCups()
+
+    # —— состояние очереди ——
+    def queue_info(self) -> dict:
+        try:
+            info = self.cups.printer(self.queue)
+        except PrintError as exc:
+            if not cups_available():
+                raise
+            LOG.warning("очередь %s: IPP к CUPS не ответил (%s), пробую lpstat", self.queue, exc, extra={"stage": "cups"})
+            return self._queue_info_lpstat()
+        if info is None:
+            raise PrintError(f"Очереди «{self.queue}» нет в CUPS этого компьютера.", "queue_missing")
+        return info
+
+    def _queue_info_lpstat(self) -> dict:
+        out = _run(["lpstat", "-p", self.queue, "-l"])
+        first = out.splitlines()[0] if out else ""
+        state = "stopped" if " disabled" in first else ("processing" if "now printing" in first else "idle")
+        return {"name": self.queue, "state": state, "accepting": True, "queued_jobs": 0,
+                "message": " ".join(line.strip() for line in out.splitlines()[1:3] if line.strip()), "device": "",
+                "device_uri": ""}
 
     def probe(self) -> dict:
-        out = _run(["lpstat", "-l", "-p", self.queue])
-        first = out.splitlines()[0] if out else ""
-        state = "unknown"
-        if " idle" in first:
-            state = "idle"
-        elif "now printing" in first:
-            state = "processing"
-        elif "disabled" in first:
-            state = "stopped"
-        message = " ".join(line.strip() for line in out.splitlines()[1:3] if line.strip())
-        return {"reachable": True, "method": "cups", "state": state, "state_message": message[:300]}
+        info = self.queue_info()
+        state = queue_state(info)
+        return {"reachable": True, "method": "cups", "state": state, "state_message": info.get("message", "")[:300]}
 
+    # —— печать ——
     def print_pdf(self, pdf: Path, title: str, options: dict) -> str:
+        """Номер задания CUPS в виде «Очередь-N». Через IPP; если cupsd по IPP недоступен — `lp` в C-локали."""
+        try:
+            return f"{self.queue}-{self.cups.print_job(self.queue, pdf, title, options)}"
+        except PrintError as exc:
+            if exc.code != "cups_unreachable" or not cups_available():
+                raise  # CUPS отказал, не ответил или связь оборвалась после отправки — не дублируем через lp
+            LOG.warning("очередь %s: IPP к CUPS недоступен (%s) — отправка через lp", self.queue, exc, extra={"stage": "cups"})
         cmd = ["lp", "-d", self.queue, "-n", str(int(options.get("copies") or 1)), "-t", title[:200] or "opora"]
         sides = options.get("sides")
         if sides in ("one-sided", "two-sided-long-edge", "two-sided-short-edge"):
@@ -515,23 +810,167 @@ class CupsQueue:
         if options.get("page_ranges") and re.match(r"^[0-9,-]+$", options["page_ranges"]):
             cmd += ["-o", f"page-ranges={options['page_ranges']}"]
         cmd += ["--", str(pdf)]
-        out = _run(cmd, timeout=120)
-        m = re.search(r"request id is (\S+)", out)
-        if not m:
-            raise PrintError("CUPS не вернул номер задания.", "cups")
-        return m.group(1)
+        return parse_lp_job_id(self.queue, _run(cmd, timeout=120))
 
-    def job_state(self, job_id: str) -> tuple[str, str]:
-        pending = _run(["lpstat", "-W", "not-completed", "-o", self.queue])
-        if re.search(rf"^{re.escape(job_id)}\s", pending, re.M):
-            return "printing", ""
-        done = _run(["lpstat", "-W", "completed", "-o", self.queue])
-        if re.search(rf"^{re.escape(job_id)}\s", done, re.M):
-            return "completed", ""
-        return "unknown", ""
+    # —— судьба задания ——
+    def job_status(self, external_id: str) -> dict:
+        """{"state": queued|held|processing|stopped|completed|failed|cancelled|unknown, "message"}."""
+        number = cups_job_number(external_id)
+        if number is None:
+            return {"state": "unknown", "message": "Номер задания CUPS не распознан."}
+        try:
+            job = self.cups.job(self.queue, number)
+        except PrintError as exc:
+            return self._job_status_lpstat(external_id, str(exc))
+        if job is None:
+            return {"state": "unknown", "message": "CUPS уже не хранит это задание в истории."}
+        message = job["message"] or ", ".join(job["reasons"])
+        if job["state"] in ("queued", "held", "stopped"):
+            try:
+                info = self.cups.printer(self.queue)
+            except PrintError:
+                info = None
+            if info and queue_state(info) == "stopped":
+                why = info.get("message") or ", ".join(info.get("reasons") or []) or "причина не указана"
+                return {"state": "stopped", "message": f"Очередь CUPS остановлена: {why}"}
+        return {"state": job["state"], "message": message}
+
+    def _job_status_lpstat(self, external_id: str, why: str) -> dict:
+        try:
+            pending = _run(["lpstat", "-W", "not-completed", "-o", self.queue])
+            if re.search(rf"^{re.escape(external_id)}\s", pending, re.M):
+                return {"state": "queued", "message": ""}
+            done = _run(["lpstat", "-W", "completed", "-o", self.queue])
+            if re.search(rf"^{re.escape(external_id)}\s", done, re.M):
+                return {"state": "completed", "message": ""}
+        except PrintError as exc:
+            return {"state": "unknown", "message": f"Статус не получен: {exc}"}
+        return {"state": "unknown", "message": f"Статус не получен: {why}"}
+
+
+def parse_lp_job_id(queue: str, output: str) -> str:
+    """ID из вывода `lp`: ищем токен «Очередь-N», а не английскую фразу (вывод может быть локализован)."""
+    m = re.search(rf"(?<![A-Za-z0-9_.-]){re.escape(queue)}-(\d+)\b", output or "")
+    if not m:
+        raise PrintError("lp завершился успешно, но номер задания в ответе не найден.", "cups")
+    return f"{queue}-{m.group(1)}"
+
+
+def cups_job_number(external_id) -> int | None:
+    m = re.search(r"-(\d+)$", str(external_id or "")) or re.fullmatch(r"(\d+)", str(external_id or ""))
+    return int(m.group(1)) if m else None
+
+
+# ============================================================ журнал событий шлюза
+class EventLogHandler(logging.Handler):
+    """Последние события шлюза в events.jsonl — их показывает «Открыть логи» в «Опоре»."""
+
+    def __init__(self, path: Path, keep: int = EVENTS_KEEP):
+        super().__init__(level=logging.INFO)
+        self.path = path
+        self.keep = keep
+        self._count = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            entry = {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(record.created)),
+                "level": record.levelname,
+                "source": "gateway",
+                "stage": getattr(record, "stage", "") or "",
+                "job": getattr(record, "job", "") or "",
+                "cups_job": getattr(record, "cups_job", "") or "",
+                "message": redact(record.getMessage())[:1000],
+            }
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            if self._count is None:
+                self._count = sum(1 for _ in self.path.open(encoding="utf-8"))
+            self._count += 1
+            if self._count > self.keep * 1.25:
+                lines = self.path.read_text(encoding="utf-8").splitlines()[-self.keep:]
+                self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                self._count = len(lines)
+        except Exception:  # noqa: BLE001 — журнал не должен ронять шлюз
+            pass
+
+
+LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
+
+def read_gateway_events(path: Path, limit: int, levels: set[str]) -> list[dict]:
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()[-5000:]:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if item.get("level") in levels:
+            out.append(item)
+    return out[-limit:]
+
+
+_CUPS_LOG_RE = re.compile(r"^([DEIWC]) \[([^\]]+)\] (.*)$")
+_CUPS_LEVEL = {"E": "ERROR", "C": "ERROR", "W": "WARNING", "I": "INFO", "D": "DEBUG"}
+
+
+def read_cups_log(limit: int, levels: set[str], path: str = CUPS_ERROR_LOG) -> tuple[list[dict], str]:
+    """Хвост error_log CUPS (не больше 512 КБ с конца). Путь фиксирован."""
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 512 * 1024))
+            text = handle.read().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return [], "Файл журнала CUPS не найден."
+    except PermissionError:
+        return [], "Нет прав на чтение журнала CUPS. Добавьте пользователя шлюза в группу adm: sudo usermod -aG adm opora-print"
+    out = []
+    for line in text.splitlines():
+        m = _CUPS_LOG_RE.match(line)
+        if not m:
+            continue
+        level = _CUPS_LEVEL.get(m.group(1), "INFO")
+        if level in levels:
+            out.append({"ts": m.group(2), "level": level, "source": "cups", "stage": "cups", "job": "", "cups_job": "",
+                        "message": redact(m.group(3))[:1000]})
+    return out[-limit:], ""
+
+
+def read_journal(limit: int, levels: set[str]) -> tuple[list[dict], str]:
+    """journalctl сервиса шлюза (фиксированные аргументы). Нужна группа systemd-journal или adm."""
+    if not shutil.which("journalctl"):
+        return [], "journalctl недоступен."
+    try:
+        out = _run(["journalctl", "-u", "opora-print-gateway.service", "-n", str(int(limit)), "--no-pager", "-o", "json"], timeout=15)
+    except PrintError as exc:
+        return [], f"Журнал systemd недоступен: {exc}"
+    priority = {"0": "ERROR", "1": "ERROR", "2": "ERROR", "3": "ERROR", "4": "WARNING", "5": "INFO", "6": "INFO", "7": "DEBUG"}
+    items = []
+    for line in out.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        level = priority.get(str(row.get("PRIORITY", "6")), "INFO")
+        message = str(row.get("MESSAGE", ""))
+        for name in LEVELS:  # уровень из нашего формата строки, если есть
+            if f" {name} " in message[:40]:
+                level = name
+        if level in levels:
+            ts = int(row.get("__REALTIME_TIMESTAMP", "0") or 0) / 1_000_000
+            items.append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(ts)), "level": level,
+                          "source": "systemd", "stage": "", "job": "", "cups_job": "", "message": redact(message)[:1000]})
+    return items[-limit:], ""
 
 
 # ============================================================ основной цикл
+FINAL_REPORTS = {"completed", "failed", "cancelled", "unconfirmed"}
+
+
 class Gateway:
     def __init__(self, state: State, args):
         self.state = state
@@ -544,6 +983,8 @@ class Gateway:
         self.last_queue_report = 0.0
         self.last_error = ""
         self.interval = 5
+        self.diag: dict = {}
+        self.cups = LocalCups()
 
     @property
     def allowed_networks(self) -> list[str]:
@@ -560,10 +1001,36 @@ class Gateway:
 
     def backend_for(self, printer: dict):
         if printer.get("cups_queue"):
-            return CupsQueue(printer["cups_queue"])
+            return CupsQueue(printer["cups_queue"], self.cups)
         if printer.get("connection_type") == "network_ipp" and printer.get("host"):
             return IppPrinter(printer, self.allowed_networks, self.insecure_printer_tls)
         raise PrintError("Для этого принтера нужна очередь CUPS — укажите её в «Опоре».", "config")
+
+    # —— связь с «Опорой»: каждый вызов с этапом, ошибки фиксируются отдельно от печати ——
+    def api(self, stage: str, func, *args, job: str = "", **kwargs):
+        try:
+            result = func(*args, **kwargs)
+        except ServerError as exc:
+            self._api_failed(stage, job, exc.status, str(exc))
+            raise
+        except (urllib.error.URLError, OSError, TimeoutError) as exc:
+            reason = getattr(exc, "reason", exc)
+            self._api_failed(stage, job, 0, f"нет связи: {reason}")
+            raise
+        self.diag["api_ok_at"] = now_iso()
+        return result
+
+    def _api_failed(self, stage: str, job: str, status: int, message: str) -> None:
+        self.diag["api_error"] = {"at": now_iso(), "stage": stage, "status": status, "message": redact(message)[:300], "job": job}
+        self.last_error = f"{status or ''} {message} (этап: {stage})".strip()
+        LOG.warning("«Опора»: %s — этап %s%s", message, stage, f", задание {job}" if job else "",
+                    extra={"stage": stage, "job": job})
+
+    def _cups_ok(self) -> None:
+        self.diag["cups_ok_at"] = now_iso()
+
+    def _cups_failed(self, message: str, stage: str = "cups") -> None:
+        self.diag["cups_error"] = {"at": now_iso(), "stage": stage, "message": redact(message)[:300]}
 
     def info(self) -> dict:
         data = {
@@ -571,6 +1038,7 @@ class Gateway:
             "hostname": socket.gethostname(),
             "platform": f"{platform.system()} {platform.release()}",
             "backends": ["ipp"] + (["cups"] if cups_available() else []),
+            "diag": dict(self.diag),
         }
         if time.time() - self.last_queue_report > QUEUE_REPORT_EVERY:
             data["queues"] = cups_queues()
@@ -587,53 +1055,73 @@ class Gateway:
     def recover(self) -> None:
         for job_id, entry in list(self.journal.items()):
             if entry.get("phase") == "sending":
-                # Не знаем, дошло ли задание до принтера. Не печатаем снова — сообщаем человеку.
+                # Не знаем, дошло ли задание до CUPS. Не печатаем снова — сообщаем человеку.
                 entry.update(
                     phase="report",
                     report={
                         "status": "failed",
                         "code": "uncertain",
-                        "message": "Шлюз перезапустился во время отправки на принтер. Проверьте лоток — "
+                        "message": "Шлюз перезапустился во время отправки в CUPS. Проверьте лоток — "
                         "если листа нет, повторите задание вручную.",
                     },
                 )
         self.save()
 
+    # —— отчёты: сначала журнал на диске, потом «Опора»; повтор до подтверждения ——
+    def _queue_report(self, job_id: str, status: str, message: str = "", code=None, external_state=None) -> None:
+        entry = self.journal.setdefault(job_id, {})
+        report = {"status": status, "message": message, "code": code, "external_state": external_state}
+        if status in FINAL_REPORTS or entry.get("phase") == "report":
+            entry.update(phase="report", report=report)
+        else:
+            entry["outbox"] = report
+        self.save()
+
     def flush_reports(self) -> None:
         for job_id, entry in list(self.journal.items()):
-            if entry.get("phase") != "report":
+            pending = entry.get("report") if entry.get("phase") == "report" else entry.get("outbox")
+            if not pending:
                 continue
-            report = entry["report"]
             try:
-                self.client.status(job_id, report["status"], report.get("message", ""), entry.get("external_id"), report.get("code"))
+                self.api(
+                    "status", self.client.status, job_id, pending["status"], pending.get("message", ""),
+                    entry.get("external_id"), pending.get("code"), pending.get("external_state"), job=job_id,
+                )
             except ServerError as exc:
                 if exc.status in (404, 409):
-                    LOG.warning("задание %s: сервер отклонил отчёт (%s) — убираю из журнала", job_id, exc)
+                    LOG.warning("задание %s: «Опора» отклонила отчёт (%s) — убираю его", job_id, exc,
+                                extra={"stage": "status", "job": job_id})
                 else:
-                    raise
-            del self.journal[job_id]
+                    raise  # 502/0 — повторим на следующем круге, печать не повторяется
+            if entry.get("phase") == "report":
+                del self.journal[job_id]
+            else:
+                entry.pop("outbox", None)
+                entry["reported_state"] = pending.get("external_state")
             self.save()
 
     # —— задания ——
     def handle_job(self, job: dict) -> None:
         job_id = job["id"]
         if job_id in self.journal:
-            LOG.info("задание %s уже в журнале — повторно не печатаю", job_id)
+            LOG.info("задание %s уже в журнале — повторно не печатаю", job_id, extra={"stage": "dispatch", "job": job_id})
             return
         try:
-            self.client.ack(job_id, job["lease_token"])
+            self.api("ack", self.client.ack, job_id, job["lease_token"], job=job_id)
         except ServerError as exc:
-            LOG.warning("задание %s: подтверждение отклонено (%s) — не печатаю", job_id, exc)
+            LOG.warning("задание %s: подтверждение отклонено (%s) — не печатаю", job_id, exc,
+                        extra={"stage": "ack", "job": job_id})
             return
+        LOG.info("задание %s получено и подтверждено", job_id, extra={"stage": "ack", "job": job_id})
         self.journal[job_id] = {"phase": "acked", "printer": job["printer"], "title": job.get("title", ""), "at": time.time()}
         self.save()
         tmp = Path(tempfile.mkstemp(prefix="opora-job-", suffix=".pdf")[1])
         try:
             try:
-                self.client.download(job_id, tmp, (job.get("file") or {}).get("sha256"))
+                self.api("download", self.client.download, job_id, tmp, (job.get("file") or {}).get("sha256"), job=job_id)
                 backend = self.backend_for(job["printer"])
             except (ServerError, PrintError) as exc:
-                self._finish(job_id, "failed", str(exc), getattr(exc, "code", "download"))
+                self._finish(job_id, "failed", f"Задание не отправлено на принтер: {exc}", getattr(exc, "code", "download"))
                 return
             # Отметка ДО отправки: если упадём здесь, повторной печати не будет.
             self.journal[job_id]["phase"] = "sending"
@@ -641,72 +1129,230 @@ class Gateway:
             try:
                 external_id = backend.print_pdf(tmp, job.get("title", ""), job.get("options") or {})
             except PrintError as exc:
-                self._finish(job_id, "failed", str(exc), exc.code)
+                if exc.code in ("timeout", "uncertain"):
+                    # Ответа нет — CUPS мог задание и принять. Не повторяем, не называем ошибкой печати.
+                    self._finish(job_id, "unconfirmed", f"CUPS не ответил при отправке ({exc}). Проверьте очередь — "
+                                 "задание могло быть принято.", "timeout")
+                else:
+                    self._cups_failed(str(exc), "submit")
+                    self._finish(job_id, "failed", f"CUPS не принял задание: {exc}", exc.code)
                 return
-            except subprocess.TimeoutExpired:
-                self._finish(job_id, "failed", "CUPS не ответил вовремя.", "timeout")
-                return
+            self._cups_ok()
             self.journal[job_id].update(phase="watching", external_id=external_id, sent_at=time.time())
             self.save()
-            LOG.info("задание %s отправлено на «%s» (№ %s)", job_id, job["printer"].get("name"), external_id)
+            LOG.info("задание %s принято CUPS как %s", job_id, external_id,
+                     extra={"stage": "submit", "job": job_id, "cups_job": external_id})
+            self._queue_report(job_id, "printing", f"Принято CUPS, задание {external_id}", external_state="queued")
             try:
-                self.client.status(job_id, "printing", "Принтер принял задание", external_id)
-            except ServerError as exc:
-                LOG.warning("задание %s: не удалось сообщить «печатается»: %s", job_id, exc)
+                self.flush_reports()
+            except (ServerError, urllib.error.URLError, OSError, TimeoutError):
+                pass  # отчёт уйдёт на следующем круге; печать уже сделана один раз
         finally:
             tmp.unlink(missing_ok=True)
 
-    def _finish(self, job_id: str, status: str, message: str, code=None) -> None:
-        entry = self.journal.setdefault(job_id, {})
-        entry.update(phase="report", report={"status": status, "message": message, "code": code})
-        self.save()
-        self.flush_reports()
+    def _finish(self, job_id: str, status: str, message: str, code=None, external_state=None) -> None:
+        self._queue_report(job_id, status, message, code, external_state)
+        LOG.log(logging.WARNING if status in ("failed", "unconfirmed") else logging.INFO,
+                "задание %s: %s — %s", job_id, status, message,
+                extra={"stage": "result", "job": job_id, "cups_job": self.journal.get(job_id, {}).get("external_id", "")})
+        try:
+            self.flush_reports()
+        except (ServerError, urllib.error.URLError, OSError, TimeoutError):
+            pass  # итог сохранён в journal.json и уйдёт позже
+
+    def check_job(self, job_id: str, entry: dict) -> dict:
+        backend = self.backend_for(entry["printer"])
+        if isinstance(backend, CupsQueue):
+            result = backend.job_status(entry["external_id"])
+        else:
+            try:
+                state, message = backend.job_state(entry["external_id"])
+            except PrintError as exc:
+                state, message = "unknown", str(exc)
+            result = {"state": {"printing": "processing"}.get(state, state), "message": message}
+        if result["state"] != "unknown":
+            self._cups_ok()
+        return result
 
     def watch_jobs(self) -> None:
         for job_id, entry in list(self.journal.items()):
             if entry.get("phase") != "watching":
                 continue
             try:
-                state, message = self.backend_for(entry["printer"]).job_state(entry["external_id"])
-            except PrintError as exc:
-                state, message = "unknown", str(exc)
+                result = self.check_job(job_id, entry)
+            except Exception as exc:  # noqa: BLE001 — сбой одного задания не останавливает остальные
+                result = {"state": "unknown", "message": f"Ошибка проверки: {exc.__class__.__name__}"}
+            state, message = result["state"], result.get("message", "")
             age = time.time() - entry.get("sent_at", time.time())
             if state == "completed":
-                self._finish(job_id, "completed", message or "Принтер сообщил о завершении")
+                self._finish(job_id, "completed", message or "CUPS сообщил о завершении задания", external_state="completed")
             elif state == "failed":
-                self._finish(job_id, "failed", message, "printer")
-            elif state == "unknown" and age > 120:
-                # Устройство не сообщает судьбу задания (или CUPS уже забыл его): честно фиксируем это.
-                self._finish(job_id, "completed", "Принтер принял задание; подтверждение печати устройство не передаёт")
+                self._finish(job_id, "failed", message or "CUPS прервал задание", "printer", external_state="failed")
+            elif state == "cancelled":
+                self._finish(job_id, "cancelled", message or "Задание отменено в CUPS", external_state="cancelled")
             elif age > JOB_WATCH_TIMEOUT:
-                self._finish(job_id, "failed", "Принтер не завершил задание за 30 минут. Проверьте устройство.", "timeout")
+                self._finish(job_id, "unconfirmed",
+                             f"CUPS принял задание {entry.get('external_id')}, но за 30 минут итог не подтверждён"
+                             + (f": {message}" if message else "."), "watch_timeout", external_state=state)
+            elif state != entry.get("reported_state") and not entry.get("outbox"):
+                self._queue_report(job_id, "printing", message, external_state=state)
 
     # —— команды ——
     def handle_command(self, command: dict) -> None:
         kind = command.get("kind")
         try:
             if kind == "probe":
-                result = self.backend_for(command["printer"]).probe()
-                ok = True
+                result = self.diagnose(command.get("printer") or {})
+                ok = result.pop("_ok")
             elif kind == "discover":
                 result, ok = {"queues": cups_queues()}, True
+            elif kind == "logs":
+                result, ok = self.collect_logs(command.get("payload") or {}), True
+            elif kind == "job_status":
+                result, ok = self.refresh_job(command.get("payload") or {}), True
             else:
                 result, ok = {"error": "Неизвестная команда."}, False
         except PrintError as exc:
-            result, ok = {"reachable": False, "error": str(exc), "state": "unknown"}, False
+            result, ok = {"reachable": False, "error": str(exc), "state": "unknown", "error_code": exc.code}, False
         except Exception as exc:  # noqa: BLE001
-            LOG.exception("команда %s", kind)
-            result, ok = {"reachable": False, "error": f"Ошибка шлюза: {exc.__class__.__name__}"}, False
-        self.client.command_result(command["id"], ok, result)
+            LOG.exception("команда %s", kind, extra={"stage": "command"})
+            result, ok = {"reachable": False, "error": f"Ошибка шлюза: {exc.__class__.__name__}", "state": "unknown"}, False
+        self.api("command", self.client.command_result, command["id"], ok, result)
+
+    def diagnose(self, printer: dict) -> dict:
+        """Независимые проверки. Ничего не печатает и не меняет очереди."""
+        checks = []
+
+        def check(check_id: str, label: str, func):
+            started = time.monotonic()
+            try:
+                status, message, data = func()
+            except PrintError as exc:
+                status = "timeout" if exc.code == "timeout" else ("unknown" if exc.code in ("cups_unknown",) else "error")
+                message, data = str(exc), None
+            except Exception as exc:  # noqa: BLE001
+                status, message, data = "unknown", f"Не удалось определить: {exc.__class__.__name__}", None
+            checks.append({"id": check_id, "label": label, "status": status, "message": redact(message)[:300],
+                           "ms": int((time.monotonic() - started) * 1000)})
+            return data
+
+        check("gateway", "Шлюз", lambda: ("ok", f"Шлюз {socket.gethostname()} работает, версия {VERSION}", None))
+        api_error = self.diag.get("api_error")
+        check("crm_api", "Связь шлюза с «Опорой»", lambda: (
+            "ok", "Команда получена из «Опоры» сейчас"
+            + (f"; последняя ошибка обмена: {api_error['status'] or ''} {api_error['message']} в {api_error['at']}"
+               f" (этап {api_error['stage']})" if api_error else ""), None))
+
+        queues = check("cups", "Служба CUPS", lambda: (lambda qs: ("ok", f"CUPS отвечает, очередей: {len(qs)}", qs))(self.cups.printers()))
+        if queues is not None:
+            self._cups_ok()
+        result = {"checks": checks, "method": "cups" if printer.get("cups_queue") else "ipp", "state": "unknown",
+                  "reachable": False}
+        queue = printer.get("cups_queue")
+        queue_info = None
+        if queue:
+            def queue_check():
+                if queues is None:
+                    raise PrintError("Состояние очереди не получено: CUPS не ответил.", "cups_unknown")
+                info = next((q for q in queues if q["name"] == queue), None)
+                if info is None:
+                    raise PrintError(f"Очереди «{queue}» нет в CUPS этого компьютера.", "queue_missing")
+                state = queue_state(info)
+                text = {"idle": "работает, ждёт задания", "printing": "печатает", "pending": f"в очереди заданий: {info['queued_jobs']}",
+                        "stopped": "ОСТАНОВЛЕНА" + (f": {info['message']}" if info["message"] else " (причина не указана)")}.get(state, state)
+                return ("error" if state == "stopped" else "ok"), f"Очередь {queue}: {text}", info
+            queue_info = check("queue", "Очередь CUPS", queue_check)
+            if queue_info is not None:
+                result.update(state=queue_state(queue_info), state_message=queue_info.get("message", ""), reachable=True)
+
+        def device_check():
+            host, port = printer.get("host"), printer.get("port")
+            uri = (queue_info or {}).get("device_uri", "")
+            if not host and uri:
+                parsed = urllib.parse.urlparse(uri)
+                if parsed.scheme in ("ipp", "ipps", "socket", "http", "https", "lpd") and parsed.hostname:
+                    host, port = parsed.hostname, parsed.port or {"socket": 9100, "lpd": 515}.get(parsed.scheme, 631)
+            if not host:
+                return "unknown", "Устройство подключено не по сети (USB/общий) — напрямую не проверяется.", None
+            address = resolve_internal(host, self.allowed_networks)
+            try:
+                with socket.create_connection((address, int(port or 631)), timeout=5):
+                    pass
+            except TimeoutError as exc:
+                raise PrintError(f"{host}:{port} не ответил за 5 с.", "timeout") from exc
+            except OSError as exc:
+                raise PrintError(f"{host}:{port} недоступен ({exc.strerror or exc.__class__.__name__}).", "offline") from exc
+            if printer.get("connection_type") == "network_ipp" and not printer.get("cups_queue"):
+                info = IppPrinter(printer, self.allowed_networks, self.insecure_printer_tls).probe()
+                result.update({k: v for k, v in info.items() if k != "reachable"}, reachable=True)
+                return "ok", f"Принтер отвечает по IPP: {info.get('make_and_model') or ''} ({info.get('state')})", None
+            return "ok", f"Принтер отвечает на {host}:{port} (порт открыт; это не гарантирует печать)", None
+
+        check("printer", "Принтер в сети", device_check)
+        statuses = {c["id"]: c["status"] for c in checks}
+        result["_ok"] = statuses.get("queue", statuses.get("printer")) == "ok"
+        if not queue and statuses.get("printer") == "ok":
+            result["reachable"] = True
+        if statuses.get("printer") in ("error",) and not queue:
+            result["state"] = "unavailable"
+        return result
+
+    def collect_logs(self, payload: dict) -> dict:
+        try:
+            limit = max(1, min(int(payload.get("lines") or 200), 500))
+        except (TypeError, ValueError):
+            limit = 200
+        levels = {lvl for lvl in payload.get("levels") or ["INFO", "WARNING", "ERROR"] if lvl in LEVELS} or {"INFO", "WARNING", "ERROR"}
+        sources = {src for src in payload.get("sources") or ["gateway", "cups"] if src in ("gateway", "cups", "systemd")}
+        logs, notes = [], []
+        if "gateway" in sources:
+            logs += read_gateway_events(self.state.events_path, limit, levels)
+        if "cups" in sources:
+            items, note = read_cups_log(limit, levels)
+            logs += items
+            if note:
+                notes.append(note)
+        if "systemd" in sources:
+            items, note = read_journal(limit, levels)
+            logs += items
+            if note:
+                notes.append(note)
+        return {"logs": logs[-limit * len(sources):], "notes": notes}
+
+    def refresh_job(self, payload: dict) -> dict:
+        """Обновить статус уже отправленного задания. Никогда не печатает повторно."""
+        job_id = str(payload.get("job_id") or "")
+        external_id = str(payload.get("external_job_id") or "")
+        printer = payload.get("printer") or {}
+        entry = self.journal.get(job_id) or {"printer": printer, "external_id": external_id}
+        if not entry.get("external_id"):
+            return {"state": "unknown", "error": "Номер задания CUPS неизвестен — проверить нечего."}
+        result = self.check_job(job_id, entry)
+        state = result["state"]
+        LOG.info("задание %s: ручная проверка статуса — %s", job_id, state,
+                 extra={"stage": "refresh", "job": job_id, "cups_job": entry["external_id"]})
+        if job_id not in self.journal:
+            status = {"completed": "completed", "failed": "failed", "cancelled": "cancelled"}.get(state, "printing")
+            if state == "unknown":
+                status = "unconfirmed"
+            self.journal[job_id] = {"phase": "report", "external_id": entry["external_id"], "printer": printer,
+                                    "report": {"status": status, "message": result.get("message", ""), "external_state": state}}
+            self.save()
+            try:
+                self.flush_reports()
+            except (ServerError, urllib.error.URLError, OSError, TimeoutError):
+                pass
+        return {"state": state, "message": result.get("message", ""), "external_job_id": entry["external_id"]}
 
     def run(self, once: bool = False) -> None:
-        LOG.info("шлюз %s запущен (версия %s, CUPS: %s)", socket.gethostname(), VERSION, "да" if cups_available() else "нет")
+        LOG.info("шлюз %s запущен (версия %s, CUPS: %s)", socket.gethostname(), VERSION,
+                 "да" if cups_available() else "нет", extra={"stage": "start"})
         self.recover()
         backoff = 5
         while True:
             try:
                 self.flush_reports()
-                response = self.client.poll(self.info())
+                response = self.api("poll", self.client.poll, self.info())
                 self.interval = int(response.get("poll_interval") or 5)
                 if "allowed_networks" in response:
                     self.set_server_networks(response["allowed_networks"])
@@ -715,18 +1361,18 @@ class Gateway:
                 for job in response.get("jobs") or []:
                     self.handle_job(job)
                 self.watch_jobs()
+                self.flush_reports()
                 backoff = 5
             except ServerError as exc:
                 if exc.status == 401:
-                    LOG.error("«Опора» отклонила учётные данные шлюза (отозван?): %s", exc)
+                    LOG.error("«Опора» отклонила учётные данные шлюза (отозван?): %s", exc, extra={"stage": "auth"})
                     if once:
                         raise
                     time.sleep(60)
                     continue
-                self.last_error = str(exc)
-                LOG.warning("ошибка «Опоры»: %s", exc)
-            except (urllib.error.URLError, OSError, TimeoutError) as exc:
-                LOG.warning("нет связи с «Опорой»: %s — повтор через %s с", exc, backoff)
+                if once:
+                    raise
+            except (urllib.error.URLError, OSError, TimeoutError):
                 if once:
                     raise
                 time.sleep(backoff)
@@ -738,6 +1384,15 @@ class Gateway:
 
 
 # ============================================================ CLI
+class RedactFilter(logging.Filter):
+    """Секреты не попадают ни в journald, ни в events.jsonl."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = redact(record.getMessage())
+        record.args = ()
+        return True
+
+
 def cmd_register(args) -> None:
     state = State(args.state_dir)
     client = OporaClient(args.server, ca_file=args.ca_file)
@@ -799,6 +1454,13 @@ def main(argv=None) -> None:
         format="%(asctime)s %(levelname)s %(message)s",
         stream=sys.stdout,
     )
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(RedactFilter())
+    if args.command == "run":
+        state = State(args.state_dir)
+        state.ensure()
+        LOG.setLevel(logging.DEBUG if args.verbose else logging.INFO)
+        LOG.addHandler(EventLogHandler(state.events_path))
     args.func(args)
 
 

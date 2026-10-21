@@ -188,3 +188,52 @@
     .print-printers { grid-template-columns: 1fr; }
     .print-job__actions .btn, .print-actions .btn, .print-decision__actions .btn { min-height: 44px; }
 }
+
+/* Диагностика: отдельные строки состояния */
+.print-diag { display: grid; grid-template-columns: minmax(140px, auto) 1fr; gap: 0.45rem 1rem; margin: 0.5rem 0 1rem; font-size: 0.875rem; }
+.print-diag dt { color: var(--opora-text-muted); font-weight: 500; }
+.print-diag dd { margin: 0; overflow-wrap: anywhere; }
+.print-diag__error { margin-top: 0.2rem; color: var(--status-not-ready, #c0392b); font-size: 0.8125rem; }
+.print-muted-inline { color: var(--opora-text-muted); font-size: 0.8125rem; }
+.print-checks { margin-top: 1rem; padding: 0.85rem 1rem; border-radius: var(--opora-radius); background: var(--opora-inner); }
+.print-checks__head { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.5rem; }
+.print-checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.print-check { display: grid; grid-template-columns: 9.5rem 11rem 1fr; gap: 0.5rem; font-size: 0.8125rem; align-items: baseline; }
+.print-check__status { font-weight: 600; }
+.print-check--ok .print-check__status { color: var(--status-done, #1f9d55); }
+.print-check--error .print-check__status { color: var(--status-not-ready, #c0392b); }
+.print-check--timeout .print-check__status { color: var(--status-in-progress, #b26a00); }
+.print-check--unknown .print-check__status { color: var(--opora-text-muted); }
+.print-check__msg { color: var(--opora-text-muted); overflow-wrap: anywhere; }
+
+/* Этапы задания */
+.print-stages { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.25rem 0 0.75rem; padding: 0; }
+.print-stage {
+    padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem;
+    background: var(--opora-inner); color: var(--opora-text-faint);
+}
+.print-stage.is-done { color: var(--opora-text); }
+.print-stage.is-current { background: var(--opora-btn-bg); color: var(--opora-btn-text); }
+.print-stage--ok { background: var(--status-done-bg, #e7f6ec); color: var(--status-done, #1f9d55); }
+.print-stage--warn { background: var(--status-in-progress-bg, #fff4e0); color: var(--status-in-progress, #b26a00); }
+.print-stage--bad { background: var(--status-not-ready-bg, #fdecea); color: var(--status-not-ready, #c0392b); }
+
+/* Журналы */
+.print-logs__controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: flex-end; margin-bottom: 0.75rem; }
+.print-logs__controls fieldset { margin: 0; }
+.print-logs__controls legend { font-size: 0.75rem; color: var(--opora-text-muted); margin-bottom: 0.2rem; float: none; width: auto; }
+.print-logs__row { display: flex; gap: 0.5rem; align-items: center; }
+.print-logs__row .form-select { width: auto; }
+.print-logs__state { font-size: 0.8125rem; color: var(--opora-text-muted); margin-bottom: 0.5rem; }
+.print-logs__source { font-size: 0.875rem; font-weight: 600; margin: 1rem 0 0.4rem; }
+.print-logs__table { display: flex; flex-direction: column; border-radius: var(--opora-radius-sm); background: var(--opora-inner); }
+.print-log { display: grid; grid-template-columns: 12.5rem 6.5rem 1fr; gap: 0.5rem; padding: 0.35rem 0.6rem; font-size: 0.8125rem; border-bottom: 1px solid var(--opora-border-light); }
+.print-log:last-child { border-bottom: 0; }
+.print-log__ts { font-variant-numeric: tabular-nums; color: var(--opora-text-muted); }
+.print-log__msg { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+    .print-check { grid-template-columns: 1fr; gap: 0; }
+    .print-log { grid-template-columns: 1fr; }
+    .print-diag { grid-template-columns: 1fr; gap: 0.1rem; }
+    .print-diag dd { margin-bottom: 0.5rem; }
+}

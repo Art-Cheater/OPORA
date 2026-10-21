@@ -31,6 +31,7 @@ from app.models.printing.print_hub import (
     JOB_QUEUED,
     JOB_STATUSES,
     JOB_UNCLAIMED,
+    JOB_UNCONFIRMED,
     JOB_WAITING_GATEWAY,
     SOURCE_DOCUMENT,
     SOURCE_TEST,
@@ -51,6 +52,7 @@ STATUS_LABELS = {
     JOB_COMPLETED: "Выполнено",
     JOB_FAILED: "Ошибка",
     JOB_CANCELLED: "Отменено",
+    JOB_UNCONFIRMED: "Принято, результат не подтверждён",
 }
 STATUS_TONES = {
     JOB_PREPARING: "muted",
@@ -61,6 +63,7 @@ STATUS_TONES = {
     JOB_COMPLETED: "ok",
     JOB_FAILED: "bad",
     JOB_CANCELLED: "muted",
+    JOB_UNCONFIRMED: "warn",
 }
 SOURCE_LABELS = {SOURCE_UPLOAD: "Загрузка", SOURCE_DOCUMENT: "Документ CRM", SOURCE_TEST: "Тестовая страница"}
 SIDES = {
@@ -138,6 +141,34 @@ class JobView:
     can_cancel: bool
     can_retry: bool
     retry_needs_confirm: bool
+    can_refresh: bool = False
+    stage: int = 0  # этап для шкалы: 1 принято CRM … 5 итог
+
+
+def via_cups(job: PrintJob) -> bool:
+    """Печать через очередь CUPS шлюза (а не напрямую по IPP на принтер)."""
+    return bool(job.printer and job.printer.cups_queue)
+
+
+def via_label(job: PrintJob) -> str:
+    return "CUPS" if via_cups(job) else "принтер"
+
+
+# Состояние задания (присылает шлюз) — отдельно от статуса в «Опоре». «{via}» — CUPS или принтер.
+EXTERNAL_LABELS = {
+    "queued": "в очереди",
+    "held": "задержано",
+    "processing": "обрабатывается",
+    "stopped": "ждёт: очередь CUPS остановлена",
+    "completed": "завершено",
+    "failed": "прервано",
+    "cancelled": "отменено",
+    "unknown": "статус не получен",
+}
+
+
+def external_label(job: PrintJob) -> str:
+    return EXTERNAL_LABELS.get(job.external_state or "", "")
 
 
 def _audit(user_id, job: PrintJob, description: str, action: AuditAction = AuditAction.STATUS_CHANGE) -> None:
@@ -294,25 +325,60 @@ class PrintJobService:
         elif status == JOB_DISPATCHED and job.acked_at is None:
             hint = "Шлюз забирает задание."
         elif status in (JOB_DISPATCHED, JOB_PRINTING):
-            last = as_utc_aware(job.printing_at or job.acked_at)
+            last = as_utc_aware(job.external_state_at or job.printing_at or job.acked_at)
+            external = external_label(job)
+            accepted = "Принято CUPS" if via_cups(job) else "Принято принтером"
+            if job.external_job_id:
+                label = f"{accepted} · {external}" if external else accepted
             if last and now - last > SILENT_AFTER:
                 silent = True
-                hint = "Шлюз давно не сообщал о задании — проверьте принтер, прежде чем повторять."
+                hint = (
+                    f"Задание № {job.external_job_id} принято ({via_label(job)}), но шлюз давно не сообщал о нём. "
+                    "Нажмите «Обновить статус» — повторной печати не будет."
+                    if job.external_job_id
+                    else "Шлюз давно не сообщал о задании — проверьте принтер, прежде чем повторять."
+                )
             elif status == JOB_DISPATCHED:
-                hint = "Шлюз получил задание и отправляет его на принтер."
+                hint = "Шлюз получил задание и отправляет его на печать."
+            elif job.external_state == "stopped":
+                hint = f"Очередь CUPS остановлена — задание {job.external_job_id} ждёт. {job.external_message or ''}".strip()
             else:
-                hint = "Принтер принял задание."
+                hint = f"Задание № {job.external_job_id or '—'} ({via_label(job)}): {external or 'принято'}."
         elif status == JOB_COMPLETED:
-            hint = "Принтер сообщил о завершении задания."
+            hint = (
+                f"{'CUPS' if via_cups(job) else 'Принтер'} сообщил о завершении задания. "
+                "Физический выход листа это не подтверждает."
+                if job.external_job_id
+                else "Принтер сообщил о завершении задания."
+            )
         elif status == JOB_FAILED:
             hint = job.error or "Причина не указана."
+        elif status == JOB_UNCONFIRMED:
+            hint = (
+                f"Задание № {job.external_job_id or '—'} принято ({via_label(job)}), но итог подтвердить не удалось"
+                f"{': ' + job.external_message if job.external_message else '.'} Это не ошибка печати — "
+                "проверьте лоток или нажмите «Обновить статус»."
+            )
         can_cancel = status in (JOB_PREPARING, JOB_QUEUED, JOB_WAITING_GATEWAY) or (
             status == JOB_DISPATCHED and job.acked_at is None
         )
-        can_retry = status in (JOB_FAILED, JOB_CANCELLED) or silent
+        can_retry = status in (JOB_FAILED, JOB_CANCELLED, JOB_UNCONFIRMED) or silent
         # Подтверждение нужно, если печать могла пройти (шлюз получил задание).
-        needs_confirm = silent or (status == JOB_FAILED and job.acked_at is not None)
-        return JobView(status, label, STATUS_TONES.get(status, "muted"), hint, can_cancel, can_retry, needs_confirm)
+        needs_confirm = silent or status == JOB_UNCONFIRMED or (status == JOB_FAILED and job.acked_at is not None)
+        can_refresh = bool(job.external_job_id) and status in (JOB_PRINTING, JOB_UNCONFIRMED, JOB_DISPATCHED)
+        if status in (JOB_PREPARING, JOB_QUEUED, JOB_WAITING_GATEWAY):
+            stage = 1
+        elif status == JOB_DISPATCHED and not job.external_job_id:
+            stage = 2
+        elif status in (JOB_DISPATCHED, JOB_PRINTING) and job.external_state in (None, "queued", "held", "stopped", "unknown"):
+            stage = 3
+        elif status == JOB_PRINTING:
+            stage = 4
+        else:
+            stage = 5
+        return JobView(
+            status, label, STATUS_TONES.get(status, "muted"), hint, can_cancel, can_retry, needs_confirm, can_refresh, stage
+        )
 
     @classmethod
     def list(

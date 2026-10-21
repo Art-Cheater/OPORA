@@ -61,11 +61,14 @@
     function setBusy(button, busy, label) {
         if (!button) return;
         if (busy) {
-            button.dataset.label = button.innerHTML;
+            // Исходную подпись запоминаем один раз: повторный вызов не должен затирать её временной.
+            if (button.dataset.busy !== "1") button.dataset.label = button.innerHTML;
+            button.dataset.busy = "1";
             button.disabled = true;
             button.textContent = label || "Подождите…";
         } else {
             button.disabled = false;
+            button.dataset.busy = "";
             if (button.dataset.label) button.innerHTML = button.dataset.label;
         }
     }
@@ -75,6 +78,28 @@
     }
 
     // —— Карточка задания (шаг 3 и страница задания) ——
+    const STAGES = ["Принято «Опорой»", "Передано шлюзу", "Принято CUPS", "Обрабатывается", "Итог"];
+
+    function renderStages(job) {
+        const list = document.createElement("ol");
+        list.className = "print-stages";
+        STAGES.forEach((label, index) => {
+            const n = index + 1;
+            const li = document.createElement("li");
+            li.className = "print-stage";
+            if (job.stage > n || (job.stage === n && n === 5)) li.classList.add("is-done");
+            else if (job.stage === n) li.classList.add("is-current");
+            if (n === 5 && job.stage >= 5) li.classList.add(`print-stage--${job.status_tone}`);
+            let text = label;
+            if (n === 3) text = job.accepted_label || label;
+            if (n === 3 && job.external_job_id) text = `${text} · ${job.external_job_id}`;
+            if (n === 5 && job.stage >= 5) text = job.status_label;
+            li.textContent = text;
+            list.append(li);
+        });
+        return list;
+    }
+
     function renderJob(body, job) {
         body.replaceChildren();
         const head = document.createElement("div");
@@ -86,22 +111,34 @@
         head.append(title, statusBadge(job.status_tone, job.status_label));
         const meta = document.createElement("div");
         meta.className = "print-job__meta";
-        meta.textContent = `${job.printer} · ${job.copies} коп.${job.pages ? ` · ${job.pages} стр.` : ""}`;
-        body.append(head, meta);
+        meta.textContent = `${job.printer} · ${job.copies} коп.${job.pages ? ` · ${job.pages} стр.` : ""}`
+            + (job.external_job_id ? ` · ${job.via} № ${job.external_job_id}` : "");
+        body.append(head, meta, renderStages(job));
         if (job.hint) {
             const hint = document.createElement("p");
             hint.className = "print-state-detail";
             hint.textContent = job.hint;
             body.append(hint);
         }
+        const actions = document.createElement("div");
+        actions.className = "print-actions";
         if (job.can_cancel) {
             const cancel = document.createElement("button");
             cancel.type = "button";
             cancel.className = "btn btn-sm btn-outline-secondary";
             cancel.dataset.printCancel = job.id;
             cancel.textContent = "Отменить";
-            body.append(cancel);
+            actions.append(cancel);
         }
+        if (job.can_refresh) {
+            const refresh = document.createElement("button");
+            refresh.type = "button";
+            refresh.className = "btn btn-sm btn-outline-primary";
+            refresh.dataset.printRefresh = job.id;
+            refresh.textContent = "Обновить статус";
+            actions.append(refresh);
+        }
+        if (actions.children.length) body.append(actions);
     }
 
     function watchJob(root, jobUrl, onUpdate) {
@@ -345,6 +382,9 @@
             root.querySelector("[data-print-job-status]")?.replaceChildren(statusBadge(job.status_tone, job.status_label));
             const hint = root.querySelector("[data-print-job-hint]");
             if (hint) hint.textContent = job.hint || "";
+            const stages = renderStages(job);
+            stages.dataset.printStages = "";
+            root.querySelector("[data-print-stages]")?.replaceWith(stages);
             if (job.final) window.setTimeout(() => window.location.reload(), 600);
         });
     }
@@ -378,6 +418,146 @@
         window.location.href = data.job.url;
     }
 
+    async function refreshJob(button) {
+        setBusy(button, true, "Проверяем в CUPS…");
+        const data = await request(`/print/jobs/${button.dataset.printRefresh}/refresh`, { method: "POST" });
+        if (!data.ok) {
+            setBusy(button, false);
+            window.alert(data.error);
+            return;
+        }
+        // Повторной печати нет: шлюз только спрашивает CUPS о судьбе задания.
+        const root = button.closest(".print-page");
+        const jobUrl = data.job?.url;
+        let tries = 0;
+        const tick = async () => {
+            tries += 1;
+            const fresh = await request(`${jobUrl}?format=json`);
+            if (fresh.ok && (fresh.job.external_at !== data.job.external_at || fresh.job.status !== data.job.status)) {
+                if (document.getElementById("printJob")) return window.location.reload();
+                const target = root?.querySelector("[data-print-test-result]");
+                if (target) renderJob(target, fresh.job);
+                return;
+            }
+            if (tries > 20) {
+                setBusy(button, false);
+                window.alert("Шлюз пока не ответил. Статус обновится, когда он выйдет на связь.");
+                return;
+            }
+            setTimeout(tick, POLL_MS);
+        };
+        setTimeout(tick, POLL_MS);
+    }
+
+    // —— Журналы шлюза ——
+    const LEVEL_TONE = { ERROR: "bad", WARNING: "warn", INFO: "muted", DEBUG: "muted" };
+    const SOURCE_LABEL = { gateway: "Шлюз", cups: "CUPS", systemd: "systemd", crm: "«Опора»: события заданий" };
+    let logsState = { gatewayId: "", entries: [], token: 0 };
+
+    function openLogs(gatewayId, name) {
+        const modal = document.getElementById("printLogsModal");
+        if (!modal || !window.bootstrap) return;
+        logsState = { gatewayId, entries: [], token: logsState.token + 1 };
+        modal.querySelector("#printLogsModalLabel").textContent = `Журналы шлюза «${name || ""}»`;
+        const form = modal.querySelector("[data-print-logs-form]");
+        if (form.dataset.bound !== "1") {
+            form.dataset.bound = "1";
+            form.addEventListener("submit", (event) => {
+                event.preventDefault();
+                loadLogs(modal);
+            });
+            form.querySelectorAll('input[name="levels"]').forEach((box) => box.addEventListener("change", () => renderLogs(modal)));
+            modal.querySelector("[data-print-logs-copy]").addEventListener("click", () => {
+                const text = visibleLogs(modal)
+                    .map((e) => `${e.ts}\t${e.level}\t${e.source}\t${e.stage || ""}\t${e.job || ""}\t${e.cups_job || ""}\t${e.message}`)
+                    .join("\n");
+                navigator.clipboard?.writeText(text);
+            });
+        }
+        window.bootstrap.Modal.getOrCreateInstance(modal).show();
+        loadLogs(modal);
+    }
+
+    function visibleLogs(modal) {
+        const levels = new Set([...modal.querySelectorAll('input[name="levels"]:checked')].map((b) => b.value));
+        return logsState.entries.filter((entry) => levels.has(entry.level) || entry.level === "DEBUG" && levels.has("INFO"));
+    }
+
+    async function loadLogs(modal) {
+        const token = ++logsState.token;
+        const form = modal.querySelector("[data-print-logs-form]");
+        const state = modal.querySelector("[data-print-logs-state]");
+        const button = modal.querySelector("[data-print-logs-load]");
+        setBusy(button, true, "Запрашиваем…");
+        state.textContent = "Запрашиваем журналы у шлюза…";
+        const data = await request(`/print/gateways/${logsState.gatewayId}/logs`, { method: "POST", body: new FormData(form) });
+        if (!data.ok) {
+            setBusy(button, false);
+            state.textContent = data.error;
+            return;
+        }
+        state.textContent = data.message;
+        const started = Date.now();
+        const tick = async () => {
+            if (token !== logsState.token) return;
+            const result = await request(`/print/gateways/${logsState.gatewayId}/logs/${data.command_id}`);
+            if (result.ok && result.done) {
+                setBusy(button, false);
+                logsState.entries = [...(result.logs || []), ...(result.crm_events || [])];
+                const notes = [result.error, ...(result.notes || [])].filter(Boolean);
+                state.textContent = `Получено ${new Date().toLocaleTimeString("ru-RU")}. ${notes.join(" ")}`.trim();
+                renderLogs(modal);
+                return;
+            }
+            if (!result.ok || Date.now() - started > 10 * 60 * 1000) {
+                setBusy(button, false);
+                state.textContent = result.error || "Журналы недоступны: шлюз не ответил.";
+                return;
+            }
+            setTimeout(tick, POLL_MS);
+        };
+        setTimeout(tick, 1500);
+    }
+
+    function renderLogs(modal) {
+        const out = modal.querySelector("[data-print-logs-out]");
+        out.replaceChildren();
+        const entries = visibleLogs(modal);
+        if (!entries.length) {
+            const empty = document.createElement("p");
+            empty.className = "print-muted";
+            empty.textContent = logsState.entries.length ? "Нет записей выбранных уровней." : "Записей нет.";
+            out.append(empty);
+            return;
+        }
+        ["gateway", "cups", "systemd", "crm"].forEach((source) => {
+            const rows = entries.filter((entry) => entry.source === source);
+            if (!rows.length) return;
+            const title = document.createElement("h3");
+            title.className = "print-logs__source";
+            title.textContent = `${SOURCE_LABEL[source]} · ${rows.length}`;
+            const table = document.createElement("div");
+            table.className = "print-logs__table";
+            rows.forEach((entry) => {
+                const row = document.createElement("div");
+                row.className = `print-log print-log--${(entry.level || "").toLowerCase()}`;
+                const ts = document.createElement("span");
+                ts.className = "print-log__ts";
+                ts.textContent = entry.ts || "—";
+                const level = statusBadge(LEVEL_TONE[entry.level] || "muted", entry.level || "?");
+                const msg = document.createElement("span");
+                msg.className = "print-log__msg";
+                const ids = [entry.stage, entry.job && `задание ${String(entry.job).slice(0, 8)}…`, entry.cups_job && `CUPS ${entry.cups_job}`]
+                    .filter(Boolean)
+                    .join(" · ");
+                msg.textContent = ids ? `${entry.message}  [${ids}]` : entry.message;
+                row.append(ts, level, msg);
+                table.append(row);
+            });
+            out.append(title, table);
+        });
+    }
+
     function bindGlobal() {
         if (window.__oporaPrintGlobal) return;
         window.__oporaPrintGlobal = true;
@@ -392,6 +572,18 @@
             if (retry && retry.closest(".print-page")) {
                 event.preventDefault();
                 retryJob(retry.dataset.printRetry, "", retry.dataset.confirm === "1", retry);
+                return;
+            }
+            const refresh = event.target.closest("[data-print-refresh]");
+            if (refresh && refresh.closest(".print-page")) {
+                event.preventDefault();
+                refreshJob(refresh);
+                return;
+            }
+            const logs = event.target.closest("[data-print-logs]");
+            if (logs) {
+                event.preventDefault();
+                openLogs(logs.dataset.printLogs, logs.dataset.name);
                 return;
             }
             const copy = event.target.closest("[data-print-copy]");
@@ -499,6 +691,31 @@
             if (detail) detail.textContent = card.status_detail || "";
         }
 
+        function renderChecks(diag) {
+            const box = root.querySelector("[data-print-checks]");
+            const list = root.querySelector("[data-print-checks-list]");
+            if (!box || !list || !diag) return;
+            list.replaceChildren(
+                ...(diag.checks || []).map((check) => {
+                    const li = document.createElement("li");
+                    li.className = `print-check print-check--${check.status}`;
+                    const status = document.createElement("span");
+                    status.className = "print-check__status";
+                    status.textContent = check.status_label;
+                    const label = document.createElement("span");
+                    label.className = "print-check__label";
+                    label.textContent = check.label;
+                    const msg = document.createElement("span");
+                    msg.className = "print-check__msg";
+                    msg.textContent = `${check.message || ""}${check.ms ? ` · ${check.ms} мс` : ""}`;
+                    li.append(status, label, msg);
+                    return li;
+                })
+            );
+            box.querySelector(".print-checks__head").textContent = `Последняя проверка · ${diag.checked_at || ""}`;
+            box.classList.toggle("d-none", !(diag.checks || []).length);
+        }
+
         function waitProbe() {
             setBusy(probeBtn, true, "Шлюз проверяет…");
             let tries = 0;
@@ -510,7 +727,7 @@
                     render(data.printer);
                     if (!data.probe_pending) {
                         setBusy(probeBtn, false);
-                        if (data.printer.status !== "unchecked") window.location.reload();
+                        renderChecks(data.diag);
                         return;
                     }
                 }
@@ -538,7 +755,7 @@
         if (root.dataset.probePending === "1") waitProbe();
 
         testBtn?.addEventListener("click", async () => {
-            if (!window.confirm("Напечатать тестовую страницу на этом принтере?")) return;
+            if (!window.confirm(testBtn.dataset.confirmText || "Напечатать тестовую страницу на этом принтере?")) return;
             setError(errorBox, "");
             setBusy(testBtn, true, "Отправляем…");
             const data = await request(root.dataset.testUrl, { method: "POST", body: formData({ idempotency_key: newKey() }) });

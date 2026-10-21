@@ -68,6 +68,13 @@
                 <dl class="print-props">
                     <dt>Идентификатор</dt><dd><code>{{ gw.id }}</code></dd>
                     <dt>Последняя связь</dt><dd>{{ gw.last_seen_at|local_dt if gw.last_seen_at else 'ещё не подключался' }}</dd>
+                    {% set d = row.diag %}
+                    <dt>Обмен с «Опорой»</dt>
+                    <dd>{{ ('успешно ' ~ d.api_ok_at) if d.api_ok_at else 'нет данных' }}
+                        {% if d.api_error %}<div class="print-diag__error">Ошибка{% if d.api_error.status %} {{ d.api_error.status }}{% endif %}: {{ d.api_error.message }} · {{ d.api_error.at }}{% if d.api_error.stage %} · этап: {{ d.api_error.stage }}{% endif %}{% if d.api_error.job %} · задание {{ d.api_error.job[:8] }}…{% endif %}</div>{% endif %}</dd>
+                    <dt>CUPS</dt>
+                    <dd>{{ ('отвечал ' ~ d.cups_ok_at) if d.cups_ok_at else 'нет данных' }}
+                        {% if d.cups_error %}<div class="print-diag__error">{{ d.cups_error.message }} · {{ d.cups_error.at }}</div>{% endif %}</dd>
                     {% if gw.hostname %}<dt>Компьютер</dt><dd>{{ gw.hostname }}{% if gw.platform %} · {{ gw.platform }}{% endif %}</dd>{% endif %}
                     {% if gw.agent_version %}<dt>Версия шлюза</dt><dd>{{ gw.agent_version }}</dd>{% endif %}
                     {% if gw.backends %}<dt>Способы печати</dt><dd>{{ gw.backends|join(', ') }}</dd>{% endif %}
@@ -88,6 +95,9 @@
                         <button type="submit" class="btn btn-sm btn-outline-primary"{% if not row.online %} disabled title="Шлюз не на связи"{% endif %}>Обновить список очередей</button>
                     </form>
                     {% endif %}
+                    {% if gw.registered_at %}
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-print-logs="{{ gw.id }}" data-name="{{ gw.name }}"><i class="bi bi-journal-text"></i> Открыть логи</button>
+                    {% endif %}
                     <form method="post" action="{{ url_for('printing.gateway_token', gateway_id=gw.id) }}" data-confirm="Выпустить новый токен регистрации? Текущий доступ шлюза будет работать, пока его не перерегистрируют.">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-outline-secondary">Новый токен</button>
@@ -101,6 +111,43 @@
             </div>
         </section>
         {% endfor %}
+    </div>
+</div>
+
+<div class="modal fade" id="printLogsModal" tabindex="-1" aria-labelledby="printLogsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="printLogsModalLabel">Журналы шлюза</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <form class="print-logs__controls" data-print-logs-form>
+                    <fieldset>
+                        <legend>Источники</legend>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sources" value="gateway" checked> <span class="form-check-label">Шлюз</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sources" value="cups" checked> <span class="form-check-label">CUPS (error_log)</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sources" value="systemd"> <span class="form-check-label">systemd journal</span></label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>Уровни</legend>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="levels" value="INFO" checked> <span class="form-check-label">INFO</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="levels" value="WARNING" checked> <span class="form-check-label">WARNING</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="levels" value="ERROR" checked> <span class="form-check-label">ERROR</span></label>
+                    </fieldset>
+                    <div class="print-logs__row">
+                        <label class="form-label mb-0" for="printLogsLines">Записей</label>
+                        <select class="form-select form-select-sm" id="printLogsLines" name="lines">
+                            <option value="100">100</option><option value="200" selected>200</option><option value="500">500</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-primary" data-print-logs-load><i class="bi bi-arrow-clockwise"></i> Обновить</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-print-logs-copy><i class="bi bi-clipboard"></i> Копировать</button>
+                    </div>
+                </form>
+                <div class="print-logs__state" data-print-logs-state role="status" aria-live="polite"></div>
+                <div class="print-logs" data-print-logs-out></div>
+            </div>
+        </div>
     </div>
 </div>
 
