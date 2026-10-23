@@ -12,10 +12,17 @@ const path = Astro.url.pathname;
 const isCurrent = (href: string) => path === href || (href !== '/' && path.startsWith(href));
 const d = CONTACTS.dispatcher;
 
-// Пять главных разделов в строке, остальное — в «Ещё» (ui-ux-pro-max: overflow-menu, persistent-nav)
-const PRIMARY = ['/karta/', '/grafik/', '/chey-fonar/', '/voprosy/', '/kontakty/'];
-const MAIN = PRIMARY.map((href) => NAV.find((n) => n.href === href)!).map((n) => (n.href === '/grafik/' ? { ...n, label: 'График' } : n));
-const MORE = [{ href: '/zayavka/', label: 'Проверить заявку' }, ...NAV.filter((n) => !PRIMARY.includes(n.href))];
+// В строке меню: проверка заявки и основные разделы. Карта и ремонты в меню не входят.
+const PRIMARY = [
+  { href: '/zayavka/', label: 'Проверить заявку' },
+  { href: '/grafik/', label: 'График' },
+  { href: '/chey-fonar/', label: 'Чей это фонарь' },
+  { href: '/voprosy/', label: 'Вопросы' },
+  { href: '/kontakty/', label: 'Контакты' },
+];
+const MAIN = PRIMARY;
+const primaryHrefs = PRIMARY.map((item) => item.href);
+const MORE = NAV.filter((item) => !primaryHrefs.includes(item.href));
 const moreCurrent = MORE.some((i) => isCurrent(i.href));
 ---
 

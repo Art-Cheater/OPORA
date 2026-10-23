@@ -99,7 +99,6 @@ export const STATS: { value: string; label: string; unit?: string }[] = [
   { value: '1 188,249', label: 'воздушных линий', unit: 'км' },
   { value: '183,76', label: 'кабельных линий', unit: 'км' },
   { value: '65', label: 'объектов с устройством сетей освещения с начала 2026 года', unit: 'ед.' },
-  { value: 'около 1000', label: 'заявок за 2025 год' },
 ];
 
 export type IncidentKind = 'fault' | 'planned' | 'construction';
@@ -235,9 +234,8 @@ export const STREETS = geo.streets;
 export const CITY = geo.city;
 export const SEED_POINTS = geo.points;
 
+// Карта и «Ремонты рядом» на сайте остаются по прямым адресам, в меню их нет.
 export const NAV = [
-  { href: '/karta/', label: 'Карта работ' },
-  { href: '/remonty/', label: 'Ремонты рядом' },
   { href: '/grafik/', label: 'График включения' },
   { href: '/chey-fonar/', label: 'Чей это фонарь' },
   { href: '/voprosy/', label: 'Вопросы' },

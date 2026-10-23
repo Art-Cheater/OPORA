@@ -3,7 +3,6 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import HomeBento from '../components/HomeBento.astro';
 import Steps from '../components/Steps.astro';
-import IncidentList from '../components/IncidentList.astro';
 import NewsCard from '../components/NewsCard.astro';
 import { CONTACTS, NEWS } from '../data/site';
 
@@ -24,42 +23,10 @@ const d = CONTACTS.dispatcher;
         <a class="btn btn--primary btn--lg" href="/soobshit/" data-hero-cta>Сообщить о неисправности</a>
       </div>
     </div>
-    <div class="wrap app-only home-app">
-      <div class="metric">
-        <div class="metric__row"><span>Открытых заявок</span><span class="metric__pill"><span data-stat="work">—</span> в работе</span></div>
-        <div class="metric__num"><strong data-stat="total">—</strong><span>/ <span data-stat="point">—</span> на карте</span></div>
-        <div class="metric__bar" role="progressbar" aria-label="Доля заявок с точкой на карте" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-stat-bar><span></span></div>
-        <p class="metric__cap" data-stat-cap>Загружаем заявки…</p>
-      </div>
-      <div class="statcards">
-        <a class="statcard" href="/remonty/?status=Новая"><Icon name="lamp-off" /><strong data-stat="new">—</strong><span>новых</span></a>
-        <a class="statcard" href="/remonty/?status=В работе"><Icon name="tool" /><strong data-stat="work">—</strong><span>в работе</span></a>
-        <a class="statcard" href="/karta/"><Icon name="map" /><strong data-stat="point">—</strong><span>на карте</span></a>
-      </div>
-    </div>
   </section>
 
   <section class="wrap reveal" style="--d:2" aria-label="Главное">
     <HomeBento />
-  </section>
-
-  <section class="section" aria-labelledby="incidents-title">
-    <div class="wrap">
-      <div class="section-head">
-        <div>
-          <h2 id="incidents-title">Где сейчас нет света</h2>
-          <p>Открытые заявки службы. Если адрес уже есть, новое сообщение добавится к той же заявке.</p>
-        </div>
-        <a class="link-arrow" href="/karta/">На карте <Icon name="arrow-right" /></a>
-      </div>
-      <form class="home-search" action="/remonty/" method="get" role="search">
-        <label class="visually-hidden" for="home-q">Улица или адрес</label>
-        <input class="input" id="home-q" type="search" name="q" placeholder="Найдите свою улицу" autocomplete="off" enterkeyhint="search" />
-        <button class="btn btn--primary" type="submit"><Icon name="search" /> Найти</button>
-      </form>
-      <IncidentList items={[]} />
-      <p class="home-all"><a class="btn" href="/remonty/" data-all-link>Все заявки, фильтры и «рядом со мной»</a></p>
-    </div>
   </section>
 
   <section class="section section--flush" aria-labelledby="steps-title">
@@ -90,53 +57,6 @@ const d = CONTACTS.dispatcher;
   </section>
 </Base>
 
-<script>
-  import { iconSvg } from '../lib/icons';
-  import { escapeHtml, loadPublicRequests, pluralRequests } from '../scripts/public-requests';
-
-  const list = document.querySelector('[data-incidents]');
-  const count = document.querySelector('[data-open-count]');
-  const label = document.querySelector('[data-open-label]');
-  if (list) list.innerHTML = `<li class="incident"><p class="incident__what">Загружаем открытые заявки…</p></li>`;
-  loadPublicRequests().then((items) => {
-    if (count) count.textContent = String(items.length);
-    if (label) label.textContent = pluralRequests(items.length).replace(/^\d+\s/, '');
-    // Цифры в тёмной панели на телефоне
-    const setStat = (key: string, value: number) => document.querySelectorAll(`[data-stat="${key}"]`).forEach((el) => { el.textContent = String(value); });
-    const point = items.filter((i) => i.lat != null && i.lon != null).length;
-    setStat('total', items.length);
-    setStat('new', items.filter((i) => i.status === 'Новая').length);
-    setStat('work', items.filter((i) => /в работе/i.test(i.status)).length);
-    setStat('point', point);
-    const pct = items.length ? Math.round((point / items.length) * 100) : 0;
-    const bar = document.querySelector<HTMLElement>('[data-stat-bar]');
-    if (bar) {
-      bar.setAttribute('aria-valuenow', String(pct));
-      (bar.firstElementChild as HTMLElement).style.width = `${pct}%`;
-    }
-    const cap = document.querySelector('[data-stat-cap]');
-    if (cap) cap.textContent = `Точка на карте есть у ${point} из ${items.length} заявок`;
-    const all = document.querySelector('[data-all-link]');
-    if (all && items.length > 5) all.textContent = `Все ${pluralRequests(items.length)} — поиск и «рядом со мной»`;
-    if (!list) return;
-    list.innerHTML = items.length
-      ? items.slice(0, 5).map((item) => `
-        <li class="incident incident--fault">
-          <span class="icon-dot incident__icon" aria-hidden="true">${iconSvg('bolt')}</span>
-          <div class="incident__body">
-            <h3 class="incident__addr">${escapeHtml(item.address)}</h3>
-            ${item.district ? `<p class="incident__what">${escapeHtml(item.district)}</p>` : ''}
-          </div>
-          <span class="chip chip--working incident__chip">${escapeHtml(item.status)}</span>
-        </li>`).join('')
-      : `<li class="incident"><p class="incident__what">Сейчас нет открытых заявок с адресом.</p></li>`;
-  }).catch(() => {
-    const cap = document.querySelector('[data-stat-cap]');
-    if (cap) cap.textContent = 'Заявки сейчас не загрузились. Позвоните диспетчеру.';
-    if (list) list.innerHTML = `<li class="incident"><p class="incident__what">Список заявок сейчас не загрузился. Карта по адресу «На карте» или звонок диспетчеру.</p></li>`;
-  });
-</script>
-
 <style>
   .top { padding: 40px 0 24px; }
   @media (min-width: 900px) { .top { padding: 56px 0 28px; } }
@@ -149,9 +69,6 @@ const d = CONTACTS.dispatcher;
   .top__side a:not(.btn) { color: var(--text); font-weight: 600; white-space: nowrap; }
   @media (max-width: 520px) { .top__side .btn { width: 100%; } }
   .section--flush { padding-top: 0; }
-  .home-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 0 0 16px; }
-  .home-search .input { min-height: 48px; }
-  .home-all { margin: 16px 0 0; }
   @media (max-width: 899px) {
     .top { padding: 18px 0 22px; }
     .top__grid { gap: 14px; }
@@ -160,6 +77,5 @@ const d = CONTACTS.dispatcher;
     .top__side { gap: 12px; }
     .top__side p { color: var(--on-panel-2); font-size: 0.9375rem; }
     .top__side a:not(.btn) { color: var(--on-panel); }
-    .home-app { margin-top: 20px; }
   }
 </style>

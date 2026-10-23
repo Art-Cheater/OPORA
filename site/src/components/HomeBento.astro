@@ -6,7 +6,6 @@ import Icon from './Icon.astro';
 import { STATS } from '../data/site';
 import { kirovToday, schedule, fmtTime, fmtDay } from '../lib/sun';
 import heroWide from '../assets/img/hero-desktop.jpg';
-import aerial from '../assets/img/aerial-lines.jpg';
 import ownerYard from '../assets/img/owner-yard.png';
 import crew from '../assets/img/about-crew.jpg';
 
@@ -41,14 +40,6 @@ const [today] = schedule(y, m, d, 1);
     </form>
     <span class="tile__hint" id="bento-check-hint">Номер с сайта Э-26-1 или диспетчерский 25-114</span>
   </div>
-
-  <a class="tile tile--map" href="/karta/">
-    <Image class="tile__img" src={aerial} alt="" widths={[500, 800, 1200]} sizes="(min-width: 900px) 500px, 420px" loading="lazy" />
-    <div class="tile__over">
-      <strong class="tile__big num" data-open-count>—</strong>
-      <span data-open-label>открытых заявок</span>
-    </div>
-  </a>
 
   <a class="tile tile--art" href="/chey-fonar/">
     <span class="tile__cap">Чей это фонарь</span>

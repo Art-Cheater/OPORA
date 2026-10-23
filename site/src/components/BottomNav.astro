@@ -13,14 +13,13 @@ const d = CONTACTS.dispatcher;
 
 const LEFT: Tab[] = [
   { href: '/', label: 'Главная', icon: 'home' },
-  { href: '/karta/', label: 'Карта', icon: 'map' },
 ];
-const RIGHT: Tab[] = [{ href: '/remonty/', label: 'Ремонты', icon: 'list' }];
+const RIGHT: Tab[] = [{ href: '/zayavka/', label: 'Проверить', icon: 'search' }];
 const REPORT = { href: '/soobshit/', label: 'Заявка' };
 
-// В «Ещё» всё, чего нет во вкладках
+// В «Ещё» всё, чего нет во вкладках. Карта и ремонты в меню не входят.
 const TAB_HREFS = [...LEFT, ...RIGHT, REPORT].map((t) => t.href);
-const MORE = [{ href: '/zayavka/', label: 'Проверить заявку' }, ...NAV.filter((n) => !TAB_HREFS.includes(n.href))];
+const MORE = NAV.filter((n) => !TAB_HREFS.includes(n.href));
 const moreCurrent = MORE.some((item) => isCurrent(item.href));
 ---
 
