@@ -90,6 +90,20 @@ def lookup(connection, raw: str) -> dict | None:
             (request_id,),
         )
         history = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT c.published_at, c.published_body
+            FROM comments c
+            WHERE c.entity_type = 'request'
+              AND c.entity_id::text = %s
+              AND c.deleted_at IS NULL
+              AND c.published_at IS NOT NULL
+              AND c.published_body IS NOT NULL
+            ORDER BY c.published_at
+            """,
+            (request_id,),
+        )
+        note_rows = cursor.fetchall()
     public_address = dbmap._public_address(street, house, address)
     when = received_at.isoformat() if received_at is not None else None
     return {
@@ -107,7 +121,22 @@ def lookup(connection, raw: str) -> dict | None:
             {"at": item[0].isoformat() if item[0] is not None else "", "status": dbmap._scrub(item[1], 80)}
             for item in history
         ],
+        "notes": public_notes(note_rows),
     }
+
+
+def public_notes(rows) -> list[dict]:
+    """Только текст, который диспетчер нажал «Опубликовать». Телефон и почта вырезаются."""
+    notes = []
+    for published_at, body in rows:
+        text = dbmap._scrub(body, 1000)
+        if not text:
+            continue
+        notes.append({
+            "at": published_at.isoformat() if published_at is not None else "",
+            "text": text,
+        })
+    return notes
 
 
 def address_key(text: str) -> str:

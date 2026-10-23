@@ -1,0 +1,17 @@
+{% if current_user.has_permission('requests.edit') %}
+<details class="mt-2">
+    <summary class="btn btn-outline-primary">Опубликовать на сайт</summary>
+    <form method="POST"
+          action="{{ url_for('requests.publish_comment', request_id=req.id, comment_id=item.id) }}"
+          class="mt-2"
+          {% if ajax %}data-opora-detail-form{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label small" for="publish-body-{{ item.id }}">Текст для сайта. Его можно поправить. На сайт он уйдёт только после кнопки. Телефон, почта и квартира не показываются.</label>
+        <textarea class="form-control" id="publish-body-{{ item.id }}" name="body" rows="3" maxlength="1000" required>{{ item.published_body or item.body }}</textarea>
+        <button type="submit" class="btn btn-primary mt-2">Опубликовать на сайт</button>
+    </form>
+</details>
+{% endif %}
+{% if item.published_at %}
+<p class="small text-success mb-0 mt-2">На сайте с {{ item.published_at|local_dt }}{% if item.published_body %}: {{ item.published_body }}{% endif %}</p>
+{% endif %}

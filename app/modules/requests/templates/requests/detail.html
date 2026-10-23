@@ -293,6 +293,7 @@
                             <small class="text-muted">{{ item.created_at|local_dt }}</small>
                         </div>
                         <div class="mt-2">{{ item.body }}</div>
+                        {% with ajax=false %}{% include "requests/partials/publish_comment.html" %}{% endwith %}
                     </div>
                 {% else %}
                     <div class="text-muted">Комментариев пока нет.</div>

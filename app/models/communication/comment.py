@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Index, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text
 from app.models.types import GUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -33,6 +34,9 @@ class Comment(BaseModel):
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
     entity_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    # Текст, который диспетчер сам отправил на сайт. Внутренний body при этом не меняется.
+    published_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("comments.id", ondelete="SET NULL"),
