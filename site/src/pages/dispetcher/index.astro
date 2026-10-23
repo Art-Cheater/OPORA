@@ -96,7 +96,7 @@ import { STATUSES } from '../../data/site';
             <span class="chip chip--${t.status}">${statusTitle(t.status)}</span>
           </header>
           <p class="row__what"><b>${escapeHtml(faultTitle(t.type))}</b> · ${escapeHtml(t.address)}${t.pole ? ` · опора ${escapeHtml(t.pole)}` : ''}</p>
-          <p class="row__meta">${escapeHtml(t.district)} р-н · ${fmtDateTime(t.createdAt)} · ${t.source === 'site' ? 'сайт' : 'телефон'}${t.alsoSeen ? ` · ещё ${t.alsoSeen} сообщили` : ''}${t.contact?.phone ? ' · ждёт СМС' : ''}</p>
+          <p class="row__meta">${escapeHtml(t.district)} р-н · ${fmtDateTime(t.createdAt)} · ${t.source === 'site' ? 'сайт' : 'телефон'}${t.alsoSeen ? ` · ещё ${t.alsoSeen} сообщили` : ''}</p>
           <div class="row__actions">
             <select class="select" aria-label="Новый статус заявки ${t.number}" data-new-status>${statusOptions(t.status)}</select>
             <input class="input" placeholder="Комментарий для заявителя" aria-label="Комментарий" data-comment />

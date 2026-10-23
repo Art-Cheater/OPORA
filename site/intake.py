@@ -1,7 +1,7 @@
 """Заявки с сайта: номер Э-26-1, фото и комментарий в той же базе, что у Опоры.
 
-Обычные номера 25-114 этот счётчик не занимает. Проверка по номеру отдаёт
-только статус и адрес, без телефона, имени и текста обращения.
+Имя, телефон и почту с формы не читаем и не пишем. Статус смотрят по номеру.
+Обычные номера 25-114 этот счётчик не занимает.
 """
 
 from __future__ import annotations
@@ -192,7 +192,7 @@ def create_ticket(connection, fields: dict, files: list[tuple[str, bytes]]) -> d
     now = parsed["now"]
     year = now.year
     request_id = uuid.uuid4()
-    description = _description(parsed["what"], parsed["pole"], parsed["comment"], parsed["email"], parsed["falling"])
+    description = _description(parsed["what"], parsed["pole"], parsed["comment"], parsed["falling"])
 
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext('kirovsvet-electronic'))")
@@ -225,7 +225,7 @@ def create_ticket(connection, fields: dict, files: list[tuple[str, bytes]]) -> d
             (
                 str(request_id), now, now, number, parsed["what"][:500], description, parsed["address"],
                 parsed["address"], parsed["lat"], parsed["lon"], "manual" if parsed["lat"] is not None else None,
-                now, "Сайт", parsed["phone"], parsed["name"],
+                now, "Сайт", None, "—",
                 "high" if parsed["emergency"] else "medium",
                 journal_id, status_id,
             ),
@@ -297,9 +297,6 @@ def _prepare(fields: dict) -> dict:
         "term": term,
         "address": address,
         "comment": " ".join(str(fields.get("comment") or "").split())[:2000],
-        "name": " ".join(str(fields.get("name") or "").split())[:255] or "—",
-        "phone": _phone(fields.get("phone")),
-        "email": _email(fields.get("email")),
         "pole": " ".join(str(fields.get("pole") or "").split())[:40],
         "lat": lat,
         "lon": lon,
@@ -391,17 +388,11 @@ def _attach(cursor, found: dict, parsed: dict, photos: list[tuple[str, bytes]], 
     appeal = int(repeat_count or 0) + 2
     dates = _as_list(repeat_dates)
     dates.append(now.isoformat())
-    extra = _description(parsed["what"], parsed["pole"], parsed["comment"], parsed["email"], parsed["falling"])
+    extra = _description(parsed["what"], parsed["pole"], parsed["comment"], parsed["falling"])
     text = ((description or "") + f"\n\n[Повтор {_kirov(now)}, {appeal}-е обращение с сайта]\n{extra}")[-4000:]
     new_priority = "high" if parsed["emergency"] and priority not in ("high", "critical") else priority
     sets = ["repeat_count = %s", "repeat_dates = %s", "description = %s", "updated_at = %s", "priority = %s"]
     values: list = [appeal - 1, Json(dates), text, now, new_priority]
-    if parsed["phone"]:
-        sets.append("phone = %s")
-        values.append(parsed["phone"])
-    if parsed["name"] != "—":
-        sets.append("applicant_name = %s")
-        values.append(parsed["name"])
     if latitude is None and parsed["lat"] is not None:
         sets.extend(["latitude = %s", "longitude = %s", "coordinates_source = 'manual'"])
         values.extend([parsed["lat"], parsed["lon"]])
@@ -601,7 +592,7 @@ def _photos(files: list[tuple[str, bytes]]) -> list[tuple[str, bytes]]:
     return ready
 
 
-def _description(what: str, pole: str, comment: str, email: str, falling: bool) -> str:
+def _description(what: str, pole: str, comment: str, falling: bool) -> str:
     lines = ["Заявка с сайта Кировсвет.", f"Что: {what}"]
     if falling:
         lines.append("Опора может упасть.")
@@ -609,24 +600,7 @@ def _description(what: str, pole: str, comment: str, email: str, falling: bool) 
         lines.append(f"Опора: {pole}")
     if comment:
         lines.append(f"Комментарий: {comment}")
-    if email:
-        lines.append(f"Почта: {email}")
     return "\n".join(lines)[:4000]
-
-
-def _phone(value) -> str | None:
-    text = " ".join(str(value or "").split())
-    digits = re.sub(r"\D", "", text)
-    if len(digits) < 5:
-        return None
-    return text[:30]
-
-
-def _email(value) -> str:
-    text = str(value or "").strip()
-    if not re.fullmatch(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", text):
-        return ""
-    return text[:120]
 
 
 def _coords(lat, lon):
