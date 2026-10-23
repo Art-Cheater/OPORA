@@ -333,6 +333,30 @@ show_web_failure() {
   docker inspect opora_web --format 'Path={{.Path}} Args={{json .Args}}' 2>/dev/null || true
 }
 
+# Бот пульта запускает этот скрипт из своего контейнера (pid: host).
+# Пока процесс сидит в cgroup контейнера, docker stop при пересоздании бота
+# убивает сам deploy, и новый контейнер не успевает подняться.
+detach_from_watch_cgroup() {
+  local cg dest
+  cg="$(awk -F: 'NF { line = $NF } END { print line }' /proc/self/cgroup 2>/dev/null || true)"
+  case "$cg" in
+    *docker*|*containerd*|*kubepods*|*libpod*) ;;
+    *) return 0 ;;
+  esac
+  echo "==> выходим из cgroup контейнера бота, чтобы его перезапуск не оборвал deploy"
+  for dest in \
+    /sys/fs/cgroup/init.scope/cgroup.procs \
+    /sys/fs/cgroup/system.slice/cgroup.procs \
+    /sys/fs/cgroup/cgroup.procs
+  do
+    if [[ -w "$dest" ]] && echo "$$" >"$dest" 2>/dev/null; then
+      return 0
+    fi
+  done
+  echo "WARN: не удалось выйти из cgroup бота. После пересборки пульт может не подняться."
+  return 0
+}
+
 wait_ready() {
   # running + healthy, or running without a healthcheck; fails fast on unhealthy/exited.
   local service="$1" timeout="$2" deadline state
@@ -538,15 +562,29 @@ if ! awk -F= '$1 == "TELEGRAM_BOT_TOKEN" { value=$2 } END { gsub(/[ \r"]/, "", v
   echo "    TELEGRAM_BOT_TOKEN пуст: контейнер поднимется и будет ждать токен в .env"
 fi
 if compose build --pull=false telegram-watch || DOCKER_BUILDKIT=0 compose build --pull=false telegram-watch; then
-  if compose up -d --no-build --no-deps --force-recreate telegram-watch; then
-    wait_ready telegram-watch 120 || { echo "WARN: opora_telegram_watch не готов"; docker logs --tail 40 opora_telegram_watch || true; }
+  detach_from_watch_cgroup
+  if ! compose up -d --no-build --no-deps --force-recreate telegram-watch; then
+    echo "WARN: первый запуск бота не удался, повторяю"
+    detach_from_watch_cgroup
+    compose up -d --no-build --no-deps --force-recreate telegram-watch \
+      || echo "WARN: контейнер бота не запустился. Опора продолжает работу."
+  fi
+  if wait_ready telegram-watch 120; then
     if compose exec -T web python -c "import urllib.request; print(urllib.request.urlopen('http://telegram-watch:8091/health', timeout=3).read().decode())"; then
       echo "    сайт достучался до telegram-watch по сети Docker"
     else
       echo "WARN: сайт не видит telegram-watch:8091 — ответ заявителю из Опоры не уйдёт, пока не почините сеть контейнеров"
     fi
   else
-    echo "WARN: контейнер бота не запустился. Опора продолжает работу."
+    echo "WARN: opora_telegram_watch не готов"
+    docker logs --tail 40 opora_telegram_watch || true
+    echo "==> повторный запуск бота"
+    detach_from_watch_cgroup
+    if compose up -d --no-build --no-deps telegram-watch; then
+      wait_ready telegram-watch 60 || echo "WARN: бот так и не поднялся. Опора продолжает работу."
+    else
+      echo "WARN: контейнер бота не запустился. Опора продолжает работу."
+    fi
   fi
 else
   echo "WARN: образ бота не собрался. Опора продолжает работу."
