@@ -16,6 +16,7 @@ import { NEWS } from '../data/site';
   <section class="top app-panel-m">
     <div class="wrap top__grid">
       <h1 class="top__title reveal" style="--d:0">Не горит фонарь?<br /><span>Сообщите&nbsp;— мы приедем.</span></h1>
+      <a class="btn top__btn reveal" style="--d:1" href="/soobshit/">Подать заявку</a>
     </div>
   </section>
 
@@ -49,29 +50,39 @@ import { NEWS } from '../data/site';
       </div>
     </div>
   </section>
-
-  <section class="section home-cta">
-    <div class="wrap home-cta__in">
-      <p>Кировсвет — служба наружного освещения МКУ «Дирекция благоустройства». Не горит свет на улице, погас целый участок или упал провод — заявка за минуту.</p>
-      <a class="btn btn--primary home-cta__btn" href="/soobshit/">Подать заявку</a>
-    </div>
-  </section>
 </Base>
 
 <style>
   .top { padding: 40px 0 24px; }
   @media (min-width: 900px) { .top { padding: 56px 0 28px; } }
-  .top__title { margin: 0; font-size: clamp(2.125rem, 1.4rem + 3vw, 3.5rem); line-height: 1.04; max-width: 16ch; }
+  .top__grid { display: grid; gap: 20px; align-items: end; }
+  @media (min-width: 900px) { .top__grid { grid-template-columns: 1.4fr auto; gap: 40px; } }
+  .top__title { margin: 0; font-size: clamp(2.125rem, 1.4rem + 3vw, 3.5rem); line-height: 1.04; }
   .top__title span { color: var(--muted); }
+  .top__btn {
+    --btn-bg: #f4f4f6;
+    --btn-fg: #14213d;
+    --btn-bd: #f4f4f6;
+    min-height: 76px;
+    min-width: min(100%, 320px);
+    padding: 22px 48px;
+    font-size: 1.375rem;
+  }
+  .top__btn:hover { --btn-bg: #fff; --btn-bd: #fff; }
+  @media (min-width: 900px) {
+    :global(:root:not([data-scheme])) .top__btn { --btn-bg: #14213d; --btn-fg: #fff; --btn-bd: #14213d; }
+    :global(:root:not([data-scheme])) .top__btn:hover { --btn-bg: #24365f; --btn-bd: #24365f; }
+  }
+  @media (min-width: 900px) and (prefers-color-scheme: dark) {
+    :global(:root:not([data-scheme])) .top__btn { --btn-bg: #f4f4f6; --btn-fg: #14213d; --btn-bd: #f4f4f6; }
+    :global(:root:not([data-scheme])) .top__btn:hover { --btn-bg: #fff; --btn-bd: #fff; }
+  }
+  :global(html[data-scheme]) .top__btn { --btn-bg: var(--fg); --btn-fg: var(--bgc); --btn-bd: var(--fg); }
   .section--flush { padding-top: 0; }
-  .home-cta { padding-top: 8px; }
-  .home-cta__in { display: grid; gap: 22px; justify-items: start; max-width: 42rem; }
-  .home-cta__in p { margin: 0; font-size: 1.375rem; line-height: 1.45; }
-  .home-cta__btn { min-height: 72px; padding: 20px 48px; font-size: 1.375rem; }
-  @media (max-width: 640px) { .home-cta__btn { width: 100%; justify-content: center; } }
   @media (max-width: 899px) {
     .top { padding: 18px 0 22px; }
     .top__title { font-size: 1.875rem; }
     .top__title span { color: var(--on-panel-2); }
+    .top__btn { width: 100%; }
   }
 </style>
