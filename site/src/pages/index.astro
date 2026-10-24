@@ -70,9 +70,20 @@ import { NEWS } from '../data/site';
   .top__btn:hover { --btn-bg: #ffc53d; --btn-bd: #ffc53d; }
   :global(html[data-scheme]) .top__btn { --btn-bg: var(--fg); --btn-fg: var(--bgc); --btn-bd: var(--fg); }
   @media (max-width: 899px) {
-    .top { padding: 18px 0 22px; }
+    /* Та же ширина, что у карточек ниже: боковой отступ как у .wrap, плюс зазор до первой плитки. */
+    .top {
+      margin: 12px var(--gutter) 16px;
+      padding: 20px 12px 18px;
+      border-radius: 28px;
+    }
+    :global(html[data-scheme]) .top.app-panel-m {
+      border-radius: 28px;
+      border: 3px solid var(--fg);
+    }
+    .top__grid { padding: 0; }
     .top__title { font-size: 1.875rem; }
     .top__title span { color: var(--on-panel-2); }
-    .top__btn { width: 100%; }
+    /* Уже карточки на ширину внутреннего поля панели — боковые поля кнопки меньше, чтобы подпись осталась в одну строку. */
+    .top__btn { width: 100%; padding-left: 12px; padding-right: 12px; }
   }
 </style>
