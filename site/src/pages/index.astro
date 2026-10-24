@@ -4,9 +4,7 @@ import Icon from '../components/Icon.astro';
 import HomeBento from '../components/HomeBento.astro';
 import Steps from '../components/Steps.astro';
 import NewsCard from '../components/NewsCard.astro';
-import { CONTACTS, NEWS } from '../data/site';
-
-const d = CONTACTS.dispatcher;
+import { NEWS } from '../data/site';
 ---
 
 <Base
@@ -18,10 +16,6 @@ const d = CONTACTS.dispatcher;
   <section class="top app-panel-m">
     <div class="wrap top__grid">
       <h1 class="top__title reveal" style="--d:0">Не горит фонарь?<br /><span>Сообщите&nbsp;— мы приедем.</span></h1>
-      <div class="top__side reveal" style="--d:1">
-        <p>Кировсвет — служба наружного освещения МКУ «Дирекция благоустройства». Не горит свет на улице, погас целый участок или упал провод — заявка за минуту. Диспетчер круглосуточно: <a class="num" data-ks-phone="dispatcher" href={`tel:${d.tel}`}>{d.phone}</a></p>
-        <a class="btn btn--primary btn--lg" href="/soobshit/" data-hero-cta>Сообщить о неисправности</a>
-      </div>
     </div>
   </section>
 
@@ -55,27 +49,29 @@ const d = CONTACTS.dispatcher;
       </div>
     </div>
   </section>
+
+  <section class="section home-cta">
+    <div class="wrap home-cta__in">
+      <p>Кировсвет — служба наружного освещения МКУ «Дирекция благоустройства». Не горит свет на улице, погас целый участок или упал провод — заявка за минуту.</p>
+      <a class="btn btn--primary home-cta__btn" href="/soobshit/">Подать заявку</a>
+    </div>
+  </section>
 </Base>
 
 <style>
   .top { padding: 40px 0 24px; }
   @media (min-width: 900px) { .top { padding: 56px 0 28px; } }
-  .top__grid { display: grid; gap: 20px; align-items: end; }
-  @media (min-width: 900px) { .top__grid { grid-template-columns: 1.4fr 1fr; gap: 40px; } }
-  .top__title { margin: 0; font-size: clamp(2.125rem, 1.4rem + 3vw, 3.5rem); line-height: 1.04; }
+  .top__title { margin: 0; font-size: clamp(2.125rem, 1.4rem + 3vw, 3.5rem); line-height: 1.04; max-width: 16ch; }
   .top__title span { color: var(--muted); }
-  .top__side { display: grid; gap: 16px; justify-items: start; }
-  .top__side p { margin: 0; color: var(--muted); font-size: 1.0625rem; max-width: 26rem; }
-  .top__side a:not(.btn) { color: var(--text); font-weight: 600; white-space: nowrap; }
-  @media (max-width: 520px) { .top__side .btn { width: 100%; } }
   .section--flush { padding-top: 0; }
+  .home-cta { padding-top: 8px; }
+  .home-cta__in { display: grid; gap: 22px; justify-items: start; max-width: 42rem; }
+  .home-cta__in p { margin: 0; font-size: 1.375rem; line-height: 1.45; }
+  .home-cta__btn { min-height: 72px; padding: 20px 48px; font-size: 1.375rem; }
+  @media (max-width: 640px) { .home-cta__btn { width: 100%; justify-content: center; } }
   @media (max-width: 899px) {
     .top { padding: 18px 0 22px; }
-    .top__grid { gap: 14px; }
     .top__title { font-size: 1.875rem; }
     .top__title span { color: var(--on-panel-2); }
-    .top__side { gap: 12px; }
-    .top__side p { color: var(--on-panel-2); font-size: 0.9375rem; }
-    .top__side a:not(.btn) { color: var(--on-panel); }
   }
 </style>
