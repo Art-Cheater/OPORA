@@ -13,8 +13,9 @@ const d = CONTACTS.dispatcher;
 
 const LEFT: Tab[] = [
   { href: '/', label: 'Главная', icon: 'home' },
+  { href: '/zayavka/', label: 'Проверить', icon: 'search' },
 ];
-const RIGHT: Tab[] = [{ href: '/zayavka/', label: 'Проверить', icon: 'search' }];
+const RIGHT: Tab[] = [{ href: '/voprosy/', label: 'Вопросы', icon: 'info' }];
 const REPORT = { href: '/soobshit/', label: 'Заявка' };
 
 // В «Ещё» всё, чего нет во вкладках. Карта и ремонты в меню не входят.
@@ -106,15 +107,15 @@ const moreCurrent = MORE.some((item) => isCurrent(item.href));
 </script>
 
 <style>
-  /* Плавающая панель: четыре равные колонки (Главная, Заявка, Проверить, Ещё), подписи на одной линии.
-     Круглая кнопка «Заявка» стоит над своей колонкой. Размеры в целых пикселях — без дробных смещений. */
+  /* Плавающая панель: пять равных колонок, «Заявка» строго по центру, по два значка слева и справа.
+     Подписи на одной линии. Размеры в целых пикселях — без дробных смещений. */
   .bnav {
     position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 45;
     height: 64px; padding: 0 4px; border-radius: 24px;
     background: var(--surface); border: 1px solid var(--line);
     box-shadow: 0 10px 28px rgba(20, 33, 61, 0.14), 0 2px 6px rgba(20, 33, 61, 0.08);
   }
-  .bnav ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bnav ul { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .bnav li { display: flex; min-width: 0; }
   .bnav__item {
     position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
