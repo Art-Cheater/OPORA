@@ -96,26 +96,50 @@ class UploadValidationError(ValueError):
     """Некорректный файл загрузки."""
 
 
+
 def safe_upload_filename(original: str | None, *, default_stem: str = "file") -> str:
-    """Сохраняет расширение файла даже для кириллических имён."""
+    """Безопасно обрабатывает имя файла с поддержкой кириллицы."""
     if not original or not str(original).strip():
         return f"{default_stem}_{uuid.uuid4().hex[:8]}.bin"
 
+    # Убираем пути Windows/Linux и оставляем только имя файла.
     name = str(original).replace("\\", "/").split("/")[-1].strip()
+
+    # Удаляем управляющие символы.
+    name = "".join(
+        char for char in name
+        if char.isprintable()
+    ).strip()
+
+    if not name or name in {".", ".."}:
+        return f"{default_stem}_{uuid.uuid4().hex[:8]}.bin"
+
     path = Path(name)
     ext = path.suffix.lower()
+    stem = path.stem
 
-    if not ext and "." in name:
-        ext = "." + name.rsplit(".", 1)[-1].lower()
+    # Сохраняем Unicode, включая русские буквы.
+    # Разрешаем буквы, цифры, пробелы, дефисы,
+    # подчёркивания, точки и круглые скобки.
+    stem = "".join(
+        char for char in stem
+        if char.isalnum() or char in " _-.()"
+    ).strip(" .")
 
-    stem = secure_filename(path.stem)
-    if not stem:
+    if not stem or stem in {".", ".."}:
         stem = f"{default_stem}_{uuid.uuid4().hex[:8]}"
 
-    if ext and not ext.startswith("."):
-        ext = f".{ext}"
+    # Ограничиваем длину имени.
+    stem = stem[:180]
+
+    # Не допускаем опасное расширение с управляющими символами.
+    ext = "".join(
+        char for char in ext
+        if char.isalnum() or char == "."
+    )[:20]
 
     return f"{stem}{ext}" if ext else stem
+
 
 
 def resolve_download_filename(
