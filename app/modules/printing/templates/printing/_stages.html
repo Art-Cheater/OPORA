@@ -1,0 +1,13 @@
+{# Этапы задания: card.stage 1..5. Итог 5 — с тоном статуса (ошибка/не подтверждено/выполнено). #}
+<ol class="print-stages" data-print-stages>
+    {% set steps = [
+        ('Принято «Опорой»', 1),
+        ('Передано шлюзу', 2),
+        (card.accepted_label ~ (' · ' ~ card.external_job_id if card.external_job_id else ''), 3),
+        ('Обрабатывается', 4),
+        (card.status_label if card.stage >= 5 else 'Итог', 5),
+    ] %}
+    {% for label, n in steps %}
+    <li class="print-stage{% if card.stage > n or (card.stage == n and n == 5) %} is-done{% elif card.stage == n %} is-current{% endif %}{% if n == 5 and card.stage >= 5 %} print-stage--{{ card.status_tone }}{% endif %}">{{ label }}</li>
+    {% endfor %}
+</ol>

@@ -1,0 +1,18 @@
+{% from "printing/_macros.html" import status, printer_meta %}
+<a class="print-printer{% if not card.active %} is-off{% endif %}" href="{{ url_for('printing.printer_detail', printer_id=card.id) }}"
+   data-print-card
+   data-search="{{ (card.name ~ ' ' ~ card.model ~ ' ' ~ card.location)|lower }}"
+   data-floor="{{ card.floor_id }}"
+   data-color="{{ 'color' if card.color is sameas true else ('mono' if card.color is sameas false else '') }}"
+   data-state="{{ card.status }}"
+   data-duplex="{{ '1' if card.duplex else '' }}"
+   data-sizes="{{ card.paper_sizes|join(',') }}">
+    <div class="print-printer__top">
+        <i class="bi bi-printer print-printer__icon"></i>
+        {{ status(card.status_tone, card.status_label, card.status_detail) }}
+    </div>
+    <div class="print-printer__name">{{ card.name }}</div>
+    <div class="print-printer__model">{{ card.model or 'Модель не указана' }}</div>
+    <div class="print-printer__where">{{ card.location }} · {{ card.connection }}</div>
+    {{ printer_meta(card) }}
+</a>

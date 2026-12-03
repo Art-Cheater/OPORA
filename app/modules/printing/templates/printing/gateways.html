@@ -1,0 +1,181 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "printing/_macros.html" import status %}
+
+{% block title %}Шлюзы печати — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header("Шлюзы печати", "Программа на офисном компьютере, которая передаёт задания из «Опоры» на принтеры", "hdd-network") %}
+<div class="dropdown">
+    <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download"></i> Файлы шлюза</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{{ url_for('printing.gateway_agent_file', name='opora_print_gateway.py') }}">opora_print_gateway.py — программа</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('printing.gateway_agent_file', name='opora-print-gateway.service') }}">systemd-сервис</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('printing.gateway_agent_file', name='README.md') }}">Инструкция (README)</a></li>
+    </ul>
+</div>
+<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#printGatewayModal"><i class="bi bi-plus-lg"></i> Подключить шлюз</button>
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="print-page" id="printGateways">
+    {% if issued %}
+    <section class="card print-token" role="alert">
+        <div class="card-header">Токен регистрации для «{{ issued.gateway.name }}»</div>
+        <div class="card-body">
+            <p><strong>Скопируйте токен сейчас — больше он показан не будет.</strong> Действует 24 часа и только для одной регистрации.</p>
+            <div class="print-copy">
+                <code data-print-copy-src>{{ issued.token }}</code>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-print-copy>Копировать</button>
+            </div>
+            <p class="mt-3 mb-1">На офисном компьютере (Linux с CUPS, Python 3.9+) выполните:</p>
+            <div class="print-copy">
+                <code data-print-copy-src>python3 opora_print_gateway.py register --server {{ server_url }} --token {{ issued.token }}</code>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-print-copy>Копировать</button>
+            </div>
+            <p class="print-note">Программу и инструкцию скачайте кнопкой «Файлы шлюза» вверху страницы. Входящие порты в офисе открывать не нужно: шлюз сам обращается к «Опоре» по HTTPS.</p>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if not rows %}
+    <div class="print-empty">
+        <i class="bi bi-hdd-network"></i>
+        <h2>Шлюзов пока нет</h2>
+        <p>«Опора» работает в интернете, а принтеры — в сети офиса. Шлюз — небольшая программа на постоянно включённом офисном компьютере: она забирает задания из «Опоры» и печатает их на сетевых и USB-принтерах.</p>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#printGatewayModal">Подключить первый шлюз</button>
+    </div>
+    {% endif %}
+
+    <div class="print-gateways">
+        {% for row in rows %}
+        {% set gw = row.gateway %}
+        <section class="card print-gateway">
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                <span class="print-gateway__name">{{ gw.name }}</span>
+                {% if gw.revoked_at %}{{ status('muted', 'Отозван') }}
+                {% elif not gw.registered_at %}{{ status('warn', 'Ждёт регистрации') }}
+                {% elif row.online %}{{ status('ok', 'На связи') }}
+                {% else %}{{ status('bad', 'Не на связи') }}{% endif %}
+            </div>
+            <div class="card-body">
+                <dl class="print-props">
+                    <dt>Идентификатор</dt><dd><code>{{ gw.id }}</code></dd>
+                    <dt>Последняя связь</dt><dd>{{ gw.last_seen_at|local_dt if gw.last_seen_at else 'ещё не подключался' }}</dd>
+                    {% set d = row.diag %}
+                    <dt>Обмен с «Опорой»</dt>
+                    <dd>{{ ('успешно ' ~ d.api_ok_at) if d.api_ok_at else 'нет данных' }}
+                        {% if d.api_error %}<div class="print-diag__error">Ошибка{% if d.api_error.status %} {{ d.api_error.status }}{% endif %}: {{ d.api_error.message }} · {{ d.api_error.at }}{% if d.api_error.stage %} · этап: {{ d.api_error.stage }}{% endif %}{% if d.api_error.job %} · задание {{ d.api_error.job[:8] }}…{% endif %}</div>{% endif %}</dd>
+                    <dt>CUPS</dt>
+                    <dd>{{ ('отвечал ' ~ d.cups_ok_at) if d.cups_ok_at else 'нет данных' }}
+                        {% if d.cups_error %}<div class="print-diag__error">{{ d.cups_error.message }} · {{ d.cups_error.at }}</div>{% endif %}</dd>
+                    {% if gw.hostname %}<dt>Компьютер</dt><dd>{{ gw.hostname }}{% if gw.platform %} · {{ gw.platform }}{% endif %}</dd>{% endif %}
+                    {% if gw.agent_version %}<dt>Версия шлюза</dt><dd>{{ gw.agent_version }}</dd>{% endif %}
+                    {% if gw.backends %}<dt>Способы печати</dt><dd>{{ gw.backends|join(', ') }}</dd>{% endif %}
+                    {% if not gw.registered_at and gw.registration_expires_at %}<dt>Токен действует до</dt><dd>{{ gw.registration_expires_at|local_dt }}</dd>{% endif %}
+                    <dt>Принтеры</dt>
+                    <dd>{% for p in row.printers %}<a href="{{ url_for('printing.printer_detail', printer_id=p.id) }}">{{ p.name }}</a>{% if not loop.last %}, {% endif %}{% else %}не привязаны{% endfor %}</dd>
+                    {% if gw.reported_queues %}
+                    <dt>Очереди CUPS</dt>
+                    <dd>{% for q in gw.reported_queues %}<code>{{ q.name }}</code>{% if q.state %} ({{ q.state }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+                    {% endif %}
+                    {% if gw.last_error %}<dt>Последняя ошибка</dt><dd class="text-danger">{{ gw.last_error }}{% if gw.last_error_at %} · {{ gw.last_error_at|local_dt }}{% endif %}</dd>{% endif %}
+                </dl>
+                {% if not gw.revoked_at %}
+                <div class="print-actions">
+                    {% if gw.registered_at %}
+                    <form method="post" action="{{ url_for('printing.gateway_discover', gateway_id=gw.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-primary"{% if not row.online %} disabled title="Шлюз не на связи"{% endif %}>Обновить список очередей</button>
+                    </form>
+                    {% endif %}
+                    {% if gw.registered_at %}
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-print-logs="{{ gw.id }}" data-name="{{ gw.name }}"><i class="bi bi-journal-text"></i> Открыть логи</button>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('printing.gateway_token', gateway_id=gw.id) }}" data-confirm="Выпустить новый токен регистрации? Текущий доступ шлюза будет работать, пока его не перерегистрируют.">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Новый токен</button>
+                    </form>
+                    <form method="post" action="{{ url_for('printing.gateway_revoke', gateway_id=gw.id) }}" data-confirm="Отозвать доступ шлюза «{{ gw.name }}»? Он перестанет получать задания немедленно.">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Отозвать доступ</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="modal fade" id="printLogsModal" tabindex="-1" aria-labelledby="printLogsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="printLogsModalLabel">Журналы шлюза</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <form class="print-logs__controls" data-print-logs-form>
+                    <fieldset>
+                        <legend>Источники</legend>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sources" value="gateway" checked> <span class="form-check-label">Шлюз</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sources" value="cups" checked> <span class="form-check-label">CUPS (error_log)</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="sources" value="systemd"> <span class="form-check-label">systemd journal</span></label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>Уровни</legend>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="levels" value="INFO" checked> <span class="form-check-label">INFO</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="levels" value="WARNING" checked> <span class="form-check-label">WARNING</span></label>
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="levels" value="ERROR" checked> <span class="form-check-label">ERROR</span></label>
+                    </fieldset>
+                    <div class="print-logs__row">
+                        <label class="form-label mb-0" for="printLogsLines">Записей</label>
+                        <select class="form-select form-select-sm" id="printLogsLines" name="lines">
+                            <option value="100">100</option><option value="200" selected>200</option><option value="500">500</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-primary" data-print-logs-load><i class="bi bi-arrow-clockwise"></i> Обновить</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-print-logs-copy><i class="bi bi-clipboard"></i> Копировать</button>
+                    </div>
+                </form>
+                <div class="print-logs__state" data-print-logs-state role="status" aria-live="polite"></div>
+                <div class="print-logs" data-print-logs-out></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="printGatewayModal" tabindex="-1" aria-labelledby="printGatewayModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ url_for('printing.gateways') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="printGatewayModalLabel">Новый шлюз печати</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="printGatewayName">Название</label>
+                <input class="form-control" id="printGatewayName" name="name" required maxlength="200" placeholder="Шлюз, 2 этаж, приёмная">
+                <label class="form-label mt-3" for="printGatewayNote">Примечание</label>
+                <textarea class="form-control" id="printGatewayNote" name="note" rows="2" maxlength="2000" placeholder="На каком компьютере стоит"></textarea>
+                <p class="print-note">После создания появится одноразовый токен для регистрации программы шлюза.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="submit" class="btn btn-primary">Создать и получить токен</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

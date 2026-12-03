@@ -176,3 +176,7 @@ class EntityType(str, Enum):
   MESSENGER_MESSAGE = "messenger_message"
   PERSONAL_DOCUMENT = "personal_document"
   PERSONAL_CONTRACT = "personal_contract"
+  PRINTER = "printer"
+  PRINT_JOB = "print_job"
+  PRINT_GATEWAY = "print_gateway"
+  PRINT_LOCATION = "print_location"

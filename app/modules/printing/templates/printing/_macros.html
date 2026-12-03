@@ -1,0 +1,33 @@
+{% macro status(tone, label, detail='') -%}
+<span class="print-status print-status--{{ tone }}"{% if detail %} title="{{ detail }}"{% endif %}><span class="print-status__dot"></span>{{ label }}</span>
+{%- endmacro %}
+
+{% macro printer_meta(card) -%}
+<div class="print-printer__meta">
+    {% if card.color is sameas true %}<span class="print-chip"><i class="bi bi-palette"></i> Цветной</span>
+    {% elif card.color is sameas false %}<span class="print-chip"><i class="bi bi-circle-half"></i> Ч/б</span>
+    {% else %}<span class="print-chip print-chip--muted">Цветность не указана</span>{% endif %}
+    {% if card.duplex %}<span class="print-chip"><i class="bi bi-files"></i> Двусторонняя</span>{% endif %}
+    {% for size in card.paper_sizes %}<span class="print-chip">{{ size }}</span>{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro job_row(card, show_owner=false) -%}
+<div class="print-job" data-print-job="{{ card.id }}">
+    <div class="print-job__main">
+        <a class="print-job__title" href="{{ card.url }}">{{ card.title }}</a>
+        <div class="print-job__meta">
+            {{ card.printer }} · {{ card.copies }} коп.{% if card.pages %} · {{ card.pages }} стр.{% endif %}
+            {% if show_owner %} · {{ card.owner }}{% endif %} · {{ card.created }}
+        </div>
+        {% if card.hint %}<div class="print-job__hint">{{ card.hint }}</div>{% endif %}
+    </div>
+    <div class="print-job__side">
+        {{ status(card.status_tone, card.status_label) }}
+        <div class="print-job__actions">
+            {% if card.can_cancel %}<button type="button" class="btn btn-sm btn-outline-secondary" data-print-cancel="{{ card.id }}">Отменить</button>{% endif %}
+            {% if card.can_retry %}<button type="button" class="btn btn-sm btn-outline-primary" data-print-retry="{{ card.id }}" data-confirm="{{ '1' if card.retry_needs_confirm else '' }}">Повторить</button>{% endif %}
+        </div>
+    </div>
+</div>
+{%- endmacro %}

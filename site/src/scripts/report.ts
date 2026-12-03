@@ -1,4 +1,4 @@
-// Форма «Сообщить о неисправности»: 4 шага, по одному вопросу на шаг.
+// Форма «Сообщить о неисправности»: что случилось, где, фото. Контакты не спрашиваем.
 import type { Map as LMap, Marker } from 'leaflet';
 import { createMap, addMarker, KIROV_CENTER } from '../lib/map';
 import { FAULTS, type FaultId } from '../data/site';
@@ -54,11 +54,11 @@ function init(form: HTMLFormElement) {
       else li.removeAttribute('aria-current');
     });
     const text = $('[data-step-text]');
-    // «Шаг 2 из 4 · Где это?» — на телефоне это единственная подпись шага
+    // «Шаг 2 из 3 · Где это?» — на телефоне это единственная подпись шага
     const title = steps[n - 1]?.querySelector('.step__title')?.textContent?.trim();
     if (text) text.textContent = title ? `Шаг ${n} из ${total} · ${title}` : `Шаг ${n} из ${total}`;
     if (n === 2) void initMap();
-    if (n === 4) renderSummary();
+    if (n === total) renderSummary();
     if (focus) {
       $<HTMLElement>('.step__title', steps[n - 1])?.focus({ preventScroll: true });
       const top = form.getBoundingClientRect().top + window.scrollY - 140;
@@ -68,11 +68,11 @@ function init(form: HTMLFormElement) {
   }
 
   // ---------- Ошибки у полей (ui-ux-pro-max: error-placement, aria-live-errors, focus-management) ----------
-  type Field = 'type' | 'poleFalling' | 'where' | 'phone' | 'email' | 'consent' | 'general';
+  type Field = 'type' | 'poleFalling' | 'where' | 'general';
   type FieldError = { field: Field; msg: string };
-  const STEP_FIELDS: Record<number, Field[]> = { 1: ['type', 'poleFalling'], 2: ['where'], 3: [], 4: ['phone', 'email', 'consent'] };
+  const STEP_FIELDS: Record<number, Field[]> = { 1: ['type', 'poleFalling'], 2: ['where'], 3: [] };
   const ERROR_ID: Partial<Record<Field, string>> = {
-    type: 'type-error', poleFalling: 'pole-error', where: 'where-error', phone: 'phone-error', email: 'email-error', consent: 'consent-error',
+    type: 'type-error', poleFalling: 'pole-error', where: 'where-error',
   };
   const control = (f: Field) => form.querySelector<HTMLElement>(`[data-field="${f}"]`);
 
@@ -91,12 +91,6 @@ function init(form: HTMLFormElement) {
         if (state.lat == null && val('address').length < 3) return 'Поставьте метку на карте или напишите адрес — хотя бы улицу.';
         if (state.lat != null && !insideCity(state.lat, state.lon!)) return 'Метка за пределами Кирова. Перетащите её на улицу города.';
         return '';
-      case 'phone': {
-        const digits = val('phone').replace(/\D/g, '');
-        return val('phone') && (digits.length < 10 || digits.length > 11) ? 'Проверьте номер: нужно 10–11 цифр, например +7 912 345-67-89.' : '';
-      }
-      case 'email': return val('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email')) ? 'Проверьте email: должен быть вида name@mail.ru.' : '';
-      case 'consent': return hasContact() && !(form.elements.namedItem('consent') as HTMLInputElement).checked ? 'Отметьте согласие или сотрите контакты — без них заявку тоже примем.' : '';
       default: return '';
     }
   }
@@ -125,13 +119,6 @@ function init(form: HTMLFormElement) {
     if (t.closest('[data-prev]')) { showErrors(current, []); show(current - 1); }
   });
 
-  // Телефон и email проверяем, когда человек закончил ввод, а не на каждую букву (inline-validation)
-  (['phone', 'email'] as const).forEach((f) => {
-    const input = control(f) as HTMLInputElement;
-    input.addEventListener('blur', () => setFieldError(f, checkField(f)));
-    input.addEventListener('input', () => { if (input.getAttribute('aria-invalid')) setFieldError(f, checkField(f)); });
-  });
-
   // ---------- Шаг 1: тип ----------
   const EMERGENCY_TYPES = new Set(FAULTS.filter((f) => f.emergency === true).map((f) => f.id));
   function onTypeChange() {
@@ -147,8 +134,6 @@ function init(form: HTMLFormElement) {
   form.addEventListener('change', (e) => {
     const name = (e.target as HTMLInputElement).name;
     if (name === 'type' || name === 'poleFalling') { onTypeChange(); setFieldError(name, ''); scheduleDup(); }
-    if (name === 'consent') setFieldError('consent', '');
-    if (['name', 'phone', 'email'].includes(name)) toggleConsent();
   });
 
   // ---------- Шаг 2: где ----------
@@ -306,11 +291,6 @@ function init(form: HTMLFormElement) {
   const counter = $('[data-counter]')!;
   comment.addEventListener('input', () => (counter.textContent = `${comment.value.length} / 500`));
 
-  // ---------- Шаг 4: контакты ----------
-  const hasContact = () => Boolean(val('name') || val('phone') || val('email'));
-  function toggleConsent() { $('[data-consent]')!.hidden = !hasContact(); }
-  ['name', 'phone', 'email'].forEach((n) => (form.elements.namedItem(n) as HTMLInputElement).addEventListener('input', toggleConsent));
-
   const COUNT: Record<string, string> = { one: 'один фонарь', several: 'несколько подряд', street: 'вся улица' };
   function renderSummary() {
     const type = val('type') as FaultId;
@@ -356,9 +336,6 @@ function init(form: HTMLFormElement) {
       body.set('lon', String(d.lon));
     }
     if (d.comment) body.set('comment', d.comment);
-    if (d.contact?.name) body.set('name', d.contact.name);
-    if (d.contact?.phone) body.set('phone', d.contact.phone);
-    if (d.contact?.email) body.set('email', d.contact.email);
     body.set('form_token', formToken);
     const trap = form.elements.namedItem('ks_hp');
     body.set('ks_hp', trap instanceof HTMLInputElement ? trap.value : '');
@@ -380,7 +357,6 @@ function init(form: HTMLFormElement) {
       term: data.term as string,
       repeat: Boolean(data.repeat),
       appeal: Number(data.appeal) || 0,
-      telegramUrl: typeof data.telegram_url === 'string' ? data.telegram_url : '',
     };
   };
   let submitting = false;
@@ -388,8 +364,8 @@ function init(form: HTMLFormElement) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (submitting) return;
-    const errs = validate(4);
-    showErrors(4, errs);
+    const errs = validate(total);
+    showErrors(total, errs);
     if (errs.length) return;
     const type = val('type') as FaultId;
     const d: TicketDraft = {
@@ -402,7 +378,6 @@ function init(form: HTMLFormElement) {
       lon: state.lon,
       comment: val('comment'),
       photos: state.photos,
-      contact: hasContact() ? { name: val('name'), phone: val('phone'), email: val('email') } : undefined,
     };
 
     // Состояние отправки: кнопка блокируется сразу, надпись «Отправляем…» — только если ждать дольше 300 мс
@@ -453,15 +428,7 @@ function init(form: HTMLFormElement) {
     const termLine = $('[data-done-term]');
     if (termLine) termLine.hidden = true;
     $('[data-done-alarm]')!.hidden = !t.emergency;
-    $('[data-done-sms]')!.hidden = !d.contact?.phone;
-    $('[data-done-nosms]')!.hidden = Boolean(d.contact?.phone);
     ($('[data-done-link]') as HTMLAnchorElement).href = ticketUrl(t);
-    const telegram = $('[data-done-telegram]');
-    const telegramLink = $('[data-done-telegram-link]') as HTMLAnchorElement | null;
-    if (telegram && telegramLink) {
-      telegram.hidden = !t.telegramUrl;
-      if (t.telegramUrl) telegramLink.href = t.telegramUrl;
-    }
     done.hidden = false;
     $<HTMLElement>('#done-title')?.focus();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -475,7 +442,7 @@ function init(form: HTMLFormElement) {
   });
 
   // ---------- Черновик ----------
-  const FIELDS = ['type', 'poleFalling', 'count', 'address', 'pole', 'comment', 'name', 'phone', 'email'];
+  const FIELDS = ['type', 'poleFalling', 'count', 'address', 'pole', 'comment'];
   let saveTimer = 0;
   function saveDraft() {
     clearTimeout(saveTimer);
@@ -512,7 +479,6 @@ function init(form: HTMLFormElement) {
     }
   }
   onTypeChange();
-  toggleConsent();
   if (startStep > 1 && validate(1).length) startStep = 1;
   show(startStep, false);
 }

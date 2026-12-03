@@ -1,0 +1,205 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "printing/_macros.html" import status, printer_meta %}
+
+{% block title %}Принтеры — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header("Принтеры", "По этажам и кабинетам", "grid-3x3-gap") %}
+{% if manage %}
+<button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#printFloorModal"><i class="bi bi-building-add"></i> Этаж</button>
+<button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#printRoomModal"{% if not floors %} disabled title="Сначала добавьте этаж"{% endif %}><i class="bi bi-door-open"></i> Кабинет</button>
+<a class="btn btn-primary" href="{{ url_for('printing.printer_new') }}"><i class="bi bi-plus-lg"></i> Принтер</a>
+{% endif %}
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="print-page" id="printCatalog">
+    {% if manage and not gateways_exist %}
+    <div class="print-banner">
+        <i class="bi bi-hdd-network"></i>
+        <div>
+            <strong>Шлюз печати не подключён.</strong>
+            Без него «Опора» не достанет до принтеров офисной сети: сервер находится в интернете, а принтеры — внутри.
+            <a href="{{ url_for('printing.gateways') }}">Подключить шлюз</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if total %}
+    <div class="print-filters card">
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="printSearch">Поиск</label>
+                    <input class="form-control" id="printSearch" type="search" placeholder="Название, модель, этаж, кабинет" data-print-search>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="printFilterFloor">Этаж</label>
+                    <select class="form-select" id="printFilterFloor" data-print-filter="floor">
+                        <option value="">Все</option>
+                        {% for floor in floors %}<option value="{{ floor.id }}">{{ floor.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="printFilterColor">Цветность</label>
+                    <select class="form-select" id="printFilterColor" data-print-filter="color">
+                        <option value="">Любая</option><option value="color">Цветные</option><option value="mono">Ч/б</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="printFilterState">Доступность</label>
+                    <select class="form-select" id="printFilterState" data-print-filter="state">
+                        <option value="">Любая</option><option value="ready">Готовы</option><option value="problem">С проблемами</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="printFilterDuplex">Возможности</label>
+                    <select class="form-select" id="printFilterDuplex" data-print-filter="duplex">
+                        <option value="">Все</option><option value="1">Двусторонняя</option><option value="A3">Формат A3</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if not floors and not total %}
+    <div class="print-empty">
+        <i class="bi bi-building"></i>
+        <h2>Каталог пуст</h2>
+        {% if manage %}
+        <p>Добавьте этажи и кабинеты, затем принтеры. Можно начать и с принтера — расположение укажете позже.</p>
+        <div class="print-empty__actions">
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#printFloorModal">Добавить этаж</button>
+            <a class="btn btn-outline-primary" href="{{ url_for('printing.printer_new') }}">Добавить принтер</a>
+        </div>
+        {% else %}
+        <p>Администратор ещё не добавил принтеры.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="print-empty d-none" data-print-nothing>
+        <i class="bi bi-search"></i>
+        <h2>Ничего не найдено</h2>
+        <p>Измените поиск или фильтры.</p>
+    </div>
+
+    {% for block in grouped %}
+    <section class="print-floor" data-print-floor="{{ block.floor.id }}">
+        <header class="print-floor__head">
+            <h2>{{ block.floor.name }}</h2>
+            {% if manage %}
+            <div class="print-floor__tools">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-print-edit-floor data-id="{{ block.floor.id }}" data-name="{{ block.floor.name }}" data-sort="{{ block.floor.sort_order }}" title="Переименовать этаж"><i class="bi bi-pencil"></i></button>
+                <form method="post" action="{{ url_for('printing.floor_delete', floor_id=block.floor.id) }}" data-confirm="Удалить этаж «{{ block.floor.name }}»?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="Удалить этаж"><i class="bi bi-trash"></i></button>
+                </form>
+            </div>
+            {% endif %}
+        </header>
+        {% if not block.rooms %}
+        <p class="print-muted">{% if manage %}На этаже нет кабинетов — добавьте кабинет.{% else %}Кабинетов нет.{% endif %}</p>
+        {% endif %}
+        {% for entry in block.rooms %}
+        <div class="print-room" data-print-room>
+            <div class="print-room__head">
+                <h3><i class="bi bi-door-closed"></i> {{ entry.room.name }}</h3>
+                {% if manage %}
+                <div class="print-floor__tools">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-print-edit-room data-id="{{ entry.room.id }}" data-floor="{{ block.floor.id }}" data-name="{{ entry.room.name }}" data-sort="{{ entry.room.sort_order }}" title="Изменить кабинет"><i class="bi bi-pencil"></i></button>
+                    <form method="post" action="{{ url_for('printing.room_delete', room_id=entry.room.id) }}" data-confirm="Удалить кабинет «{{ entry.room.name }}»?">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Удалить кабинет"><i class="bi bi-trash"></i></button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+            {% if entry.printers %}
+            <div class="print-printers">
+                {% for card in entry.printers %}{% include "printing/_printer_card.html" %}{% endfor %}
+            </div>
+            {% else %}
+            <p class="print-muted">Принтеров нет.</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </section>
+    {% endfor %}
+
+    {% if unplaced %}
+    <section class="print-floor" data-print-floor="">
+        <header class="print-floor__head"><h2>Без расположения</h2></header>
+        <div class="print-room" data-print-room>
+            <div class="print-printers">
+                {% for card in unplaced %}{% include "printing/_printer_card.html" %}{% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+</div>
+
+{% if manage %}
+<div class="modal fade" id="printFloorModal" tabindex="-1" aria-labelledby="printFloorModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ url_for('printing.floor_save') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="floor_id" value="">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="printFloorModalLabel">Этаж</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="printFloorName">Название</label>
+                <input class="form-control" id="printFloorName" name="name" required maxlength="100" placeholder="1 этаж">
+                <label class="form-label mt-3" for="printFloorSort">Порядок</label>
+                <input class="form-control" id="printFloorSort" name="sort_order" type="number" value="{{ floors|length + 1 }}">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="printRoomModal" tabindex="-1" aria-labelledby="printRoomModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ url_for('printing.room_save') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="room_id" value="">
+            <div class="modal-header">
+                <h2 class="modal-title h5" id="printRoomModalLabel">Кабинет</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="printRoomFloor">Этаж</label>
+                <select class="form-select" id="printRoomFloor" name="floor_id" required>
+                    {% for floor in floors %}<option value="{{ floor.id }}">{{ floor.name }}</option>{% endfor %}
+                </select>
+                <label class="form-label mt-3" for="printRoomName">Кабинет</label>
+                <input class="form-control" id="printRoomName" name="name" required maxlength="100" placeholder="Кабинет 214">
+                <label class="form-label mt-3" for="printRoomSort">Порядок</label>
+                <input class="form-control" id="printRoomSort" name="sort_order" type="number" value="0">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

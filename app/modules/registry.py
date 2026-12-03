@@ -33,6 +33,7 @@ from app.modules.tasks import tasks_bp
 from app.modules.wallpapers import wallpapers_bp
 from app.modules.audit import audit_bp
 from app.modules.devices import devices_bp
+from app.modules.printing import print_bp, print_gateway_api_bp
 
 # Список всех модулей системы.
 ALL_BLUEPRINTS = [
@@ -67,6 +68,8 @@ ALL_BLUEPRINTS = [
     audit_bp,
     reports_bp,
     devices_bp,
+    print_bp,
+    print_gateway_api_bp,
 ]
 
 

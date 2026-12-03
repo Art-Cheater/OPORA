@@ -1,0 +1,180 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "printing/_macros.html" import status, job_row %}
+
+{% block title %}Печать — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header("Печать", "Выберите документ и принтер — настраивать принтер на своём устройстве не нужно", "printer") %}
+{% if can_manage_printers %}
+<a class="btn btn-outline-primary" href="{{ url_for('printing.printers') }}"><i class="bi bi-grid-3x3-gap"></i> Принтеры</a>
+{% endif %}
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="print-page" id="printSubmit"
+     data-upload-url="{{ url_for('printing.upload_file') }}"
+     data-file-url="{{ url_for('printing.file_status', file_id='00000000-0000-0000-0000-000000000000') }}"
+     data-doc-url="{{ url_for('printing.file_from_document', attachment_id='00000000-0000-0000-0000-000000000000') }}"
+     data-job-url="{{ url_for('printing.create_job') }}"
+     data-preselect-doc="{{ preselect_doc or '' }}">
+
+    {% if not printers %}
+    <div class="print-empty">
+        <i class="bi bi-printer"></i>
+        <h2>Принтеров пока нет</h2>
+        {% if can_manage_printers %}
+        <p>{% if not has_any_gateway %}Сначала подключите шлюз печати в офисе, затем добавьте принтеры.{% else %}Добавьте принтер и укажите, на каком этаже и в каком кабинете он стоит.{% endif %}</p>
+        <div class="print-empty__actions">
+            {% if can_manage_gateways and not has_any_gateway %}<a class="btn btn-primary" href="{{ url_for('printing.gateways') }}">Подключить шлюз</a>{% endif %}
+            <a class="btn {% if has_any_gateway %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{{ url_for('printing.printer_new') }}">Добавить принтер</a>
+        </div>
+        {% else %}
+        <p>Администратор ещё не добавил принтеры в «Опору».</p>
+        {% endif %}
+    </div>
+    {% elif not can_submit %}
+    <div class="print-empty">
+        <i class="bi bi-lock"></i>
+        <h2>Отправка на печать недоступна</h2>
+        <p>Вы можете смотреть каталог принтеров. Чтобы печатать, попросите администратора выдать право «Печать: отправка документов».</p>
+        <a class="btn btn-primary" href="{{ url_for('printing.printers') }}">Каталог принтеров</a>
+    </div>
+    {% else %}
+    <div class="print-grid">
+        <section class="card print-step" data-step="file">
+            <div class="card-header"><span class="print-step__num">1</span>Документ</div>
+            <div class="card-body">
+                <label class="print-drop" data-print-drop>
+                    <input type="file" class="visually-hidden" data-print-file
+                           accept=".pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png,text/plain">
+                    <i class="bi bi-cloud-arrow-up"></i>
+                    <strong>Выберите файл или перетащите сюда</strong>
+                    <span>{{ extensions }} · до {{ max_mb }} МБ</span>
+                </label>
+                {% if personal_docs %}
+                <div class="print-docs">
+                    <label class="form-label" for="printPersonalDoc">или из личных документов</label>
+                    <select class="form-select" id="printPersonalDoc" data-print-doc>
+                        <option value="">Выберите документ…</option>
+                        {% for doc in personal_docs %}
+                        <option value="{{ doc.id }}"{% if preselect_doc == doc.id|string %} selected{% endif %}>{{ doc.file_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Документ не копируется — печатается тот же файл.</div>
+                </div>
+                {% endif %}
+                <div class="print-file d-none" data-print-file-card>
+                    <i class="bi bi-file-earmark-text print-file__icon"></i>
+                    <div class="print-file__body">
+                        <div class="print-file__name" data-print-file-name></div>
+                        <div class="print-file__state" data-print-file-state role="status" aria-live="polite"></div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-print-file-reset>Другой файл</button>
+                </div>
+                <div class="print-preview d-none" data-print-preview>
+                    <iframe title="Предварительный просмотр" data-print-preview-frame></iframe>
+                    <a class="print-preview__open" data-print-preview-link target="_blank" rel="noopener">Открыть PDF в новой вкладке</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="card print-step" data-step="settings">
+            <div class="card-header"><span class="print-step__num">2</span>Принтер и параметры</div>
+            <div class="card-body">
+                <form data-print-form novalidate>
+                    <div class="mb-3">
+                        <label class="form-label" for="printPrinter">Принтер</label>
+                        <select class="form-select" id="printPrinter" name="printer_id" required data-print-printer>
+                            <option value="">Выберите принтер…</option>
+                            {% for floor in floors %}
+                            {% set floor_printers = printers|selectattr('floor_id', 'equalto', floor.id|string)|list %}
+                            {% if floor_printers %}
+                            <optgroup label="{{ floor.name }}">
+                                {% for p in floor_printers %}
+                                <option value="{{ p.id }}" data-sizes="{{ p.paper_sizes|join(',') }}" data-duplex="{{ '1' if p.duplex else '' }}" data-status="{{ p.status }}" data-status-label="{{ p.status_label }}" data-status-detail="{{ p.status_detail }}" data-location="{{ p.location }}">{{ p.name }} — {{ p.location.split(', ')[-1] }}</option>
+                                {% endfor %}
+                            </optgroup>
+                            {% endif %}
+                            {% endfor %}
+                            {% set unplaced = printers|selectattr('floor_id', 'equalto', '')|list %}
+                            {% if unplaced %}
+                            <optgroup label="Без расположения">
+                                {% for p in unplaced %}
+                                <option value="{{ p.id }}" data-sizes="{{ p.paper_sizes|join(',') }}" data-duplex="{{ '1' if p.duplex else '' }}" data-status="{{ p.status }}" data-status-label="{{ p.status_label }}" data-status-detail="{{ p.status_detail }}" data-location="{{ p.location }}">{{ p.name }}</option>
+                                {% endfor %}
+                            </optgroup>
+                            {% endif %}
+                        </select>
+                        <div class="print-printer-state d-none" data-print-printer-state></div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label" for="printCopies">Копии</label>
+                            <input class="form-control" id="printCopies" type="number" name="copies" min="1" max="50" value="1" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="printRanges">Страницы</label>
+                            <input class="form-control" id="printRanges" name="page_ranges" placeholder="все" inputmode="numeric" pattern="[0-9,\- ]*">
+                        </div>
+                        <div class="col-12 d-none" data-print-media-wrap>
+                            <label class="form-label" for="printMedia">Формат бумаги</label>
+                            <select class="form-select" id="printMedia" name="media" data-print-media></select>
+                        </div>
+                        <div class="col-12 d-none" data-print-sides-wrap>
+                            <label class="form-label" for="printSides">Стороны</label>
+                            <select class="form-select" id="printSides" name="sides">
+                                {% for code, label in sides.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <p class="print-note">Цвет печати определяется принтером: для чёрно-белой печати выберите чёрно-белый принтер.</p>
+                    <div class="print-error d-none" data-print-error role="alert"></div>
+                    <button type="submit" class="btn btn-primary w-100" data-print-submit disabled>
+                        <i class="bi bi-printer"></i> Напечатать
+                    </button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <section class="card print-result d-none" data-print-result>
+        <div class="card-header"><span class="print-step__num">3</span>Задание</div>
+        <div class="card-body">
+            <div data-print-result-body></div>
+            <div class="print-decision d-none" data-print-decision>
+                <p><strong>Сохранить загруженный документ в «Личных документах»?</strong></p>
+                <div class="print-decision__actions">
+                    <button type="button" class="btn btn-primary" data-print-save>Сохранить в личные документы</button>
+                    <button type="button" class="btn btn-outline-secondary" data-print-discard>Удалить загруженный файл</button>
+                </div>
+                <p class="print-note">Если не ответить, файл удалится автоматически через сутки.</p>
+            </div>
+        </div>
+    </section>
+
+    {% if recent_jobs %}
+    <section class="card mt-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Мои последние задания</span>
+            <a class="small" href="{{ url_for('printing.jobs') }}">Вся очередь</a>
+        </div>
+        <div class="card-body print-jobs">
+            {% for card in recent_jobs %}{{ job_row(card) }}{% endfor %}
+        </div>
+    </section>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

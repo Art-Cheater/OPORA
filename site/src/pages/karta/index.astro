@@ -4,14 +4,14 @@ import PageHero from '../../components/PageHero.astro';
 import Icon from '../../components/Icon.astro';
 ---
 
-<Base title="Где не горит уличный свет" description="Где в Кирове сейчас не горит уличный свет: карта открытых заявок Кировсвета, только адрес и статус.">
+<Base title="Где не горит уличный свет" description="Где в Кирове сейчас не горит уличный свет: карта открытых заявок Кировсвета, только адрес и статус." noindex>
   <h1 class="visually-hidden karta__h1-phone">Где сейчас нет света</h1>
   <div class="karta__hero">
     <PageHero
       compact
       eyebrow="Карта работ"
       title="Где сейчас нет света"
-      lead="Невыполненные заявки из службы. На карте только адрес и статус — имя, телефон и текст обращения не публикуются."
+      lead="Невыполненные заявки из службы. На карте только адрес и статус. Имя, телефон и почту с сайта не собираем."
     />
   </div>
 
@@ -83,7 +83,7 @@ import Icon from '../../components/Icon.astro';
     const items = await loadPublicRequests();
     const points = items.filter((item) => item.lat != null && item.lon != null);
     note.textContent = points.length === items.length
-      ? `Открытых заявок: ${items.length}. Контакты заявителей на карту не попадают.`
+      ? `Открытых заявок: ${items.length}. На карте только адрес и статус.`
       : `Открытых заявок: ${items.length}. На карте ${points.length}: у остальных ещё нет точки.`;
 
     const placed: { marker: Marker; group: MarkerClusterGroup; at: LatLngTuple }[] = [];

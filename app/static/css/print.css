@@ -1,0 +1,239 @@
+/* Опора — Print Hub. Только токены темы: работает в светлой и тёмной. */
+
+.print-page { display: flex; flex-direction: column; gap: 1.25rem; }
+.print-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.print-page .card { margin: 0; }
+.print-step .card-header { display: flex; align-items: center; gap: 0.6rem; }
+.print-step__num {
+    display: inline-grid; place-items: center;
+    width: 1.6rem; height: 1.6rem; border-radius: 50%;
+    background: var(--opora-btn-bg); color: var(--opora-btn-text);
+    font-size: 0.8rem; font-weight: 700; flex: 0 0 auto;
+}
+.print-note { margin: 0.75rem 0 0; color: var(--opora-text-muted); font-size: 0.8125rem; }
+.print-muted { color: var(--opora-text-muted); font-size: 0.875rem; margin: 0.25rem 0 0; }
+.print-ok { color: var(--status-done, #1f9d55); margin: 0; }
+.print-error { color: var(--status-not-ready, #c0392b); margin: 0.75rem 0; font-size: 0.875rem; }
+.print-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.print-actions form { margin: 0; }
+
+/* Статусы: точка + подпись */
+.print-status {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    padding: 0.2rem 0.65rem; border-radius: 999px;
+    font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+    background: var(--opora-inner); color: var(--opora-text-muted);
+}
+.print-status__dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.print-status--ok { background: var(--status-done-bg, #e7f6ec); color: var(--status-done, #1f9d55); }
+.print-status--warn { background: var(--status-in-progress-bg, #fff4e0); color: var(--status-in-progress, #b26a00); }
+.print-status--bad { background: var(--status-not-ready-bg, #fdecea); color: var(--status-not-ready, #c0392b); }
+
+/* Загрузка */
+.print-drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem;
+    min-height: 168px; padding: 1.25rem; text-align: center; cursor: pointer;
+    border: 1.5px dashed var(--opora-input-border); border-radius: var(--opora-radius);
+    background: var(--opora-inner); color: var(--opora-text-muted);
+    transition: border-color 0.15s, background 0.15s;
+}
+.print-drop i { font-size: 2rem; color: var(--opora-text); }
+.print-drop strong { color: var(--opora-text); }
+.print-drop span { font-size: 0.8125rem; }
+.print-drop:hover, .print-drop.is-over { border-color: var(--opora-text); }
+.print-drop:focus-within { outline: 2px solid var(--opora-text); outline-offset: 2px; }
+.print-docs { margin-top: 1rem; }
+.print-file {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 0.85rem 1rem; border-radius: var(--opora-radius); background: var(--opora-inner);
+}
+.print-file__icon { font-size: 1.5rem; }
+.print-file__body { flex: 1 1 auto; min-width: 0; }
+.print-file__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.print-file__state { font-size: 0.8125rem; color: var(--opora-text-muted); }
+.print-preview { margin-top: 1rem; }
+.print-preview iframe {
+    width: 100%; height: 420px; border: 0; border-radius: var(--opora-radius);
+    background: var(--opora-inner);
+}
+.print-preview__open { display: inline-block; margin-top: 0.5rem; font-size: 0.8125rem; }
+.print-printer-state { margin-top: 0.5rem; font-size: 0.8125rem; color: var(--opora-text-muted); }
+
+/* Результат и решение о файле */
+.print-result__head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.print-decision {
+    margin-top: 1rem; padding: 1rem; border-radius: var(--opora-radius);
+    background: var(--opora-inner);
+}
+.print-decision p { margin: 0 0 0.75rem; }
+.print-decision__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.print-state-detail { color: var(--opora-text-muted); margin: 0.5rem 0 0.75rem; }
+
+/* Список заданий */
+.print-jobs { display: flex; flex-direction: column; gap: 0; padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.print-job {
+    display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start;
+    padding: 0.85rem 0; border-bottom: 1px solid var(--opora-border-light);
+}
+.print-job:last-child { border-bottom: 0; }
+.print-job__main { min-width: 0; }
+.print-job__title { font-weight: 600; color: var(--opora-text); text-decoration: none; overflow-wrap: anywhere; }
+.print-job__title:hover { text-decoration: underline; }
+.print-job__meta { font-size: 0.8125rem; color: var(--opora-text-muted); margin-top: 0.15rem; }
+.print-job__hint { font-size: 0.8125rem; color: var(--opora-text-muted); margin-top: 0.25rem; }
+.print-job__side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; flex: 0 0 auto; }
+.print-job__actions { display: flex; gap: 0.4rem; }
+
+/* Каталог */
+.print-filters .card-body { padding: 1rem 1.1rem; }
+.print-floor { display: flex; flex-direction: column; gap: 0.75rem; }
+.print-floor__head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.print-floor__head h2 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+.print-floor__tools { display: flex; gap: 0.35rem; }
+.print-floor__tools form { margin: 0; }
+.print-room {
+    padding: 1rem 1.1rem; border-radius: var(--opora-radius-lg);
+    background: var(--opora-card); box-shadow: var(--opora-shadow-tile);
+}
+.print-room__head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.print-room__head h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; }
+.print-printers { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.75rem; }
+.print-printer {
+    display: flex; flex-direction: column; gap: 0.2rem;
+    padding: 0.9rem 1rem; border-radius: var(--opora-radius);
+    background: var(--opora-inner); color: var(--opora-text); text-decoration: none;
+    border: 1px solid transparent; transition: border-color 0.15s, transform 0.15s;
+}
+.print-printer:hover { border-color: var(--opora-input-border); color: var(--opora-text); }
+.print-printer.is-off { opacity: 0.6; }
+.print-printer__top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; }
+.print-printer__icon { font-size: 1.35rem; }
+.print-printer__name { font-weight: 600; }
+.print-printer__model, .print-printer__where { font-size: 0.8125rem; color: var(--opora-text-muted); }
+.print-printer__meta { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.5rem; }
+.print-chip {
+    display: inline-flex; align-items: center; gap: 0.25rem;
+    padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem;
+    background: var(--opora-card); color: var(--opora-text);
+}
+.print-chip--muted { color: var(--opora-text-faint); }
+.print-props { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 0.45rem 1rem; margin: 0 0 0.75rem; }
+.print-props dt { color: var(--opora-text-muted); font-weight: 500; font-size: 0.8125rem; }
+.print-props dd { margin: 0; overflow-wrap: anywhere; }
+.print-detected {
+    margin-top: 1rem; padding: 1rem; border-radius: var(--opora-radius); background: var(--opora-inner);
+}
+.print-detected h3 { font-size: 0.875rem; font-weight: 600; margin: 0 0 0.5rem; }
+.print-detected dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0 0 0.75rem; font-size: 0.875rem; }
+.print-detected dt { color: var(--opora-text-muted); font-weight: 500; }
+.print-detected dd { margin: 0; }
+
+/* Форма принтера */
+.print-form { max-width: 920px; }
+.print-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; }
+.print-type {
+    position: relative; display: flex; flex-direction: column; gap: 0.3rem;
+    padding: 0.9rem 1rem; border-radius: var(--opora-radius); cursor: pointer;
+    background: var(--opora-inner); border: 1.5px solid transparent;
+}
+.print-type input { position: absolute; opacity: 0; pointer-events: none; }
+.print-type:has(input:checked) { border-color: var(--opora-text); background: var(--opora-card); }
+.print-type:has(input:focus-visible) { outline: 2px solid var(--opora-text); outline-offset: 2px; }
+.print-type__label { font-weight: 600; }
+.print-type__hint { font-size: 0.8125rem; color: var(--opora-text-muted); }
+.print-checks { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+.print-form__actions { display: flex; justify-content: flex-end; }
+
+/* Шлюзы и токен */
+.print-gateways { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1.25rem; }
+.print-gateway__name { font-weight: 600; }
+.print-token { border: 1.5px solid var(--opora-text) !important; }
+.print-copy {
+    display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem;
+    border-radius: var(--opora-radius-sm); background: var(--opora-inner);
+}
+.print-copy code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--opora-text); font-size: 0.8125rem; }
+
+/* Пустые состояния и баннеры */
+.print-empty {
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.5rem;
+    padding: 2.5rem 1.25rem; border-radius: var(--opora-radius-lg);
+    background: var(--opora-card); box-shadow: var(--opora-shadow-tile);
+}
+.print-empty--inline { box-shadow: none; padding: 1.5rem 0.5rem; }
+.print-empty > i { font-size: 2.25rem; color: var(--opora-text-muted); }
+.print-empty h2 { font-size: 1.15rem; font-weight: 600; margin: 0; }
+.print-empty p { color: var(--opora-text-muted); max-width: 560px; margin: 0; }
+.print-empty__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 0.5rem; }
+.print-banner {
+    display: flex; gap: 0.75rem; align-items: flex-start;
+    padding: 0.9rem 1.1rem; border-radius: var(--opora-radius);
+    background: var(--opora-inner); color: var(--opora-text);
+}
+.print-banner > i { font-size: 1.25rem; }
+.print-banner--warn { background: var(--status-in-progress-bg, #fff4e0); }
+.print-timeline { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.875rem; }
+.print-timeline__time { color: var(--opora-text-muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 991.98px) {
+    .print-grid { grid-template-columns: 1fr; }
+    .print-preview iframe { height: 320px; }
+}
+@media (max-width: 575.98px) {
+    .print-job { flex-direction: column; }
+    .print-job__side { align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
+    .print-props { grid-template-columns: 1fr; gap: 0.1rem; }
+    .print-props dd { margin-bottom: 0.5rem; }
+    .print-gateways { grid-template-columns: 1fr; }
+    .print-printers { grid-template-columns: 1fr; }
+    .print-job__actions .btn, .print-actions .btn, .print-decision__actions .btn { min-height: 44px; }
+}
+
+/* Диагностика: отдельные строки состояния */
+.print-diag { display: grid; grid-template-columns: minmax(140px, auto) 1fr; gap: 0.45rem 1rem; margin: 0.5rem 0 1rem; font-size: 0.875rem; }
+.print-diag dt { color: var(--opora-text-muted); font-weight: 500; }
+.print-diag dd { margin: 0; overflow-wrap: anywhere; }
+.print-diag__error { margin-top: 0.2rem; color: var(--status-not-ready, #c0392b); font-size: 0.8125rem; }
+.print-muted-inline { color: var(--opora-text-muted); font-size: 0.8125rem; }
+.print-checks { margin-top: 1rem; padding: 0.85rem 1rem; border-radius: var(--opora-radius); background: var(--opora-inner); }
+.print-checks__head { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.5rem; }
+.print-checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.print-check { display: grid; grid-template-columns: 9.5rem 11rem 1fr; gap: 0.5rem; font-size: 0.8125rem; align-items: baseline; }
+.print-check__status { font-weight: 600; }
+.print-check--ok .print-check__status { color: var(--status-done, #1f9d55); }
+.print-check--error .print-check__status { color: var(--status-not-ready, #c0392b); }
+.print-check--timeout .print-check__status { color: var(--status-in-progress, #b26a00); }
+.print-check--unknown .print-check__status { color: var(--opora-text-muted); }
+.print-check__msg { color: var(--opora-text-muted); overflow-wrap: anywhere; }
+
+/* Этапы задания */
+.print-stages { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.25rem 0 0.75rem; padding: 0; }
+.print-stage {
+    padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem;
+    background: var(--opora-inner); color: var(--opora-text-faint);
+}
+.print-stage.is-done { color: var(--opora-text); }
+.print-stage.is-current { background: var(--opora-btn-bg); color: var(--opora-btn-text); }
+.print-stage--ok { background: var(--status-done-bg, #e7f6ec); color: var(--status-done, #1f9d55); }
+.print-stage--warn { background: var(--status-in-progress-bg, #fff4e0); color: var(--status-in-progress, #b26a00); }
+.print-stage--bad { background: var(--status-not-ready-bg, #fdecea); color: var(--status-not-ready, #c0392b); }
+
+/* Журналы */
+.print-logs__controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: flex-end; margin-bottom: 0.75rem; }
+.print-logs__controls fieldset { margin: 0; }
+.print-logs__controls legend { font-size: 0.75rem; color: var(--opora-text-muted); margin-bottom: 0.2rem; float: none; width: auto; }
+.print-logs__row { display: flex; gap: 0.5rem; align-items: center; }
+.print-logs__row .form-select { width: auto; }
+.print-logs__state { font-size: 0.8125rem; color: var(--opora-text-muted); margin-bottom: 0.5rem; }
+.print-logs__source { font-size: 0.875rem; font-weight: 600; margin: 1rem 0 0.4rem; }
+.print-logs__table { display: flex; flex-direction: column; border-radius: var(--opora-radius-sm); background: var(--opora-inner); }
+.print-log { display: grid; grid-template-columns: 12.5rem 6.5rem 1fr; gap: 0.5rem; padding: 0.35rem 0.6rem; font-size: 0.8125rem; border-bottom: 1px solid var(--opora-border-light); }
+.print-log:last-child { border-bottom: 0; }
+.print-log__ts { font-variant-numeric: tabular-nums; color: var(--opora-text-muted); }
+.print-log__msg { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+    .print-check { grid-template-columns: 1fr; gap: 0; }
+    .print-log { grid-template-columns: 1fr; }
+    .print-diag { grid-template-columns: 1fr; gap: 0.1rem; }
+    .print-diag dd { margin-bottom: 0.5rem; }
+}

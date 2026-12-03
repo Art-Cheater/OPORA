@@ -6,7 +6,7 @@ import { CONTACTS, FAULTS, STREETS } from '../../data/site';
 import poleNumber from '../../assets/img/pole-number.jpg';
 
 const d = CONTACTS.dispatcher;
-const STEPS = ['Что случилось', 'Где', 'Фото', 'Контакты'];
+const STEPS = ['Что случилось', 'Где', 'Фото'];
 ---
 
 <Base
@@ -36,7 +36,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
             </li>
           ))}
         </ol>
-        <p class="progress__text" aria-live="polite" data-step-text>Шаг 1 из 4 · Что случилось?</p>
+        <p class="progress__text" aria-live="polite" data-step-text>Шаг 1 из 3 · Что случилось?</p>
 
         <div class="notice draft-note" data-draft-note hidden>
           <Icon name="refresh" />
@@ -166,46 +166,12 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
               <textarea class="textarea" id="comment" name="comment" maxlength="500" placeholder="Например: не горит с понедельника, темно у пешеходного перехода"></textarea>
               <span class="hint num" data-counter>0 / 500</span>
             </div>
-            <div class="step__nav">
-              <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> <span class="step__back">Назад</span></button>
-              <button class="btn btn--night btn--lg" type="button" data-next>Далее <Icon name="arrow-right" /></button>
-            </div>
-          </fieldset>
-
-          <!-- Шаг 4 -->
-          <fieldset class="step" data-step="4" hidden>
-            <legend><h2 class="step__title" tabindex="-1">Контакты</h2></legend>
-            <p class="step__intro">Оставьте, если хотите получить СМС о ремонте. Можно пропустить.</p>
-            <div class="contacts">
-              <div class="field">
-                <label for="name">Имя</label>
-                <input class="input" type="text" id="name" name="name" autocomplete="given-name" />
-              </div>
-              <div class="field">
-                <label for="phone">Телефон</label>
-                <input class="input num" id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+7 900 000-00-00" aria-describedby="phone-error" data-field="phone" />
-                <p class="error-text" id="phone-error" role="alert" hidden></p>
-              </div>
-              <div class="field">
-                <label for="email">Email</label>
-                <input class="input" id="email" name="email" type="email" autocomplete="email" inputmode="email" aria-describedby="email-error" data-field="email" />
-                <p class="error-text" id="email-error" role="alert" hidden></p>
-              </div>
-            </div>
-            <div data-consent hidden>
-              <label class="consent">
-                <input type="checkbox" name="consent" aria-describedby="consent-error" data-field="consent" />
-                <span>Согласен на обработку персональных данных для работы с заявкой — <a href="/politika/" target="_blank">политика</a></span>
-              </label>
-              <p class="error-text" id="consent-error" role="alert" hidden></p>
-            </div>
-
             <div class="summary" data-summary></div>
             <div class="hp" aria-hidden="true">
               <label for="ks_hp">Не заполняйте это поле</label>
               <input id="ks_hp" name="ks_hp" type="text" tabindex="-1" autocomplete="off" />
             </div>
-            <p class="small muted captcha-note">Повтор по тому же месту записывается в уже открытую заявку. Слишком частые отправки с одного адреса отклоняются.</p>
+            <p class="small muted captcha-note">Имя, телефон и почту не спрашиваем и не сохраняем. Статус заявки смотрите по её номеру. Повтор по тому же месту записывается в уже открытую заявку.</p>
             <p class="error-text" data-error role="alert" hidden></p>
             <div class="step__nav">
               <button class="btn btn--lg" type="button" data-prev><Icon name="arrow-left" /> <span class="step__back">Назад</span></button>
@@ -228,16 +194,12 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
             <Icon name="alert" />
             <p>Заявка аварийная. Если опасность рядом с людьми — позвоните диспетчеру <a class="num" data-ks-phone="dispatcher" href={`tel:${d.tel}`}>{d.phone}</a>.</p>
           </div>
-          <p data-done-sms hidden>Номер сохранится у диспетчера вместе с телефоном. Статус можно проверить на сайте.</p>
-          <p data-done-nosms>Сохраните номер: по нему на сайте видно, принята заявка или уже в работе.</p>
+          <p data-done-nosms>Сохраните номер заявки. Только по нему на сайте видно, принята она или уже в работе.</p>
           <div class="done__actions">
             <a class="btn btn--night btn--lg" href="#" data-done-link><Icon name="search" /> Страница заявки</a>
             <a class="btn btn--lg" href="/soobshit/">Сообщить ещё об одном</a>
           </div>
-          <p data-done-telegram hidden>
-            <a class="btn btn--primary btn--lg" href="#" data-done-telegram-link target="_blank" rel="noopener noreferrer">Получать ответ в Telegram</a>
-          </p>
-          <p class="small muted">Заявка ушла диспетчеру. Фото и комментарий видны в карточке, на сайте по номеру — только статус и адрес.</p>
+          <p class="small muted">Заявка ушла диспетчеру. Имя, телефон и почта не сохраняются. На сайте по номеру видны статус, адрес и сообщения, которые служба опубликовала.</p>
         </section>
       </div>
     </div>
@@ -359,10 +321,6 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
     background: rgba(20, 33, 61, 0.85); color: #fff; display: grid; place-items: center;
   }
 
-  .contacts { display: grid; gap: 14px; }
-  @media (min-width: 760px) { .contacts { grid-template-columns: repeat(3, 1fr); } }
-  .consent { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; cursor: pointer; }
-  .consent input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--night); flex: none; }
   .summary { margin-top: 24px; }
   :global(.summary dl) { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; padding: 16px 18px; border-radius: var(--r-lg); background: var(--surface-2); }
   :global(.summary dt) { color: var(--muted); font-size: 0.9375rem; }
@@ -424,7 +382,7 @@ const STEPS = ['Что случилось', 'Где', 'Фото', 'Контак�
 
     .draft-note, [data-qr-note] { margin: 16px 0 0; }
     .step { padding-top: 22px; }
-    /* Название шага уже в тёмной панели («Шаг 1 из 4 · Что случилось?») — здесь оставляем его только для скринридера и фокуса */
+    /* Название шага уже в тёмной панели («Шаг 1 из 3 · Что случилось?») — здесь оставляем его только для скринридера и фокуса */
     .step legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
     .step__intro { margin-top: 0; }
     .step__title { font-size: 1.375rem; }

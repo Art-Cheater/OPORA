@@ -1249,6 +1249,34 @@ def add_comment(request_id: uuid.UUID):
     return redirect(url_for("requests.detail", request_id=req.id))
 
 
+@requests_bp.route("/<uuid:request_id>/comments/<uuid:comment_id>/publish", methods=["POST"])
+@login_required
+@permission_required(PERM_REQUESTS_EDIT)
+def publish_comment(request_id: uuid.UUID, comment_id: uuid.UUID):
+    req = RequestRepository.get_by_id(request_id)
+    if req is None:
+        if is_ajax():
+            return ajax_error("Заявка не найдена.", status=404)
+        flash("Заявка не найдена.", "danger")
+        return redirect(url_for("requests.index"))
+    try:
+        RequestService.publish_comment(req, comment_id, request.form.get("body", ""), current_user.id)
+    except NotFoundError as exc:
+        if is_ajax():
+            return ajax_error(str(exc), status=404)
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+    except ValidationError as exc:
+        if is_ajax():
+            return ajax_error(str(exc), status=422)
+        flash(str(exc), "danger")
+        return redirect(url_for("requests.detail", request_id=req.id))
+    if is_ajax():
+        return ajax_ok("Текст опубликован на сайте.")
+    flash("Текст опубликован на сайте.", "success")
+    return redirect(url_for("requests.detail", request_id=req.id))
+
+
 @requests_bp.route("/<uuid:request_id>/telegram", methods=["POST"])
 @login_required
 @any_permission_required(PERM_REQUESTS_EDIT, PERM_REQUESTS_DISPATCH)

@@ -1,0 +1,134 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "printing/_macros.html" import status, printer_meta, job_row %}
+
+{% block title %}{{ printer.name }} — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header(printer.name, card.location, "printer") %}
+{% if manage %}
+<a class="btn btn-outline-primary" href="{{ url_for('printing.printer_detail', printer_id=printer.id, edit=1) }}"><i class="bi bi-pencil"></i> Изменить</a>
+{% endif %}
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<div class="print-page" id="printPrinter"
+     data-state-url="{{ url_for('printing.printer_state', printer_id=printer.id) }}"
+     data-probe-url="{{ url_for('printing.printer_probe', printer_id=printer.id) }}"
+     data-test-url="{{ url_for('printing.printer_test', printer_id=printer.id) }}"
+     data-probe-pending="{{ '1' if probe_pending else '' }}">
+    <div class="print-grid">
+        <section class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Состояние и диагностика</span>
+                <span data-print-printer-status>{{ status(card.status_tone, card.status_label, card.status_detail) }}</span>
+            </div>
+            <div class="card-body">
+                <p class="print-state-detail" data-print-printer-detail>{{ card.status_detail }}</p>
+                {% set gw = diag.gateway %}
+                <dl class="print-diag">
+                    <dt>Шлюз</dt>
+                    <dd>{% if gw %}{{ status(gw.link_tone, gw.link_label) }} <span class="print-muted-inline">{{ ('последний контакт ' ~ gw.last_seen) if gw.last_seen else 'нет данных' }}</span>{% else %}не выбран{% endif %}</dd>
+                    <dt>Связь шлюза с «Опорой»</dt>
+                    <dd>{% if gw and gw.api_ok_at %}последний успешный обмен {{ gw.api_ok_at }}{% elif gw %}нет данных{% else %}—{% endif %}
+                        {% if gw and gw.api_error %}<div class="print-diag__error">Ошибка обмена{% if gw.api_error.status %} {{ gw.api_error.status }}{% endif %}: {{ gw.api_error.message }} · {{ gw.api_error.at }}{% if gw.api_error.stage %} · этап: {{ gw.api_error.stage }}{% endif %}</div>{% endif %}</dd>
+                    <dt>CUPS</dt>
+                    <dd>{% if gw and gw.cups_ok_at %}отвечал {{ gw.cups_ok_at }}{% elif gw %}нет данных{% else %}—{% endif %}
+                        {% if gw and gw.cups_error %}<div class="print-diag__error">{{ gw.cups_error.message }} · {{ gw.cups_error.at }}</div>{% endif %}</dd>
+                    {% if diag.queue %}<dt>Очередь</dt><dd><code>{{ diag.queue }}</code> · {{ card.status_label if card.status not in ('no_gateway','gateway_offline','gateway_unknown','unchecked','disabled') else 'нет свежих данных' }}{% if diag.checked_at %} <span class="print-muted-inline">проверено {{ diag.checked_at }}</span>{% endif %}</dd>{% endif %}
+                    <dt>Последнее задание</dt>
+                    <dd>{% if diag.last_job %}<a href="{{ diag.last_job.url }}">{{ diag.last_job.status_label }}</a>{% if diag.last_job.external_job_id %} · {{ diag.last_job.via }} № <code>{{ diag.last_job.external_job_id }}</code>{% endif %} <span class="print-muted-inline">{{ diag.last_job.created }}</span>{% if diag.last_job.error %}<div class="print-diag__error">{{ diag.last_job.error }}</div>{% endif %}{% else %}нет данных{% endif %}</dd>
+                </dl>
+
+                {% if manage %}
+                <div class="print-actions">
+                    <button type="button" class="btn btn-outline-primary" data-print-probe><i class="bi bi-arrow-repeat"></i> Проверить подключение</button>
+                    <button type="button" class="btn btn-primary" data-print-test
+                            data-confirm-text="Будет напечатана одна тестовая страница на «{{ printer.name }}»{% if printer.cups_queue %} через очередь CUPS {{ printer.cups_queue }}{% endif %}{% if printer.gateway %} (шлюз «{{ printer.gateway.name }}»){% endif %}. Продолжить?">
+                        <i class="bi bi-file-earmark-check"></i> Проверить печать
+                    </button>
+                </div>
+                <p class="print-note">«Проверить подключение» ничего не печатает и не меняет очередь.</p>
+                <div class="print-error d-none mt-3" data-print-printer-error role="alert"></div>
+                <div class="print-checks{% if not diag.checks %} d-none{% endif %}" data-print-checks>
+                    <div class="print-checks__head">Последняя проверка{% if diag.checked_at %} · {{ diag.checked_at }}{% endif %}</div>
+                    <ul data-print-checks-list>
+                        {% for check in diag.checks %}
+                        <li class="print-check print-check--{{ check.status }}"><span class="print-check__status">{{ check.status_label }}</span><span class="print-check__label">{{ check.label }}</span><span class="print-check__msg">{{ check.message }}{% if check.ms %} · {{ check.ms }} мс{% endif %}</span></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                <div class="print-test-result mt-3" data-print-test-result></div>
+                {% endif %}
+                {% if printer.detected and manage %}
+                <div class="print-detected">
+                    <h3>Обнаружено при проверке</h3>
+                    <dl>
+                        {% if printer.detected.make_and_model %}<dt>Модель</dt><dd>{{ printer.detected.make_and_model }}</dd>{% endif %}
+                        {% if printer.detected.color is not none %}<dt>Цвет</dt><dd>{{ 'есть' if printer.detected.color else 'нет' }}</dd>{% endif %}
+                        {% if printer.detected.duplex is not none %}<dt>Двусторонняя</dt><dd>{{ 'есть' if printer.detected.duplex else 'нет' }}</dd>{% endif %}
+                        {% if printer.detected.paper_sizes %}<dt>Форматы</dt><dd>{{ printer.detected.paper_sizes|join(', ') }}</dd>{% endif %}
+                        {% if printer.detected.pdf is not none %}<dt>Приём PDF</dt><dd>{{ 'да' if printer.detected.pdf else 'нет — нужна очередь CUPS с драйвером' }}</dd>{% endif %}
+                    </dl>
+                    <form method="post" action="{{ url_for('printing.printer_apply_detected', printer_id=printer.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Применить к настройкам</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-header">Устройство</div>
+            <div class="card-body">
+                <dl class="print-props">
+                    <dt>Модель</dt><dd>{{ card.model or '—' }}</dd>
+                    <dt>Расположение</dt><dd>{{ card.location }}</dd>
+                    <dt>Подключение</dt><dd>{{ card.connection }}</dd>
+                    {% if manage %}
+                    {% if printer.host %}<dt>Адрес</dt><dd><code>{{ 'ipps' if printer.use_tls else ('ipp' if printer.connection_type == 'network_ipp' else 'socket') }}://{{ printer.host }}:{{ printer.port }}{{ printer.resource_path or '' }}</code></dd>{% endif %}
+                    {% if printer.cups_queue %}<dt>Очередь CUPS</dt><dd><code>{{ printer.cups_queue }}</code></dd>{% endif %}
+                    <dt>Шлюз</dt><dd>{% if printer.gateway %}<a href="{{ url_for('printing.gateways') }}">{{ printer.gateway.name }}</a>{% else %}не выбран{% endif %}</dd>
+                    {% endif %}
+                    <dt>Возможности</dt><dd>{{ printer_meta(card) }}</dd>
+                    {% if printer.note and manage %}<dt>Примечание</dt><dd>{{ printer.note }}</dd>{% endif %}
+                </dl>
+                <p class="print-note">{{ connection_hint }}</p>
+                {% if manage %}
+                <div class="print-actions">
+                    <form method="post" action="{{ url_for('printing.printer_toggle', printer_id=printer.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-secondary">{{ 'Скрыть из каталога' if printer.is_active else 'Показывать сотрудникам' }}</button>
+                    </form>
+                    <form method="post" action="{{ url_for('printing.printer_delete', printer_id=printer.id) }}" data-confirm="Удалить принтер «{{ printer.name }}» из каталога? История заданий сохранится.">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-danger">Удалить</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <section class="card mt-4">
+        <div class="card-header">Очередь и история</div>
+        <div class="card-body print-jobs">
+            {% for row in jobs %}{{ job_row(row, show_owner=true) }}{% else %}
+            <p class="print-muted mb-0">Заданий пока не было.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

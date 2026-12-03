@@ -1,7 +1,7 @@
 {# Макросы предпросмотра и списка файлов #}
 
 {% macro file_thumb(item) %}
-{# item: name, mime, download_url, preview_url, delete_url?, created_at? #}
+{# item: name, mime, download_url, preview_url, delete_url?, created_at?, print_url? #}
 {% set mime = (item.mime or '')|lower %}
 {% set is_image = mime.startswith('image/') %}
 {% set is_pdf = mime == 'application/pdf' %}
@@ -53,6 +53,9 @@
             </button>
             {% endif %}
             <a href="{{ item.download_url }}" class="btn btn-sm btn-outline-primary" download>Скачать</a>
+            {% if item.print_url %}
+            <a href="{{ item.print_url }}" class="btn btn-sm btn-outline-primary" title="Отправить на принтер"><i class="bi bi-printer"></i> Печать</a>
+            {% endif %}
             {% if item.delete_url and item.can_delete %}
             <form method="POST" action="{{ item.delete_url }}" class="d-inline">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

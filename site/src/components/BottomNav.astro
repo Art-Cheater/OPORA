@@ -13,14 +13,14 @@ const d = CONTACTS.dispatcher;
 
 const LEFT: Tab[] = [
   { href: '/', label: 'Главная', icon: 'home' },
-  { href: '/karta/', label: 'Карта', icon: 'map' },
+  { href: '/zayavka/', label: 'Проверить', icon: 'search' },
 ];
-const RIGHT: Tab[] = [{ href: '/remonty/', label: 'Ремонты', icon: 'list' }];
+const RIGHT: Tab[] = [{ href: '/voprosy/', label: 'Вопросы', icon: 'info' }];
 const REPORT = { href: '/soobshit/', label: 'Заявка' };
 
-// В «Ещё» всё, чего нет во вкладках
+// В «Ещё» всё, чего нет во вкладках. Карта и ремонты в меню не входят.
 const TAB_HREFS = [...LEFT, ...RIGHT, REPORT].map((t) => t.href);
-const MORE = [{ href: '/zayavka/', label: 'Проверить заявку' }, ...NAV.filter((n) => !TAB_HREFS.includes(n.href))];
+const MORE = NAV.filter((n) => !TAB_HREFS.includes(n.href));
 const moreCurrent = MORE.some((item) => isCurrent(item.href));
 ---
 
@@ -107,8 +107,8 @@ const moreCurrent = MORE.some((item) => isCurrent(item.href));
 </script>
 
 <style>
-  /* Плавающая панель: пять равных колонок, подписи на одной линии; по центру круглая кнопка «Заявка» над краем панели.
-     Размеры в целых пикселях — без дробных смещений линии остаются чёткими. */
+  /* Плавающая панель: пять равных колонок, «Заявка» строго по центру, по два значка слева и справа.
+     Подписи на одной линии. Размеры в целых пикселях — без дробных смещений. */
   .bnav {
     position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 45;
     height: 64px; padding: 0 4px; border-radius: 24px;

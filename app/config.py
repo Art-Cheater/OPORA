@@ -222,6 +222,21 @@ class Config:
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_UPLOAD_MB", "64")) * 1024 * 1024
     MAX_UPLOAD_FILES = int(os.getenv("MAX_UPLOAD_FILES", "20"))
     MAX_UPLOAD_FILE_MB = int(os.getenv("MAX_UPLOAD_FILE_MB", "32"))
+    # Print Hub: файлы для печати и конвертация (сайдкар print-worker).
+    PRINT_MAX_UPLOAD_MB = int(os.getenv("PRINT_MAX_UPLOAD_MB", "25"))
+    PRINT_MAX_PAGES = int(os.getenv("PRINT_MAX_PAGES", "500"))
+    PRINT_TEMP_TTL_HOURS = int(os.getenv("PRINT_TEMP_TTL_HOURS", "24"))
+    PRINT_CONVERT_TIMEOUT = int(os.getenv("PRINT_CONVERT_TIMEOUT", "120"))
+    PRINT_SOFFICE_BIN = os.getenv("PRINT_SOFFICE_BIN", "soffice")
+    # Сети, в которых могут стоять принтеры (только для Print Hub — не для других
+    # проверок адресов в CRM). Тот же список шлюз получает при каждом опросе.
+    # 20.0.0.0/8 — внутренняя адресация организации.
+    PRINT_ALLOWED_NETWORKS = os.getenv(
+        "PRINT_ALLOWED_NETWORKS",
+        "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,20.0.0.0/8,fc00::/7,fe80::/10",
+    )
+    # 1 — готовить файл прямо в запросе (локальная разработка без print-worker).
+    PRINT_CONVERT_INLINE = os.getenv("PRINT_CONVERT_INLINE", "0").strip() == "1"
     MESSENGER_ONLINE_TIMEOUT = int(os.getenv("MESSENGER_ONLINE_TIMEOUT", "120"))
     MESSENGER_POLL_INTERVAL_MS = int(os.getenv("MESSENGER_POLL_INTERVAL_MS", "8000"))
     # Короткий poll вместо SSE: не держит воркеры gunicorn

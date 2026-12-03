@@ -59,13 +59,18 @@ import { STATUSES } from '../../data/site';
         <h3 class="ticket__h">История</h3>
         <ol class="timeline" data-timeline></ol>
 
+        <div data-notes hidden>
+          <h3 class="ticket__h">Сообщения службы</h3>
+          <ol class="timeline" data-notes-list></ol>
+        </div>
+
         <div class="ticket__private" data-private hidden>
           <h3 class="ticket__h">Ваши фото и комментарий</h3>
           <p data-t-comment></p>
           <div class="ticket__photos" data-t-photos></div>
         </div>
         <p class="small muted" data-nokey hidden>
-          Фото, комментарий и кнопки «Спасибо, горит» / «Всё ещё не горит» видны только по ссылке из СМС или со страницы после отправки.
+          Фото и ваш комментарий видит диспетчер. Здесь статус, адрес и сообщения, которые служба опубликовала.
         </p>
       </article>
     </div>
@@ -86,7 +91,12 @@ import { STATUSES } from '../../data/site';
     emergency: boolean;
     cancelled: boolean;
     history: { at: string; status: string }[];
+    notes?: { at: string; text: string }[];
   };
+
+  function escapeHtml(value: string) {
+    return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+  }
 
   function when(iso: string) {
     const date = new Date(iso);
@@ -109,11 +119,16 @@ import { STATUSES } from '../../data/site';
       else cell.removeAttribute('aria-current');
     });
     $('[data-timeline]').innerHTML = [...t.history].reverse().map((item) =>
-      `<li class="timeline__item"><time>${when(item.at)}</time><b>${item.status}</b></li>`).join('');
+      `<li class="timeline__item"><time>${when(item.at)}</time><b>${escapeHtml(item.status)}</b></li>`).join('');
+    const notes = (t.notes || []).filter((item) => item && item.text);
+    const notesBox = $('[data-notes]');
+    notesBox.hidden = notes.length === 0;
+    $('[data-notes-list]').innerHTML = notes.map((item) =>
+      `<li class="timeline__item"><time>${when(item.at)}</time><span>${escapeHtml(item.text)}</span></li>`).join('');
     $('[data-feedback]').hidden = true;
     $('[data-private]').hidden = true;
     $('[data-nokey]').hidden = false;
-    $('[data-nokey]').textContent = 'Фото и комментарий видит диспетчер в карточке заявки. Здесь только статус и адрес.';
+    $('[data-nokey]').textContent = 'Фото и ваш комментарий видит диспетчер. Здесь статус, адрес и сообщения, которые служба опубликовала.';
     $('[data-ticket]').hidden = false;
     $('[data-notfound]').hidden = true;
   }

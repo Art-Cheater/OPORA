@@ -1,0 +1,189 @@
+{% extends "layouts/app.html" %}
+{% from "macros/ui.html" import page_header %}
+
+{% set editing = printer is not none %}
+{% macro val(field, default='') -%}
+{%- if form is not none -%}{{ form.get(field, default) }}{%- elif editing -%}{%- set v = printer|attr(field) -%}{{ v if v is not none else default }}{%- else -%}{{ default }}{%- endif -%}
+{%- endmacro %}
+{% set current_type = val('connection_type', 'network_ipp') %}
+{% set current_sizes = (form.getlist('paper_sizes') if form is not none and form.getlist is defined else (printer.paper_sizes if editing else ['A4'])) or ['A4'] %}
+{% set color_value = (form.get('is_color', '') if form is not none else ({True: '1', False: '0'}[printer.is_color] if editing and printer.is_color is not none else '')) %}
+{% set duplex_on = (form.get('duplex') if form is not none else (printer.duplex if editing else false)) %}
+{% set active_on = (form.get('is_active') if form is not none else (printer.is_active if editing else false)) %}
+{% set tls_on = (form.get('use_tls') if form is not none else (printer.use_tls if editing else false)) %}
+
+{% block title %}{{ 'Принтер' if editing else 'Новый принтер' }} — {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="{{ static_url('css/print.css') }}">
+{% endblock %}
+
+{% block page_header %}
+{% call page_header(printer.name if editing else "Новый принтер", "Настройки подключения и расположения", "printer") %}
+<a class="btn btn-outline-secondary" href="{{ url_for('printing.printer_detail', printer_id=printer.id) if editing else url_for('printing.printers') }}">Отмена</a>
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+<form method="post" class="print-page print-form" id="printPrinterForm" novalidate
+      data-needs-host="{{ needs_host|join(',') }}" data-needs-queue="{{ needs_queue|join(',') }}"
+      data-default-ports='{{ default_ports|tojson }}'>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    {% if duplicate_warning %}
+    <div class="print-banner print-banner--warn" role="alert">
+        <i class="bi bi-exclamation-triangle"></i>
+        <div>
+            <strong>Похоже на дубликат.</strong> {{ duplicate_warning }}
+            <div class="mt-2"><button type="submit" class="btn btn-sm btn-primary" name="confirm_duplicate" value="1">Сохранить всё равно</button></div>
+        </div>
+    </div>
+    {% endif %}
+
+    <section class="card print-step">
+        <div class="card-header"><span class="print-step__num">1</span>Как подключён принтер</div>
+        <div class="card-body">
+            <div class="print-types" role="radiogroup" aria-label="Тип подключения">
+                {% for code, label, hint in connection_types %}
+                <label class="print-type">
+                    <input type="radio" name="connection_type" value="{{ code }}"{% if current_type == code %} checked{% endif %} data-print-conn>
+                    <span class="print-type__label">{{ label }}</span>
+                    <span class="print-type__hint">{{ hint }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="card print-step">
+        <div class="card-header"><span class="print-step__num">2</span>Подключение и шлюз</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="printGateway">Шлюз печати</label>
+                    <select class="form-select" id="printGateway" name="gateway_id">
+                        <option value="">— не выбран —</option>
+                        {% for row in gateways %}
+                        <option value="{{ row.gateway.id }}"{% if val('gateway_id') == row.gateway.id|string %} selected{% endif %}>{{ row.gateway.name }} — {{ 'на связи' if row.online else 'не на связи' }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if not gateways %}
+                    <div class="form-text text-danger">Шлюзов нет. <a href="{{ url_for('printing.gateways') }}">Подключите шлюз</a> — без него принтер нельзя проверить и печатать на него.</div>
+                    {% else %}
+                    <div class="form-text">Компьютер в офисе, который видит этот принтер и отправляет на него задания.</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-6" data-print-host>
+                    <label class="form-label" for="printHost">IP-адрес или имя в сети</label>
+                    <input class="form-control" id="printHost" name="host" value="{{ val('host') }}" placeholder="192.168.1.50" autocomplete="off" spellcheck="false">
+                    <div class="form-text">IP из сетей {{ printer_networks }} или сетевое имя принтера.</div>
+                </div>
+                <div class="col-6 col-md-2" data-print-host>
+                    <label class="form-label" for="printPort">Порт</label>
+                    <input class="form-control" id="printPort" name="port" type="number" min="1" max="65535" value="{{ val('port') }}" placeholder="631">
+                </div>
+                <div class="col-6 col-md-4" data-print-ipp>
+                    <label class="form-label" for="printPath">Путь IPP</label>
+                    <input class="form-control" id="printPath" name="resource_path" value="{{ val('resource_path', '/ipp/print') }}" spellcheck="false">
+                </div>
+                <div class="col-12" data-print-ipp>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="printTls" name="use_tls" value="1"{% if tls_on %} checked{% endif %}>
+                        <label class="form-check-label" for="printTls">Шифрованное соединение (IPPS)</label>
+                    </div>
+                </div>
+                <div class="col-12" data-print-queue>
+                    <label class="form-label" for="printQueue">Очередь CUPS на компьютере шлюза</label>
+                    <input class="form-control" id="printQueue" name="cups_queue" value="{{ val('cups_queue') }}" placeholder="HP_LaserJet_214" spellcheck="false" list="printQueues">
+                    <datalist id="printQueues">
+                        {% for row in gateways %}{% for q in row.gateway.reported_queues or [] %}<option value="{{ q.name }}">{{ row.gateway.name }}</option>{% endfor %}{% endfor %}
+                    </datalist>
+                    <div class="form-text" data-print-queue-hint>Имя из списка принтеров CUPS (<code>lpstat -e</code>). Для сетевого IPP-принтера необязательно — без очереди шлюз печатает напрямую.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card print-step">
+        <div class="card-header"><span class="print-step__num">3</span>Название и расположение</div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <label class="form-label" for="printName">Название в «Опоре»</label>
+                    <input class="form-control" id="printName" name="name" required maxlength="200" value="{{ val('name') }}" placeholder="Бухгалтерия, ч/б">
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" for="printRoom">Этаж и кабинет</label>
+                    <select class="form-select" id="printRoom" name="room_id">
+                        <option value="">— не указано —</option>
+                        {% for room in rooms %}
+                        <option value="{{ room.id }}"{% if val('room_id') == room.id|string %} selected{% endif %}>{{ room.floor.name }}, {{ room.name }}</option>
+                        {% endfor %}
+                    </select>
+                    {% if not rooms %}<div class="form-text">Кабинетов нет — добавьте их в <a href="{{ url_for('printing.printers') }}">каталоге</a>.</div>{% endif %}
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="printMaker">Производитель</label>
+                    <input class="form-control" id="printMaker" name="manufacturer" maxlength="120" value="{{ val('manufacturer') }}" placeholder="HP">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="printModel">Модель</label>
+                    <input class="form-control" id="printModel" name="model" maxlength="200" value="{{ val('model') }}" placeholder="LaserJet M211">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="card print-step">
+        <div class="card-header"><span class="print-step__num">4</span>Возможности</div>
+        <div class="card-body">
+            <p class="print-note mt-0">Укажите то, что точно известно. После проверки подключения шлюз сообщит, что умеет принтер, и это можно будет применить одной кнопкой.</p>
+            <div class="row g-3">
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="printColor">Цветность</label>
+                    <select class="form-select" id="printColor" name="is_color">
+                        <option value=""{% if color_value == '' %} selected{% endif %}>Не указана</option>
+                        <option value="1"{% if color_value == '1' %} selected{% endif %}>Цветной</option>
+                        <option value="0"{% if color_value == '0' %} selected{% endif %}>Чёрно-белый</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-8">
+                    <span class="form-label d-block">Форматы бумаги</span>
+                    <div class="print-checks">
+                        {% for size in paper_sizes %}
+                        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="paper_sizes" value="{{ size }}"{% if size in current_sizes %} checked{% endif %}> <span class="form-check-label">{{ size }}</span></label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="printDuplex" name="duplex" value="1"{% if duplex_on %} checked{% endif %}>
+                        <label class="form-check-label" for="printDuplex">Двусторонняя печать</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="printNote">Примечание администратора</label>
+                    <textarea class="form-control" id="printNote" name="note" rows="2" maxlength="2000">{{ val('note') }}</textarea>
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="printActive" name="is_active" value="1"{% if active_on %} checked{% endif %}>
+                        <label class="form-check-label" for="printActive">Показывать сотрудникам при печати</label>
+                    </div>
+                    {% if not editing %}<div class="form-text">Включите после успешной тестовой страницы — до этого принтер видит только администратор.</div>{% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="print-form__actions">
+        <button type="submit" class="btn btn-primary">{{ 'Сохранить' if editing else 'Сохранить и перейти к проверке' }}</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script src="{{ static_url('js/print.js') }}"></script>
+{% endblock %}

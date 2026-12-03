@@ -273,9 +273,12 @@ def test_deploy_builds_once_and_recreates_every_service_without_build(tmp_path):
     code, output, calls = _run_deploy(tmp_path)
     assert code == 0, output
     builds = [line for line in calls if line.startswith("docker compose") and " build " in line]
-    assert len(builds) == 2
+    assert len(builds) == 3
     assert "public-site" not in builds[0]
     assert " public-site" in builds[1]
+    assert " telegram-watch" in builds[2]
+    watch = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8").split("telegram-бот", 1)[1]
+    assert watch.index("detach_from_watch_cgroup") < watch.index("--force-recreate telegram-watch")
     for service in ("web", "nginx", "inquiry-sync", "eis-sync", "documents-notify", "modem-sniffer", "irz-poller"):
         assert f" {service}" in builds[0]
     assert "tcp-gateway" not in builds[0]
@@ -310,7 +313,7 @@ def test_deploy_restarts_with_the_script_version_checked_out_by_git(tmp_path):
     assert code == 0, output
     assert "==> NEW deploy version" in output
     builds = [line for line in calls if line.startswith("docker compose") and " build " in line]
-    assert len(builds) == 2 and " public-site" in builds[1]
+    assert len(builds) == 3 and " public-site" in builds[1] and " telegram-watch" in builds[2]
 
 
 def test_deploy_stops_when_catalog_xlsx_missing(tmp_path):

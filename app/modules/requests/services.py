@@ -17,6 +17,7 @@ from app.core.audit_service import AuditService
 from app.core.exceptions import NotFoundError, ValidationError
 from app.core.geo.quality import quality_for
 from app.extensions import db
+from app.models.base import utcnow
 from app.models.auth.position import Position
 from app.models.auth.user import User
 from app.models.communication.comment import Comment
@@ -1109,6 +1110,39 @@ class RequestService:
             {"comment": body},
         )
         cls._log_history(req, user_id, "comment", "Добавлен комментарий", {"comment": body})
+        db.session.commit()
+        return comment
+
+    @classmethod
+    def publish_comment(cls, req: Request, comment_id: uuid.UUID, body: str, user_id: uuid.UUID) -> Comment:
+        """Кладёт на сайт только текст, который отправили кнопкой. Сам комментарий не меняет."""
+        public = " ".join((body or "").split())
+        if not public:
+            raise ValidationError("Текст для сайта не может быть пустым.")
+        if len(public) > 1000:
+            raise ValidationError("Текст для сайта длиннее 1000 символов.")
+        comment = db.session.scalar(
+            db.select(Comment).where(
+                Comment.id == comment_id,
+                Comment.entity_type == EntityType.REQUEST.value,
+                Comment.entity_id == req.id,
+                Comment.deleted_at.is_(None),
+            )
+        )
+        if comment is None:
+            raise NotFoundError("Комментарий не найден.")
+        comment.published_body = public
+        comment.published_at = utcnow()
+        comment.updated_by = user_id
+        cls._log_audit(
+            user_id,
+            AuditAction.UPDATE.value,
+            req.id,
+            "Комментарий опубликован на сайте",
+            None,
+            {"published": public},
+        )
+        cls._log_history(req, user_id, "comment", "Комментарий опубликован на сайте", {"comment": public})
         db.session.commit()
         return comment
 

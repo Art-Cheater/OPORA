@@ -23,6 +23,19 @@ from app.modules.documents.forms import (
 from app.modules.documents.services import PersonalContractService, PersonalDocumentService
 
 
+def _print_url(file) -> str | None:
+    """Кнопка «Печать» — только при праве печати и поддерживаемом формате."""
+    if not current_user.has_permission("print.submit"):
+        return None
+    from pathlib import Path
+
+    from app.modules.printing.converter import SUPPORTED
+
+    if Path(file.file_name or "").suffix.lower() not in SUPPORTED:
+        return None
+    return url_for("printing.index", document=file.id)
+
+
 def _file_items(user_id: uuid.UUID) -> list[dict]:
     items = []
     for file in PersonalDocumentService.list_for(user_id):
@@ -35,6 +48,7 @@ def _file_items(user_id: uuid.UUID) -> list[dict]:
                 "delete_url": url_for("documents.delete", file_id=file.id),
                 "can_delete": True,
                 "created_at": format_local_dt(file.created_at) if file.created_at else "",
+                "print_url": _print_url(file),
             }
         )
     return items

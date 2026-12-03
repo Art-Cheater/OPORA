@@ -1,12 +1,12 @@
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open("opora-static-20261019g").then((cache) => cache.addAll([
+  event.waitUntil(caches.open("opora-static-20261021a").then((cache) => cache.addAll([
     "/static/favicon.png", "/static/icons/opora-maskable.svg",
   ])).catch(() => undefined));
   self.skipWaiting();
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
-    keys.filter((key) => key.startsWith("opora-static-") && key !== "opora-static-20261019g").map((key) => caches.delete(key))
+    keys.filter((key) => key.startsWith("opora-static-") && key !== "opora-static-20261021a").map((key) => caches.delete(key))
   )).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (event) => {
@@ -17,7 +17,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
     if (!response.ok) return response;
     const copy = response.clone();
-    caches.open("opora-static-20261019g").then((cache) => cache.put(request, copy));
+    caches.open("opora-static-20261021a").then((cache) => cache.put(request, copy));
     return response;
   })));
 });
