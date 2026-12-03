@@ -3,7 +3,7 @@ setlocal
 set PATH=C:\avr-gcc\bin;%PATH%
 
 echo ============================================
-echo  IPP TCP v2.2.7 PHASE INPUTS
+echo  IPP TCP v2.4.0 PHASE EDGES
 echo  ATmega8515 @ 6 MHz
 echo ============================================
 echo.

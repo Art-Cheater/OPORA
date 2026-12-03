@@ -142,6 +142,17 @@
         });
         const summary = card.querySelector('[data-u3-summary]');
         if (summary) summary.textContent = stale ? 'Нет свежих данных.' : (device.u3_summary || '');
+        const order = card.querySelector('[data-phase-order]');
+        const ph = device.telemetry?.ph;
+        if (order) {
+            if (stale || ph === undefined || ph === null || ph === 0 || ph === '0') {
+                order.textContent = 'Порядок фаз ещё не сравнен с опорой.';
+            } else if (ph === 2 || ph === '2') {
+                order.textContent = 'Ошибка: фронт не совпал с опорой REF (не 0°, 120° и не 240°).';
+            } else if (ph === 1 || ph === '1') {
+                order.textContent = 'Фронты на сетке 0° / 120° / 240° от REF.';
+            }
+        }
     }
 
     function renderInputTest(card, device) {

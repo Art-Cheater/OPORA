@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light" data-view="desk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Опора — рабочий экран</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+    background: var(--bg);
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .sky { position: fixed; inset: 0; z-index: 0; background: var(--bg) center/cover no-repeat; }
+  .sky.plain { background-image: none !important; }
+  .app {
+    position: relative; z-index: 1;
+    height: 100%;
+    display: flex;
+    background: var(--bg);
+  }
+  .menu {
+    width: 220px; flex: none;
+    display: flex; flex-direction: column;
+    background: var(--menu);
+    border-right: 1px solid var(--line);
+    min-height: 0;
+  }
+  .brand {
+    height: 48px; display: flex; align-items: center; padding: 0 16px;
+    font-weight: 700; letter-spacing: -.02em;
+    border-bottom: 1px solid var(--line);
+  }
+  .menu nav { flex: 1; overflow: auto; padding: 8px 0; }
+  .menu button, .tools button, .icon-btn, .chip, .linkish, .btn-text, .pop button {
+    border: 0; background: transparent; color: inherit;
+  }
+  .menu nav button {
+    display: block; width: 100%; text-align: left;
+    height: 34px; padding: 0 16px; font-size: 14px;
+  }
+  .menu nav button:hover { background: var(--hover); }
+  .menu nav button.active { background: var(--hover); font-weight: 700; box-shadow: inset 2px 0 0 var(--ink); }
+  .menu-foot { border-top: 1px solid var(--line); padding: 8px; display: flex; gap: 4px; }
+  .menu-foot button { flex: 1; height: 30px; font-size: 12px; color: var(--muted); }
+  .menu-foot button[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); }
+  .top {
+    height: 48px; flex: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .menu-toggle { display: none; height: 32px; padding: 0 10px; border: 1px solid var(--line); background: var(--panel); }
+  .search { flex: 1; max-width: 420px; display: flex; align-items: center; height: 32px; }
+  .search input {
+    width: 100%; height: 32px; padding: 0 8px;
+    border: 1px solid var(--line); background: var(--panel); outline: none;
+  }
+  .top-gap { flex: 1; }
+  .icon-btn { height: 32px; padding: 0 8px; color: var(--muted); }
+  .icon-btn:hover { color: var(--ink); }
+  .who { position: relative; }
+  .ava { width: 28px; height: 28px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; }
+  .work { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex: none; }
+  .head h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tools { margin-left: auto; display: flex; gap: 6px; position: relative; }
+  .btn { height: 32px; padding: 0 12px; font-weight: 650; }
+  .btn-quiet { border: 1px solid var(--line); background: var(--panel); }
+  .btn-primary { border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  .chips { display: flex; gap: 6px; padding: 0 12px 8px; flex: none; }
+  .chip { height: 26px; padding: 0 8px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .chip.is-on { color: var(--ink); border-color: var(--ink); font-weight: 700; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 12px; font-weight: 650; color: var(--muted);
+    padding: 6px 12px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--panel);
+  }
+  td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr { cursor: pointer; }
+  tr:hover td { background: var(--hover); }
+  .sub { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .st { font-size: 13px; font-weight: 650; }
+  .st-new { color: #9a3412; }
+  .st-work { color: #8a5a00; }
+  .st-done { color: #166534; }
+  .cards { display: none; }
+  .empty { color: var(--muted); padding: 24px 12px; text-align: center; }
+  .dash { display: flex; gap: 16px; padding: 0 12px 8px; color: var(--muted); font-size: 13px; flex: none; }
+  .dash b { color: var(--ink); font-size: 16px; margin-right: 4px; }
+  .detail { padding: 12px 16px 24px; overflow: auto; height: 100%; }
+  .detail h2 { margin: 12px 0 0; font-size: 20px; }
+  .detail-top, .detail-actions { display: flex; align-items: center; gap: 8px; }
+  .spacer { flex: 1; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 14px 0; }
+  .field span { display: block; color: var(--muted); font-size: 12px; }
+  .note { margin: 0 0 12px; }
+  .stack { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+  .ctrl { width: 100%; height: 32px; border: 1px solid var(--line); background: var(--panel); padding: 0 8px; }
+  textarea.ctrl { height: 64px; padding: 6px 8px; }
+  .linkish, .btn-text { color: var(--muted); padding: 0; font-weight: 650; }
+  .danger { color: var(--danger); }
+  .pop {
+    position: absolute; z-index: 5; top: calc(100% + 4px); right: 0;
+    width: 240px; padding: 8px; background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .pop h4 { margin: 4px 0; font-size: 12px; color: var(--muted); font-weight: 650; }
+  .pop button { display: block; width: 100%; text-align: left; height: 32px; padding: 0 8px; }
+  .pop button:hover, .pop button.is-on { background: var(--hover); }
+  .wall-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .wall { padding: 0; border: 1px solid var(--line); background: var(--panel); text-align: left; }
+  .wall.is-on { border-color: var(--ink); }
+  .wall i { display: block; height: 42px; background: var(--hover) center/cover no-repeat; }
+  .wall span { display: block; padding: 4px 6px; font-size: 12px; }
+  .dim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 3; }
+  #toast {
+    position: fixed; z-index: 9; left: 50%; bottom: 16px; transform: translateX(-50%);
+    background: var(--ink); color: var(--panel); padding: 8px 12px; font-size: 13px;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #e8eaee; --panel: #fff; --menu: #f4f5f7; --ink: #1c1f24; --muted: #5c6570;
+    --line: #d5d8de; --hover: #eef0f3; --accent: #c45c00; --danger: #a12622;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1013; --panel: #171a1f; --menu: #12151a; --ink: #e7e9ee; --muted: #9aa3af;
+    --line: #2c313a; --hover: #22262e; --accent: #e07a1a; --danger: #f0a097;
+  }
+  html[data-theme="dark"] .st-new { color: #ffb088; }
+  html[data-theme="dark"] .st-work { color: #f0cc70; }
+  html[data-theme="dark"] .st-done { color: #8ed9a8; }
+  html[data-theme="dark"] .btn-primary { color: #1a1206; }
+  html[data-view="phone"] .menu {
+    position: fixed; z-index: 4; top: 0; bottom: 0; left: 0;
+    transform: translateX(-105%);
+  }
+  html[data-view="phone"] .menu.open { transform: none; }
+  html[data-view="phone"] .menu-toggle { display: inline-flex; align-items: center; }
+  html[data-view="phone"] .top-gap { display: none; }
+  html[data-view="phone"] table { display: none; }
+  html[data-view="phone"] .cards { display: block; }
+  html[data-view="phone"] .card {
+    padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  html[data-view="phone"] .card b { display: block; }
+  html[data-view="phone"] .fields { grid-template-columns: 1fr; }
+  html[data-wall="on"] .app { margin: 10px; height: calc(100% - 20px); border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="sky plain" id="sky"></div>
+<div class="dim" id="dim" hidden></div>
+<div class="app">
+  <aside class="menu" id="menu">
+    <div class="brand">Опора</div>
+    <nav id="nav"></nav>
+    <div class="menu-foot">
+      <button type="button" data-view="desk">Компьютер</button>
+      <button type="button" data-view="phone">Телефон</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <button type="button" class="menu-toggle" id="menuBtn">Меню</button>
+      <label class="search"><input type="search" id="q" placeholder="Номер, адрес, исполнитель" aria-label="Поиск" autocomplete="off"></label>
+      <span class="top-gap"></span>
+      <button type="button" class="icon-btn" id="themeBtn">Тема</button>
+      <div class="who">
+        <button type="button" class="icon-btn" id="wallBtn">Обои</button>
+        <div class="pop" id="wallPop" hidden>
+          <h4>Фон за окном</h4>
+          <div class="wall-grid" id="wallGrid"></div>
+          <p style="margin:8px 0 0;color:var(--muted);font-size:12px">Список остаётся сплошным. Фото не ложится на строки.</p>
+        </div>
+      </div>
+      <div class="who">
+        <button type="button" class="ava" id="avatarBtn" aria-label="Профиль">Д</button>
+        <div class="pop" id="whoPop" hidden>
+          <button type="button" data-toast="Обучение открывается из профиля">Обучение</button>
+          <button type="button" data-toast="Выход из системы">Выйти</button>
+        </div>
+      </div>
+    </header>
+    <div class="work" id="listPane">
+      <div class="head">
+        <h1 id="title">Заявки</h1>
+        <span class="count" id="shown"></span>
+        <div class="tools">
+          <button type="button" class="btn btn-quiet" id="filterBtn">Фильтр</button>
+          <div class="pop" id="filterPop" hidden>
+            <label style="display:grid;gap:4px;font-size:12px;color:var(--muted)">Журнал
+              <select class="ctrl" data-key="journal"><option value="">Все</option><option>Аварийные</option><option>Плановые</option></select>
+            </label>
+            <label style="display:grid;gap:4px;margin-top:8px;font-size:12px;color:var(--muted)">Район
+              <select class="ctrl" data-key="district"><option value="">Все</option><option>Центр</option><option>Север</option><option>Юг</option><option>Канохино</option></select>
+            </label>
+            <div style="display:flex;justify-content:space-between;margin-top:8px">
+              <button type="button" class="btn-text" id="resetBtn">Сбросить</button>
+              <button type="button" class="btn-text" data-toast="Экспорт текущего списка">Экспорт</button>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" data-toast="Новая запись — одна кнопка «Сохранить»">Создать</button>
+        </div>
+      </div>
+      <div class="dash" id="dash" hidden></div>
+      <div class="chips" id="chips"></div>
+      <div class="scroll">
+        <table><thead><tr id="heads"></tr></thead><tbody id="rows"></tbody></table>
+        <div class="cards" id="cards"></div>
+      </div>
+    </div>
+    <div class="work" id="detailPane" hidden></div>
+  </div>
+</div>
+<div id="toast" hidden role="status"></div>
+<script>
+function R(id, title, sub, status, label, who, when, journal, district) {
+  return { id, title, sub, status, label, who, when, journal, district };
+}
+const REQ = [
+  R("1847", "ул. 8 Марта, 14", "Не горит светильник", "work", "В работе", "Иванов", "сегодня", "Аварийные", "Центр"),
+  R("1846", "Лицей №21, двор", "Обрыв линии", "new", "Новая", "—", "10 окт", "Аварийные", "Север"),
+  R("1844", "Канохино, опора 8", "Мерцание", "done", "Готово", "Петрова", "08 окт", "Плановые", "Канохино"),
+  R("1840", "Набережная, 3", "Нет напряжения", "work", "В работе", "Иванов", "сегодня", "Аварийные", "Центр"),
+  R("1836", "ул. Ленина, 22", "Замена лампы", "new", "Новая", "—", "11 окт", "Плановые", "Юг"),
+  R("1831", "Парк Победы, аллея", "Повреждена опора", "done", "Готово", "Петрова", "07 окт", "Аварийные", "Центр"),
+  R("1828", "ул. Гагарина, 9", "Не горит светильник", "new", "Новая", "—", "сегодня", "Аварийные", "Юг"),
+  R("1822", "Школа №4", "Мерцание", "work", "В работе", "Иванов", "вчера", "Плановые", "Север"),
+  R("1819", "ул. Мира, 2", "Обрыв линии", "done", "Готово", "Петрова", "06 окт", "Аварийные", "Центр"),
+  R("1808", "ул. Советская, 17", "Нет напряжения", "work", "В работе", "Иванов", "вчера", "Аварийные", "Центр")
+];
+const SETS = {
+  home: null,
+  requests: {
+    title: "Заявки",
+    heads: ["Номер", "Адрес", "Статус", "Исполнитель", "Срок"],
+    chips: [["all", "Все"], ["new", "Новые"], ["work", "В работе"], ["done", "Готово"]],
+    fields: ["Журнал", "Район", "Тип", "Исполнитель", "Срок"],
+    rows: REQ
+  },
+  trips: { title: "Выезды", heads: ["Номер", "Адрес", "Статус", "Исполнитель", "Срок"], chips: [["all", "Все"], ["new", "Новые"], ["work", "В работе"], ["done", "Готово"]], fields: ["Журнал", "Район", "Тип", "Исполнитель", "Срок"], rows: REQ.slice(0, 4) },
+  objects: {
+    title: "Объекты",
+    heads: ["Номер", "Адрес", "Статус", "Бригада", "Обновлён"],
+    chips: [["all", "Все"], ["new", "Авария"], ["work", "Ремонт"], ["done", "В сети"]],
+    fields: ["Журнал", "Район", "Тип", "Бригада", "Обновлён"],
+    rows: [
+      R("ОП-104", "ул. 8 Марта, 14", "Опора у дома", "work", "Ремонт", "бригада 1", "сегодня", "Аварийные", "Центр"),
+      R("ОП-221", "Лицей №21, двор", "Опора во дворе", "new", "Авария", "—", "сегодня", "Аварийные", "Север"),
+      R("ОП-088", "Канохино, опора 8", "Магистраль", "done", "В сети", "бригада 2", "08 окт", "Плановые", "Канохино"),
+      R("ОП-056", "Набережная, 3", "Набережная", "work", "Ремонт", "бригада 1", "вчера", "Аварийные", "Центр")
+    ]
+  },
+  projects: { title: "Проекты", heads: ["Номер", "Адрес", "Статус", "Исполнитель", "Срок"], chips: [["all", "Все"], ["new", "Новые"], ["work", "В работе"], ["done", "Готово"]], fields: ["Журнал", "Район", "Тип", "Исполнитель", "Срок"], rows: [] },
+  contracts: {
+    title: "Контракты",
+    heads: ["Номер", "Предмет", "Статус", "Подрядчик", "Срок"],
+    chips: [["all", "Все"], ["new", "Проект"], ["work", "Идёт"], ["done", "Закрыт"]],
+    fields: ["Журнал", "Район", "Предмет", "Подрядчик", "Срок"],
+    rows: [
+      R("12/26", "Освещение центра", "Капитальный ремонт", "work", "Идёт", "Горсвет", "2026", "Плановые", "Центр"),
+      R("07/25", "Сети Канохино", "Содержание", "done", "Закрыт", "Горсвет", "2025", "Плановые", "Канохино"),
+      R("03/26", "Набережная", "Проект освещения", "new", "Проект", "—", "2026", "Плановые", "Центр")
+    ]
+  },
+  mail: { title: "Обращения", heads: ["Номер", "Адрес", "Статус", "Исполнитель", "Срок"], chips: [["all", "Все"], ["new", "Новые"], ["work", "В работе"], ["done", "Готово"]], fields: ["Журнал", "Район", "Тип", "Исполнитель", "Срок"], rows: REQ.slice(2, 6) },
+  chat: { title: "Чаты", heads: ["Номер", "Адрес", "Статус", "Исполнитель", "Срок"], chips: [["all", "Все"], ["new", "Новые"], ["work", "В работе"], ["done", "Готово"]], fields: ["Журнал", "Район", "Тип", "Исполнитель", "Срок"], rows: [] },
+  people: { title: "Сотрудники", heads: ["Номер", "Адрес", "Статус", "Исполнитель", "Срок"], chips: [["all", "Все"], ["new", "Новые"], ["work", "В работе"], ["done", "Готово"]], fields: ["Журнал", "Район", "Тип", "Исполнитель", "Срок"], rows: [] }
+};
+SETS.home = { title: "Сегодня", heads: SETS.requests.heads, chips: SETS.requests.chips, fields: SETS.requests.fields, rows: REQ, dash: true };
+const NAV = [["home", "Панель"], ["requests", "Заявки"], ["trips", "Выезды"], ["objects", "Объекты"], ["projects", "Проекты"], ["contracts", "Контракты"], ["mail", "Обращения"], ["chat", "Чаты"], ["people", "Сотрудники"]];
+const WALLS = [
+  { id: "none", title: "Нет", src: "" },
+  { id: "dusk", title: "Вечер", src: "../site/src/assets/img/panorama.jpg" },
+  { id: "fog", title: "Туман", src: "../site/src/assets/img/hero-desktop.jpg" },
+  { id: "sea", title: "Набережная", src: "../photo/seafront.jpg" }
+];
+const state = {
+  set: "requests", status: "all", q: "", journal: "", district: "", openId: "",
+  theme: localStorage.getItem("opora-plain-theme") || "light",
+  wall: localStorage.getItem("opora-plain-wall") || "none",
+  view: "desk"
+};
+function current() { return SETS[state.set]; }
+function pool() {
+  const q = state.q.toLowerCase();
+  return current().rows.filter((r) => {
+    if (state.journal && r.journal !== state.journal) return false;
+    if (state.district && r.district !== state.district) return false;
+    if (q && !`${r.id} ${r.title} ${r.sub} ${r.who}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function render() {
+  const set = current();
+  const list = pool();
+  const shown = state.status === "all" ? list : list.filter((r) => r.status === state.status);
+  document.getElementById("title").textContent = set.title;
+  document.getElementById("shown").textContent = String(shown.length);
+  document.getElementById("nav").innerHTML = NAV.map(([id, name]) => `<button type="button" data-set="${id}" class="${state.set === id ? "active" : ""}">${name}</button>`).join("");
+  document.getElementById("chips").innerHTML = set.chips.map(([key, label]) => {
+    const n = key === "all" ? list.length : list.filter((r) => r.status === key).length;
+    return `<button type="button" class="chip${key === state.status ? " is-on" : ""}" data-status="${key}">${label} ${n}</button>`;
+  }).join("");
+  document.getElementById("heads").innerHTML = set.heads.map((h) => `<th>${h}</th>`).join("");
+  document.getElementById("rows").innerHTML = shown.map((r) => `<tr data-id="${r.id}"><td class="num">${r.id}</td><td>${r.title} <span class="sub">· ${r.sub}</span></td><td><span class="st st-${r.status}">${r.label}</span></td><td>${r.who}</td><td>${r.when}</td></tr>`).join("") || `<tr><td class="empty" colspan="5">Ничего не нашлось</td></tr>`;
+  document.getElementById("cards").innerHTML = shown.map((r) => `<article class="card" data-id="${r.id}"><span class="num">${r.id}</span> <span class="st st-${r.status}">${r.label}</span><b>${r.title}</b><span class="sub">${r.sub} · ${r.who} · ${r.when}</span></article>`).join("") || `<div class="empty">Ничего не нашлось</div>`;
+  const dash = document.getElementById("dash");
+  dash.hidden = !set.dash;
+  if (set.dash) {
+    const c = { new: 0, work: 0, done: 0 };
+    REQ.forEach((r) => { c[r.status] += 1; });
+    dash.innerHTML = `<span><b>${c.new}</b>новые</span><span><b>${c.work}</b>в работе</span><span><b>${c.done}</b>готово</span>`;
+  }
+  document.querySelectorAll("button[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === state.view ? "true" : "false"));
+}
+function findRow(id) { return current().rows.find((r) => r.id === id) || REQ.find((r) => r.id === id); }
+function openDetail(id) {
+  const r = findRow(id);
+  if (!r) return;
+  state.openId = id;
+  const labels = current().fields;
+  const values = [r.journal, r.district, r.sub, r.who, r.when];
+  const primary = r.status === "done";
+  const act = r.status === "new" ? "В работу" : r.status === "work" ? "Завершить" : "Переоткрыть";
+  document.getElementById("detailPane").innerHTML = `<div class="detail">
+    <div class="detail-top"><button type="button" class="linkish" id="backBtn">К списку</button><span class="spacer"></span>
+      <button type="button" class="btn ${primary ? "btn-quiet" : "btn-primary"}" data-act="1">${act}</button></div>
+    <h2>${r.title}</h2>
+    <p><span class="st st-${r.status}">${r.label}</span> <span class="num">№ ${r.id}</span></p>
+    <div class="fields">${labels.map((name, i) => `<div class="field"><span>${name}</span><b>${values[i]}</b></div>`).join("")}</div>
+    <p class="note">Та же карточка для заявки, объекта и контракта. Одна основная кнопка.</p>
+    <label class="stack">Комментарий<textarea class="ctrl"></textarea></label>
+    <div class="detail-actions"><button type="button" class="btn btn-quiet" data-toast="Комментарий записан">Отправить</button><span class="spacer"></span><button type="button" class="linkish danger" data-toast="Удаление спросит подтверждение">Удалить</button></div>
+  </div>`;
+  document.getElementById("listPane").hidden = true;
+  document.getElementById("detailPane").hidden = false;
+}
+function closeDetail() {
+  state.openId = "";
+  document.getElementById("listPane").hidden = false;
+  document.getElementById("detailPane").hidden = true;
+}
+function switchSet(name) {
+  state.set = name; state.status = "all"; state.q = ""; state.journal = ""; state.district = "";
+  document.querySelectorAll("input, select").forEach((el) => { if (el.id === "q" || el.dataset.key) el.value = ""; });
+  closeDetail();
+  closeMenu();
+  render();
+}
+function applyLook() {
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.view = state.view;
+  document.documentElement.dataset.wall = state.wall === "none" ? "off" : "on";
+  const sky = document.getElementById("sky");
+  const wall = WALLS.find((w) => w.id === state.wall);
+  if (!wall || !wall.src) { sky.classList.add("plain"); sky.style.backgroundImage = ""; }
+  else { sky.classList.remove("plain"); sky.style.backgroundImage = `url("${wall.src}")`; }
+  document.getElementById("themeBtn").textContent = state.theme === "dark" ? "Светлая" : "Тёмная";
+  localStorage.setItem("opora-plain-theme", state.theme);
+  localStorage.setItem("opora-plain-wall", state.wall);
+}
+function paintWalls() {
+  document.getElementById("wallGrid").innerHTML = WALLS.map((w) => `<button type="button" class="wall${state.wall === w.id ? " is-on" : ""}" data-wall="${w.id}"><i style="${w.src ? `background-image:url('${w.src}')` : ""}"></i><span>${w.title}</span></button>`).join("");
+}
+function closePops() { document.querySelectorAll(".pop").forEach((el) => { el.hidden = true; }); }
+function closeMenu() { document.getElementById("menu").classList.remove("open"); document.getElementById("dim").hidden = true; }
+let toastTimer = 0;
+function toast(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 1600);
+}
+document.getElementById("themeBtn").onclick = () => { state.theme = state.theme === "dark" ? "light" : "dark"; applyLook(); };
+document.getElementById("wallBtn").onclick = (e) => { e.stopPropagation(); const p = document.getElementById("wallPop"); const open = p.hidden; closePops(); p.hidden = !open; };
+document.getElementById("avatarBtn").onclick = (e) => { e.stopPropagation(); const p = document.getElementById("whoPop"); const open = p.hidden; closePops(); p.hidden = !open; };
+document.getElementById("filterBtn").onclick = (e) => { e.stopPropagation(); const p = document.getElementById("filterPop"); const open = p.hidden; closePops(); p.hidden = !open; };
+document.getElementById("menuBtn").onclick = () => { document.getElementById("menu").classList.add("open"); document.getElementById("dim").hidden = false; };
+document.getElementById("dim").onclick = closeMenu;
+document.getElementById("resetBtn").onclick = () => {
+  state.journal = ""; state.district = ""; state.q = ""; state.status = "all";
+  document.querySelectorAll("#q, select.ctrl").forEach((el) => { el.value = ""; });
+  render(); toast("Фильтр сброшен");
+};
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (!t.closest(".pop") && !t.closest("#wallBtn") && !t.closest("#avatarBtn") && !t.closest("#filterBtn")) closePops();
+  const view = t.closest("button[data-view]");
+  if (view) { state.view = view.dataset.view; applyLook(); render(); closeMenu(); return; }
+  const wall = t.closest("button[data-wall]");
+  if (wall) { state.wall = wall.dataset.wall; applyLook(); paintWalls(); return; }
+  const setBtn = t.closest("button[data-set]");
+  if (setBtn) { switchSet(setBtn.dataset.set); return; }
+  if (t.closest("#backBtn")) { closeDetail(); return; }
+  if (t.closest("[data-act]")) {
+    const row = findRow(state.openId);
+    if (row.status === "work") { row.status = "done"; row.label = state.set === "objects" ? "В сети" : state.set === "contracts" ? "Закрыт" : "Готово"; }
+    else { row.status = "work"; row.label = state.set === "objects" ? "Ремонт" : state.set === "contracts" ? "Идёт" : "В работе"; }
+    toast("Статус обновлён в макете"); render(); openDetail(row.id); return;
+  }
+  const toastBtn = t.closest("[data-toast]");
+  if (toastBtn) { toast(toastBtn.dataset.toast); return; }
+  const chip = t.closest(".chip");
+  if (chip) { state.status = chip.dataset.status; render(); return; }
+  const row = t.closest("[data-id]");
+  if (row) openDetail(row.dataset.id);
+});
+document.getElementById("q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); render(); });
+document.addEventListener("change", (e) => { if (e.target.dataset.key) { state[e.target.dataset.key] = e.target.value; render(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closePops(); closeMenu(); if (state.openId) closeDetail(); } });
+paintWalls(); applyLook(); render();
+</script>
+</body>
+</html>

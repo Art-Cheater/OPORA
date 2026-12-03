@@ -85,6 +85,7 @@
                 <h6>Группы U3</h6>
                 <p class="small text-muted mb-2">Сырые группы платы. Несколько контактов сидят на одном бите. 0 и 1 — это уровень бита, не имя фазы. Включите фазы по одной и смотрите, какая строка сменилась.</p>
                 <p class="small mb-2" data-u3-summary>{% if status.state_stale %}Нет свежих данных.{% else %}{{ status.u3_summary }}{% endif %}</p>
+                <p class="small mb-2" data-phase-order>{% set ph = status.telemetry.get('ph') %}{% if ph == 2 %}Ошибка: фронт не совпал с опорой REF (не 0°, 120° и не 240°).{% elif ph == 1 %}Фронты на сетке 0° / 120° / 240° от REF.{% else %}Порядок фаз ещё не сравнен с опорой.{% endif %}</p>
                 <table class="table table-sm mb-0"><thead><tr><th>Группа</th><th>Бит</th><th>Контакты</th><th>Сейчас</th><th>Смена</th></tr></thead><tbody>
                     {% for row in status.u3_groups %}
                     <tr data-u3-group="{{ row.bit }}">

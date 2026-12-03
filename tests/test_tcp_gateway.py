@@ -293,6 +293,13 @@ def test_v2_gateway_state_and_ok_complete_command_without_changing_actual(app):
         assert device.telemetry == {"csq": 20}
 
 
+def test_v2_state_keeps_phase_order_in_telemetry():
+    actual, telemetry = parse_v2_state("O=5 U2=EF U3=75 CSQ=20 CREG=1 CGATT=1 PH=2".split())
+    assert actual["raw"]["U3"] == "75"
+    assert telemetry["ph"] == 2
+    assert telemetry["csq"] == 20
+
+
 def test_v2_night_and_day_are_two_set_lines_and_the_second_waits_for_ok(app):
     assert Gateway._v2_steps("switch", {"C6": 1, "C7": 1}) == ["SET 6 1", "SET 7 1"]
     assert Gateway._v2_steps("switch", {"C6": 0, "C7": 0}) == ["SET 6 0", "SET 7 0"]

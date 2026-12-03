@@ -86,6 +86,8 @@ static uint8_t last_u2=0xFF,last_u3=0xFF;
 static uint8_t stable_u2=0xFF,stable_u3=0xFF;
 static uint8_t hist0_u2=0xFF,hist1_u2=0xFF,hist0_u3=0xFF,hist1_u3=0xFF;
 static uint8_t input_windows=0;
+/* 0 = not compared, 1 = every edge sits on 0/120/240 from REF, 2 = off that grid. */
+static uint8_t phase_pub=0,phase_arm=0,phase_arm_n=0;
 static uint8_t authenticated=0;
 
 static char rx_line[RX_LINE_N];
@@ -170,10 +172,8 @@ static void lpulse(void){
 }
 static void l4(uint8_t n){
     lcd_bus_out();
-    if(n&1)PORTA|=(1<<LCD_D4);else PORTA&=~(1<<LCD_D4);
-    if(n&2)PORTA|=(1<<LCD_D5);else PORTA&=~(1<<LCD_D5);
-    if(n&4)PORTA|=(1<<LCD_D6);else PORTA&=~(1<<LCD_D6);
-    if(n&8)PORTA|=(1<<LCD_D7);else PORTA&=~(1<<LCD_D7);
+    /* D4..D7 are PA4..PA7. RS stays on PA3. */
+    PORTA=(uint8_t)((PORTA&0x0FU)|((uint8_t)(n&15U)<<4));
     lpulse();
 }
 static void lc(uint8_t c){
@@ -234,6 +234,31 @@ static uint8_t read_oe(uint8_t oe){
     PORTC|=(1<<oe);
     return v;
 }
+/* Delay of one leading edge from REF, folded into one 50 Hz period. */
+static uint8_t phase_mod(uint8_t t,uint8_t ref){
+    uint8_t d=(t>=ref)?(uint8_t)(t-ref):(uint8_t)(t+INPUT_WINDOW_MS-ref);
+    while(d>=20U)d=(uint8_t)(d-20U);
+    return d;
+}
+/* 0±2 ms, 120°≈7±2 ms, 240°≈13±2 ms. 18..19 ms is the next cycle's 0°. */
+static uint8_t phase_on_grid(uint8_t d){
+    if(d<=2U||d>=18U)return 1;
+    if(d>=5U&&d<=9U)return 1;
+    if(d>=11U&&d<=15U)return 1;
+    return 0;
+}
+/* REF is bit 7. G1..G5 are bits 1..5. AUX bits are not a phase angle. */
+static uint8_t phase_judge(const uint8_t *edge){
+    uint8_t b,any=0,bad=0;
+    if(edge[7]==0xFF)return 0;
+    for(b=1;b<=5;b++){
+        if(edge[b]==0xFF)continue;
+        any=1;
+        if(!phase_on_grid(phase_mod(edge[b],edge[7])))bad=1;
+    }
+    if(!any)return 0;
+    return bad?(uint8_t)2:(uint8_t)1;
+}
 static uint8_t apply_hyst(uint8_t w,uint8_t *h0,uint8_t *h1,uint8_t st){
     uint8_t present=(uint8_t)((~w)&(~*h0));
     uint8_t absent=(uint8_t)(w&*h0&*h1);
@@ -243,7 +268,10 @@ static uint8_t apply_hyst(uint8_t w,uint8_t *h0,uint8_t *h1,uint8_t st){
     return (uint8_t)((st&~change)|(w&change));
 }
 static void input_measure(void){
-    uint8_t i,once2=0,twice2=0,once3=0,twice3=0,low;
+    uint8_t i,b,once2=0,twice2=0,once3=0,twice3=0,low,pin,prev=0xFF;
+    uint8_t edge[8];
+    uint8_t verdict;
+    for(b=0;b<8;b++)edge[b]=0xFF;
     for(i=0;i<INPUT_WINDOW_MS;i++){
         /* Do not pull UDR. One unread byte ends the window; the parser keeps it. */
         if(rx_ready()){
@@ -256,12 +284,30 @@ static void input_measure(void){
         low=(uint8_t)~read_oe(U3_OE);
         twice3|=(uint8_t)(once3&low);
         once3|=low;
+        /* Leading edge: pin was released (1) and the optocoupler just pulled it low.
+         * That is the ~80 V front. The first one in this window is the timestamp. */
+        pin=(uint8_t)~low;
+        if(i){
+            uint8_t fall=(uint8_t)((prev&(uint8_t)~pin)&0xBEU);
+            for(b=0;b<8;b++){
+                if((fall&(uint8_t)(1U<<b))&&edge[b]==0xFF)edge[b]=i;
+            }
+        }
+        prev=pin;
         _delay_ms(1);
         tick_ms();
     }
     restore_lcd_bus();
     stable_u2=apply_hyst((uint8_t)~twice2,&hist0_u2,&hist1_u2,stable_u2);
     stable_u3=apply_hyst((uint8_t)~twice3,&hist0_u3,&hist1_u3,stable_u3);
+    verdict=phase_judge(edge);
+    if(verdict==phase_arm){
+        if(phase_arm_n<2)phase_arm_n++;
+    }else{
+        phase_arm=verdict;
+        phase_arm_n=1;
+    }
+    if(phase_arm_n>=2)phase_pub=phase_arm;
     if(input_windows<3)input_windows++;
 }
 
@@ -288,7 +334,11 @@ static const uint32_t K[64] PROGMEM={
 0xa2bfe8a1UL,0xa81a664bUL,0xc24b8b70UL,0xc76c51a3UL,0xd192e819UL,0xd6990624UL,0xf40e3585UL,0x106aa070UL,
 0x19a4c116UL,0x1e376c08UL,0x2748774cUL,0x34b0bcb5UL,0x391c0cb3UL,0x4ed8aa4aUL,0x5b9cca4fUL,0x682e6ff3UL,
 0x748f82eeUL,0x78a5636fUL,0x84c87814UL,0x8cc70208UL,0x90befffaUL,0xa4506cebUL,0xbef9a3f7UL,0xc67178f2UL};
-#define ROR(x,n) (((x)>>(n))|((x)<<(32-(n))))
+/* One shared rotate. Inlined rotates do not fit next to the phase check. */
+static uint32_t __attribute__((noinline)) ror32(uint32_t x,uint8_t n){
+    return (x>>n)|(x<<(uint8_t)(32-n));
+}
+#define ROR(x,n) ror32((x),(uint8_t)(n))
 static uint32_t blk_get(uint8_t i){
     uint8_t o=(uint8_t)(i<<2);
     return ((uint32_t)shab[o]<<24)|((uint32_t)shab[o+1]<<16)|((uint32_t)shab[o+2]<<8)|shab[o+3];
@@ -315,9 +365,12 @@ static void sha_block(void){
     sha_ctx.h[0]+=a;sha_ctx.h[1]+=b;sha_ctx.h[2]+=c;sha_ctx.h[3]+=d;
     sha_ctx.h[4]+=e;sha_ctx.h[5]+=f;sha_ctx.h[6]+=g;sha_ctx.h[7]+=h;
 }
+static const uint32_t H0[8] PROGMEM={
+    0x6a09e667UL,0xbb67ae85UL,0x3c6ef372UL,0xa54ff53aUL,
+    0x510e527fUL,0x9b05688cUL,0x1f83d9abUL,0x5be0cd19UL};
 static void sha_init(void){
-    sha_ctx.h[0]=0x6a09e667UL;sha_ctx.h[1]=0xbb67ae85UL;sha_ctx.h[2]=0x3c6ef372UL;sha_ctx.h[3]=0xa54ff53aUL;
-    sha_ctx.h[4]=0x510e527fUL;sha_ctx.h[5]=0x9b05688cUL;sha_ctx.h[6]=0x1f83d9abUL;sha_ctx.h[7]=0x5be0cd19UL;
+    uint8_t i;
+    for(i=0;i<8;i++)sha_ctx.h[i]=pgm_read_dword(&H0[i]);
     sha_ctx.bits=0;sha_ctx.n=0;
 }
 static void sha_byte(uint8_t v){
@@ -575,8 +628,9 @@ static uint8_t send_state(void){
     uint8_t o=(uint8_t)((r6<<2)|(r7<<1)|r8);
     uint8_t u2=stable_u2,u3=stable_u3;
     uint8_t n1=(uint8_t)(pgm_len(a)+1+pgm_len(b)+2+pgm_len(c)+2);
+    /* " PH=" + one digit rides in the second SISW, after CGATT and before LF. */
     uint8_t n2=(uint8_t)(pgm_len(d)+dec_len_u8(csq)+pgm_len(e)+
-                         dec_len_u8(net_creg)+pgm_len(f)+2);
+                         dec_len_u8(net_creg)+pgm_len(f)+2+5);
 
     last_u2=u2;last_u3=u3;
 
@@ -610,6 +664,9 @@ static uint8_t send_state(void){
     uart_puts_P(d);put_u16_dec(csq);
     uart_puts_P(e);put_u16_dec(net_creg);
     uart_puts_P(f);uart_putc((char)('0'+net_cgatt));
+    /* 0 = not compared, 1 = G1..G5 fronts sit on 0/120/240 from REF, 2 = error. */
+    uart_puts_P(PSTR(" PH="));
+    uart_putc((char)('0'+phase_pub));
     uart_putc('\n');
     if(!socket_frame_finish())return 0;
 
@@ -1047,7 +1104,7 @@ int main(void){
     DDRD|=(1<<PD3)|(1<<PD4)|(1<<PD5)|(1<<PD6)|(1<<PD7);
     DDRD&=~(1<<PD2);PORTD&=~(1<<PD2);
 
-    linit();screen_P(PSTR("V2.3.0"),PSTR("E06 CODE"));dms(800);
+    linit();screen_P(PSTR("V2.4.0"),PSTR("E06 CODE"));dms(800);
 
     for(;;){
         uint8_t socket_failures=0;

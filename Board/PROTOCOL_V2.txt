@@ -64,6 +64,15 @@ O=5 -> 101 -> C6=1 C7=0 C8=1
 U2/U3 are raw 8-bit input masks in hex.
 Firmware DOES NOT assign phase A/B/C.
 
+PH follows U3, in the same STATE line, after CGATT:
+PH=0  leading edges were not compared (no REF edge, or no G1..G5 edge)
+PH=1  every G1..G5 edge is 0, 120 or 240 degrees from REF (±2 ms)
+PH=2  a G1..G5 edge is off that grid — phase order error
+REF is U3 bit 7. G1..G5 are bits 1..5. AUX0 and AUX6 are ignored.
+The leading edge is the optocoupler pull-down (~80 V on its capacitor).
+Two agreeing windows are required before PH changes.
+Individual delays are not sent: the 8 KB flash has no room for that field.
+
 C9/C10/C11 are optional 6-bit hex masks (00..3F) for CON9/CON10/CON11.
 bit0 = pin1, bit1 = pin2, bit2 = pin3, bit3 = pin4, bit4 = pin5, bit5 = pin6.
 They are omitted while CON9_1..CON11_6 in main.c do not prove every pin of that connector.
