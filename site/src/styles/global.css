@@ -412,7 +412,7 @@ html[data-noimg] img:not(.keep), html[data-noimg] picture:not(.keep), html[data-
 .ks-card h2,
 .ks-card h3 {margin: 18px 20px 6px; font-size: 1.125rem; line-height: 1.25;}
 .ks-card time, .ks-card h2, .ks-card h3, .ks-card p { margin-left: 20px; margin-right: 20px; }
-.ks-card p { margin-bottom: 20px; }
+.ks-card p {margin-bottom: 20px; text-align: justify;}
 .ks-card__text { color: var(--text); margin: 16px 20px 20px; white-space: pre-wrap; }
 .ks-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
 .ks-photos img { flex: 0 0 100%; scroll-snap-align: start; }
