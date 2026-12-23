@@ -477,3 +477,19 @@ html[data-scheme] .repairs__near[aria-pressed='true'] { border-width: 5px; }
 html[data-scheme] .rcard__map { background: var(--bgc); border: 2px solid var(--fg); }
 html[data-scheme] .rcard__icon { background: var(--bgc); outline: 2px solid var(--fg); }
 html[data-scheme] .rcard--work .rcard__icon { outline-width: 4px; }
+
+/* Дата публикации в карточке новости */
+.ks-card time {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    margin: 14px 20px 8px;
+    padding: 7px 12px;
+    border-left: 3px solid #d49a24;
+    border-radius: 6px;
+    background: #eaf1fc;
+    color: #17427c;
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
