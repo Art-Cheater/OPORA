@@ -79,9 +79,9 @@ function newsCard(item: LiveNews, heading: 'h2' | 'h3') {
   return `<article class="ks-card">
     <a href="/novosti/${escapeHtml(item.slug)}/">
       ${gallery(photoList(item))}
-      <time datetime="${escapeHtml(item.date)}">${date}</time>
       <${heading}>${escapeHtml(item.title)}</${heading}>
       <p>${escapeHtml(item.lead)}</p>
+      <time datetime="${escapeHtml(item.date)}">${date}</time>
     </a>
   </article>`;
 }

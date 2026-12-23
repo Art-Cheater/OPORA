@@ -483,7 +483,7 @@ html[data-scheme] .rcard--work .rcard__icon { outline-width: 4px; }
     display: inline-flex;
     align-items: center;
     width: fit-content;
-    margin: 14px 20px 8px;
+    margin: 0 20px 20px;
     padding: 7px 12px;
     border-left: 3px solid #d49a24;
     border-radius: 6px;
