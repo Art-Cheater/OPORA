@@ -70,8 +70,20 @@ function gallery(urls: string[]) {
 }
 
 function newsCard(item: LiveNews, heading: 'h2' | 'h3') {
-  const text = item.text || item.lead || item.title;
-  return `<article class="ks-card"><a href="/novosti/${escapeHtml(item.slug)}/">${gallery(photoList(item))}<${heading} class="visually-hidden">${escapeHtml(item.title)}</${heading}><p class="ks-card__text">${escapeHtml(text)}</p></a></article>`;
+  const date = new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(`${item.date}T00:00:00`));
+
+  return `<article class="ks-card">
+    <a href="/novosti/${escapeHtml(item.slug)}/">
+      ${gallery(photoList(item))}
+      <time datetime="${escapeHtml(item.date)}">${date}</time>
+      <${heading}>${escapeHtml(item.title)}</${heading}>
+      <p>${escapeHtml(item.lead)}</p>
+    </a>
+  </article>`;
 }
 
 function formatCount(value: number) {
