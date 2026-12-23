@@ -44,9 +44,11 @@ const more = NEWS.filter((n) => n.slug !== item.slug).slice(0, 2);
 <style>
   .article { padding: 40px 0 24px; }
   .article__wrap { max-width: 868px; }
+  .article h1 {margin-bottom: 20px;}
   .back { margin-bottom: 24px; }
   time { display: block; color: var(--muted); font-size: 0.9375rem; margin-bottom: 8px; }
   .article__media { margin: 28px 0; border-radius: var(--r-lg); overflow: hidden; aspect-ratio: 3 / 2; background: var(--night); }
   .article__media img { width: 100%; height: 100%; object-fit: cover; }
-  .article__body { font-size: 1.125rem; max-width: 40rem; }
+  .article__body {font-size: 1.125rem; max-width: 40rem; margin-top: 28px;}
+  .article__body p {text-align: justify; margin-bottom: 18px; line-height: 1.75;}
 </style>
