@@ -118,9 +118,9 @@ def news_page(article: dict, styles: str) -> bytes:
   body {{ margin: 0; background: var(--bg, #f5f5f7); color: var(--text, #1d1d1f); font: 17px/1.5 Golos Text, sans-serif; }}
   .wrap {{ max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; }}
   a {{ color: inherit; }}
-  h1 {{ font-family: Montserrat, sans-serif; letter-spacing: -0.03em; line-height: 1.25; font-size: 1.6rem; }}
-  img {{ width: 100%; border-radius: 18px; margin: 8px 0 18px; }}
-  p {{ white-space: pre-wrap; }}
+  h1 {{font-family: Montserrat, sans-serif; letter-spacing: -0.03em; line-height: 1.25; font-size: 1.6rem; margin: 22px 0 28px;}}
+  img {{width: 100%; border-radius: 18px; margin: 8px 0 18px;}}
+  p {{white-space: pre-wrap; text-align: justify; line-height: 1.75; margin-bottom: 18px;}}
 </style></head><body>
 <main class="wrap">
   <p><a href="/novosti/">Все новости</a></p>
